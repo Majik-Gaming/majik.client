@@ -237,7 +237,7 @@ public sealed record BlockersPrompt(PromptDto Raw, IReadOnlyList<Guid> AttackerI
     /// to block it must (CR 509.1b-c). Empty when the engine sends none.</summary>
     public IReadOnlyList<AttackerBlockRuleDto> Rules => Raw.AttackerBlockRules ?? [];
 
-    /// <summary>CR 509.1c: how many blockers a legal declaration puts on must-be-blocked attackers.</summary>
+    /// <summary>CR 509.1c: the minimum requirement score a legal declaration must reach.</summary>
     public int? RequirementsToObey => Raw.RequirementsToObey;
 
     /// <summary>The creatures that can block now: those with a block option, else (an older
@@ -245,9 +245,13 @@ public sealed record BlockersPrompt(PromptDto Raw, IReadOnlyList<Guid> AttackerI
     public IReadOnlyList<Guid> Blockers => Options?.Select(o => o.BlockerId).ToList() ?? EligibleBlockerIds;
 
     /// <summary>Whether <paramref name="blocker"/> may block <paramref name="attacker"/>.</summary>
-    public bool CanBlock(Guid blocker, Guid attacker) => Options is { } options
-        ? options.Any(o => o.BlockerId == blocker && o.AttackerIds.Contains(attacker))
+    public bool CanBlock(Guid blocker, Guid attacker) => Options != null
+        ? OptionFor(blocker)?.AttackerIds.Contains(attacker) == true
         : EligibleBlockerIds.Contains(blocker) && AttackerIds.Contains(attacker);
+
+    public int Capacity(Guid blocker) => OptionFor(blocker)?.MaxAttackers ?? 1;
+
+    private BlockOptionDto? OptionFor(Guid blocker) => Options?.FirstOrDefault(o => o.BlockerId == blocker);
 
     /// <summary>The rule for one attacker, or null.</summary>
     public AttackerBlockRuleDto? RuleFor(Guid attackerId) => Rules.FirstOrDefault(r => r.AttackerId == attackerId);

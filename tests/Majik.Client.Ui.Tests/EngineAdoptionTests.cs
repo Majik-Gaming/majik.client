@@ -131,6 +131,77 @@ public class EngineAdoptionTests
         plan.Click(other).Should().BeTrue();
         plan.Click(first).Should().BeTrue();
         Assert.IsType<DeclareBlockersCommand>(plan.Command()).Blockers.Should().Equal(proposal[0], proposal[2], new(other, first));
+        plan.RestoreProposal();
+        Assert.IsType<DeclareBlockersCommand>(plan.Command()).Blockers.Should().Equal(proposal);
+    }
+
+    [Fact]
+    public void MultiBlock_TogglesOnePair_AndKeepsExistingPairsAvailableAtCapacity()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        var multi = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var plan = new BlockPlan(Block([first, second, third], 0,
+            [new(multi, [first, second, third], false, MaxAttackers: 2), new(other, [first], false)]));
+
+        plan.Click(other);
+        plan.Click(first);
+        plan.Click(multi);
+        plan.Click(first).Should().BeTrue();
+        plan.Click(second).Should().BeTrue();
+        plan.AvailableSlots(multi).Should().Be(0);
+        plan.CanAssign(first).Should().BeTrue();
+        plan.CanAssign(third).Should().BeFalse();
+        plan.Click(third).Should().BeFalse();
+        plan.Click(first).Should().BeTrue();
+        plan.AvailableSlots(multi).Should().Be(1);
+        plan.Click(third).Should().BeTrue();
+        Assert.IsType<DeclareBlockersCommand>(plan.Command()).Blockers.Should()
+            .Equal(new BlockerDeclarationDto(other, first), new(multi, second), new(multi, third));
+    }
+
+    [Fact]
+    public void BlockChecks_EnforcePairsCapacityAndDistinctCompanions()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        var multi = Guid.NewGuid();
+        var helper = Guid.NewGuid();
+        var prompt = Block([first, second, third], 0,
+            [new(multi, [first, second, third], true, MaxAttackers: 2), new(helper, [first], false)],
+            new AttackerBlockRuleDto(first, 2, false));
+        var pair = new BlockerDeclarationDto(multi, first);
+        var other = new BlockerDeclarationDto(multi, second);
+        CombatProblemKind? Problem(params BlockerDeclarationDto[] pairs) =>
+            CombatChecks.Block(prompt.Options, prompt.Rules, prompt.RequirementsToObey, pairs)?.Kind;
+
+        Problem(pair, pair).Should().Be(CombatProblemKind.DuplicateBlock);
+        Problem(pair, other, new(multi, third)).Should().Be(CombatProblemKind.TooManyBlocks);
+        Problem(pair, new(helper, second)).Should().Be(CombatProblemKind.NotOffered);
+        Problem(pair, other).Should().Be(CombatProblemKind.TooFewBlockers);
+        Problem(other, new(multi, third)).Should().Be(CombatProblemKind.CantBlockAlone);
+        Problem(pair, other, new(helper, first)).Should().BeNull();
+    }
+
+    [Fact]
+    public void BlockChecks_UseOfferedEdgeWeightsAndAcceptMoreThanTheFreeMaximum()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var multi = Guid.NewGuid();
+        var prompt = Block([first, second], 2,
+            [new(multi, [first, second], false, MaxAttackers: 2, RequirementWeights: [1, 2], TaxedAttackerIds: [first])]);
+        var plan = new BlockPlan(prompt);
+        plan.Click(multi);
+        plan.Click(first);
+        plan.Problem!.Kind.Should().Be(CombatProblemKind.Requirements);
+        plan.Click(second);
+        plan.Problem.Should().BeNull();
+        plan.Click(first);
+        plan.Problem.Should().BeNull();
     }
 
     [Fact]
@@ -189,19 +260,8 @@ public class EngineAdoptionTests
     }
 
     [Fact]
-    public void ScriptedPlayer_FindsTheLegalDeclarations()
+    public void ScriptedPlayer_FindsTheLegalAttack()
     {
-        var breaker = Guid.NewGuid();
-        var a = Guid.NewGuid();
-        var dto = Make.Dto(nameof(DeclareBlockersCommand)) with
-        {
-            AttackerIds = [breaker],
-            BlockOptions = [new BlockOptionDto(a, [breaker], false)],
-            AttackerBlockRules = [new AttackerBlockRuleDto(breaker, 1, true)],
-            RequirementsToObey = 1,
-        };
-        CombatChecks.LegalBlock(dto).Should().Equal(new BlockerDeclarationDto(a, breaker));
-
         var flunkies = Guid.NewGuid();
         var jugg = Guid.NewGuid();
         var attack = Make.Dto(nameof(DeclareAttackersCommand)) with

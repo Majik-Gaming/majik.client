@@ -326,14 +326,17 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review")
+        if (position is "declaration-review" or "block-review" or "multi-block")
         {
-            var (session, options) = position == "block-review"
-                ? DeclarationReviewPosition.StartBlocks(seed)
-                : DeclarationReviewPosition.Start(seed);
+            var (session, options) = position switch
+            {
+                "block-review" => DeclarationReviewPosition.StartBlocks(seed),
+                "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
+                _ => DeclarationReviewPosition.Start(seed),
+            };
             SessionHost.Instance.Attach(session, options);
             _demoAttached = false;
-            Remember(_actions, $"start the declaration review position, seed {seed}");
+            Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
         SessionHost.Instance.StartLocalGame(new LocalGameOptions("You", deck, bot, seed));
@@ -900,6 +903,7 @@ public partial class ScenarioHost : Node
     // ── Capture and audit ─────────────────────────────────────────────────
     private string? Save(string name)
     {
+        if (DisplayServer.GetName() == "headless") return null;
         var dir = SessionHost.Instance.Args.Get("scenario-out") ?? ProjectSettings.GlobalizePath("user://ui-scenarios");
         System.IO.Directory.CreateDirectory(dir);
         var path = System.IO.Path.Combine(dir, $"{name}.png");

@@ -74,17 +74,24 @@ public sealed class ClientProcess : IDisposable
         // Automated runs never show a window or take focus: the client runs on its own hidden
         // desktop through the VisualCheck launcher (MAJIK_SCENARIO_VISIBLE=1 shows it, for debugging).
         var visible = Environment.GetEnvironmentVariable("MAJIK_SCENARIO_VISIBLE") == "1";
-        if (!visible && !File.Exists(LauncherPath))
+        // Interaction scenarios without screenshots can also run without a display server.
+        var headless = Environment.GetEnvironmentVariable("MAJIK_SCENARIO_HEADLESS") == "1";
+        var hidden = !visible && !headless;
+        if (hidden && !File.Exists(LauncherPath))
             throw new InvalidOperationException($"Launcher not found at {LauncherPath}; build tools/VisualCheck (the solution builds it).");
-        var psi = new ProcessStartInfo(visible ? GodotPath : LauncherPath)
+        var psi = new ProcessStartInfo(hidden ? LauncherPath : GodotPath)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            CreateNoWindow = !visible || headless,
             WorkingDirectory = RepoRoot,
         };
-        if (!visible)
-            foreach (var a in new[] { "hidden", "--", GodotPath, "--audio-driver", "Dummy" }) psi.ArgumentList.Add(a);
+        if (hidden)
+            foreach (var a in new[] { "hidden", "--", GodotPath }) psi.ArgumentList.Add(a);
+        if (headless) psi.ArgumentList.Add("--headless");
+        if (!visible || headless)
+            foreach (var a in new[] { "--audio-driver", "Dummy" }) psi.ArgumentList.Add(a);
         foreach (var a in new[] { "--path", Path.Combine(RepoRoot, "game"), "--", "--scenario-host", "--offline", $"--resolution={size}", $"--scenario-out={shots}" })
             psi.ArgumentList.Add(a);
         _output.Clear();

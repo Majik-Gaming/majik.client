@@ -39,6 +39,21 @@ public static class DeclarationReviewPosition
         return (LocalGameSession.Start(options, hooks), options);
     }
 
+    public static (LocalGameSession Session, LocalGameOptions Options) StartMultiBlocks(int seed)
+    {
+        var options = new LocalGameOptions("You", "Burn", "Burn", seed, AutoPass: false, MaxTurns: 2, FirstSeat: 1);
+        var hooks = PlaceCombat(1, ["Memnite", "Savannah Lions", "Grizzly Bears"], ["Palace Guard"],
+            facade =>
+            {
+                var defender = facade.SeatsAsSetUp[0];
+                var attacker = facade.SeatsAsSetUp[1];
+                var agent = new ScriptedAgent { PlainAnswers = true };
+                agent.QueueAttackers(eligible => new CombatPlan(eligible.Select(c => new AttackerDeclaration(c, defender)).ToArray()));
+                facade.ReplaceAgent(attacker.Id, agent);
+            });
+        return (LocalGameSession.Start(options, hooks), options);
+    }
+
     private static SessionTestHooks PlaceCombat(int attackerSeat, string[] attackers, string[] defenders,
         Action<GameFacade>? configure = null)
     {

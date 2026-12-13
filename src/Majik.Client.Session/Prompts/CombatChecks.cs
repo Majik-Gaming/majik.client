@@ -28,13 +28,15 @@ public enum CombatProblemKind
     /// <summary>CR 509.1c: fewer creatures block an attacker that all able creatures must block than the prompt says.</summary>
     MustBeBlocked,
 
-    /// <summary>The count of requirements obeyed differs from the prompt's number in a way none of the above explains.</summary>
+    /// <summary>The declaration misses the prompt's requirement score without a more specific reason.</summary>
     Requirements,
+    DuplicateBlock,
+    TooManyBlocks,
 }
 
 /// <param name="Subject">The creature the problem is about (the attacker for <see cref="CombatProblemKind.TooFewBlockers"/>
 /// and <see cref="CombatProblemKind.MustBeBlocked"/>).</param>
-/// <param name="Count">The minimum number of blockers, for <see cref="CombatProblemKind.TooFewBlockers"/>.</param>
+/// <param name="Count">The minimum number of blockers or the maximum attackers per blocker.</param>
 public sealed record CombatProblem(CombatProblemKind Kind, Guid Subject, int Count = 0);
 
 /// <summary>Checks a declaration against the prompt's combat fields, as the engine documents them on
@@ -70,23 +72,51 @@ public static class CombatChecks
     {
         ArgumentNullException.ThrowIfNull(declared);
         if (options == null) return null;
-        var byId = options.ToDictionary(o => o.BlockerId);
-        foreach (var d in declared)
-            if (!byId.TryGetValue(d.BlockerInstanceId, out var o) || !o.AttackerIds.Contains(d.AttackerInstanceId))
-                return new CombatProblem(CombatProblemKind.NotOffered, d.BlockerInstanceId);
-        if (declared.Count == 1 && byId[declared[0].BlockerInstanceId].CantBlockAlone)
-            return new CombatProblem(CombatProblemKind.CantBlockAlone, declared[0].BlockerInstanceId);
         var rule = (rules ?? []).ToDictionary(r => r.AttackerId);
+        var byId = options.ToDictionary(o => o.BlockerId, o => (Option: o, Weights: EdgeWeights(o)));
+
+        var pairs = new HashSet<BlockerDeclarationDto>();
+        var counts = new Dictionary<Guid, int>();
+        var obeyed = 0;
+        foreach (var d in declared)
+        {
+            var blocker = d.BlockerInstanceId;
+            if (!byId.TryGetValue(blocker, out var entry) || !entry.Weights.TryGetValue(d.AttackerInstanceId, out var weight))
+                return new CombatProblem(CombatProblemKind.NotOffered, blocker);
+            if (!pairs.Add(d))
+                return new CombatProblem(CombatProblemKind.DuplicateBlock, blocker);
+            var count = counts.GetValueOrDefault(blocker) + 1;
+            var capacity = entry.Option.MaxAttackers;
+            if (count > capacity)
+                return new CombatProblem(CombatProblemKind.TooManyBlocks, blocker, capacity);
+            counts[blocker] = count;
+            // CR 509.1c: the engine computes the free maximum, and a chosen taxed pair can obey requirements.
+            obeyed += weight;
+        }
+
+        // Each pair is unique, so a group for one attacker counts distinct blockers.
         foreach (var group in declared.GroupBy(d => d.AttackerInstanceId))
             if (rule.TryGetValue(group.Key, out var r) && group.Count() < r.MinBlockers)
                 return new CombatProblem(CombatProblemKind.TooFewBlockers, group.Key, r.MinBlockers);
-        var obeyed = declared.Count(d => rule.TryGetValue(d.AttackerInstanceId, out var r) && r.MustBeBlockedByAllAble);
-        var needed = requirements ?? 0;
-        if (obeyed < needed && (rules ?? []).FirstOrDefault(r => r.MustBeBlockedByAllAble) is { } lure)
+        if (counts.Count == 1 && byId[declared[0].BlockerInstanceId].Option.CantBlockAlone)
+            return new CombatProblem(CombatProblemKind.CantBlockAlone, declared[0].BlockerInstanceId);
+        if (obeyed >= (requirements ?? 0)) return null;
+        if (options.All(o => o.RequirementWeights == null) &&
+            (rules ?? []).FirstOrDefault(r => r.MustBeBlockedByAllAble) is { } lure)
             return new CombatProblem(CombatProblemKind.MustBeBlocked, lure.AttackerId);
-        if (obeyed != needed)
-            return new CombatProblem(CombatProblemKind.Requirements, declared.FirstOrDefault()?.BlockerInstanceId ?? Guid.Empty);
-        return null;
+        return new CombatProblem(CombatProblemKind.Requirements, Guid.Empty);
+
+        Dictionary<Guid, int> EdgeWeights(BlockOptionDto option)
+        {
+            var weights = new Dictionary<Guid, int>(option.AttackerIds.Count);
+            for (var i = 0; i < option.AttackerIds.Count; i++)
+            {
+                var attacker = option.AttackerIds[i];
+                weights.Add(attacker, option.RequirementWeights?[i] ??
+                    (rule.TryGetValue(attacker, out var r) && r.MustBeBlockedByAllAble ? 1 : 0));
+            }
+            return weights;
+        }
     }
 
     /// <summary>The defender an attacker attacks unless told otherwise: the defending player when
@@ -124,41 +154,5 @@ public static class CombatChecks
             if (Legal(d)) best = (cost, d);
         }
         return best.Decl;
-    }
-
-    /// <summary>A legal block (scripted player): no blocks when that is legal, else the fewest
-    /// blocks the prompt's fields accept (a bounded search). With no fields, no blocks. Null when
-    /// nothing found is legal.</summary>
-    public static IReadOnlyList<BlockerDeclarationDto>? LegalBlock(PromptDto prompt)
-    {
-        ArgumentNullException.ThrowIfNull(prompt);
-        var options = prompt.BlockOptions;
-        bool Legal(IReadOnlyList<BlockerDeclarationDto> d) => Block(options, prompt.AttackerBlockRules, prompt.RequirementsToObey, d) == null;
-        if (options == null || Legal([])) return [];
-        var current = new List<BlockerDeclarationDto>();
-        IReadOnlyList<BlockerDeclarationDto>? found = null;
-        var budget = 200_000;
-        // Depth-first over blockers (each: no block, then each attacker it may block), the fewest
-        // blocks first by trying "no block" first; stops at the first legal declaration.
-        bool Search(int i)
-        {
-            if (--budget < 0) return false;
-            if (i == options.Count)
-            {
-                if (!Legal(current)) return false;
-                found = current.ToList();
-                return true;
-            }
-            if (Search(i + 1)) return true;
-            foreach (var attacker in options[i].AttackerIds)
-            {
-                current.Add(new BlockerDeclarationDto(options[i].BlockerId, attacker));
-                if (Search(i + 1)) return true;
-                current.RemoveAt(current.Count - 1);
-            }
-            return false;
-        }
-        Search(0);
-        return found;
     }
 }

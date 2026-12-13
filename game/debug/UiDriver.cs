@@ -279,10 +279,13 @@ public partial class UiDriver : Node
                     yield return primary;
                     break;
                 }
+                Guid? armedBlocker = null;
                 foreach (var d in b.Blockers)
                 {
-                    yield return CardOrTile(d.BlockerInstanceId);
+                    if (armedBlocker != d.BlockerInstanceId) yield return CardOrTile(d.BlockerInstanceId);
                     yield return CardOrTile(d.AttackerInstanceId);
+                    armedBlocker = prompt is BlockersPrompt offered && offered.Capacity(d.BlockerInstanceId) > 1
+                        ? d.BlockerInstanceId : null;
                 }
                 yield return primary;
                 break;
@@ -748,7 +751,7 @@ public partial class UiDriver : Node
     {
         ChooseTargetsCommand t => $"Targets[{string.Join(",", t.TargetInstanceIds.Order())}]",
         DeclareAttackersCommand a => $"Attack[{string.Join(",", a.Attackers.Select(x => $"{x.AttackerInstanceId}>{x.DefenderId}").Order())}]",
-        DeclareBlockersCommand b => $"Block[{string.Join(",", b.Blockers.Select(x => $"{x.BlockerInstanceId}>{x.AttackerInstanceId}").Order())}]",
+        DeclareBlockersCommand b => $"Block[{string.Join(",", b.Blockers.Select(x => $"{x.BlockerInstanceId}>{x.AttackerInstanceId}"))}]",
         ChooseManaCommand m => $"Mana[{string.Join(",", m.SourceInstanceIds.Order())}]",
         ChooseCardsToBottomCommand b => $"Bottom[{string.Join(",", b.CardInstanceIds.Order())}]",
         ChooseScryCommand s => $"Scry[{string.Join(",", s.ToBottomInstanceIds.Order())}]",
