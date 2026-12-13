@@ -3,17 +3,14 @@
   Export the Windows desktop build of the Majik client to dist/windows/Majik.exe.
 
 .DESCRIPTION
-  Needs the Godot 4.7.2 .NET export templates. With the portable Godot in tools/godot
-  (self-contained, "_sc_" marker) they belong in
-    tools/godot/Godot_v4.7.2-stable_mono_win64/editor_data/export_templates/4.7.2.stable.mono/
-  (windows_release_x86_64.exe, windows_debug_x86_64.exe and friends from
-  Godot_v4.7.2-stable_mono_export_templates.tpz). This script never downloads them.
+  Fetches the pinned portable Godot and .NET Windows x64 export templates through get-godot.ps1.
+  Exports headlessly and checks that the package contains the client, engine and .NET runtime.
 
   -Eos makes a release build with online lobbies through Epic: it requires EOS_SDK_DIR (the folder
   holding SDK/Source and SDK/Bin) and EOS_CREDENTIALS (the path of the RELEASE credentials file),
   builds with them, and copies EOSSDK-Win64-Shipping.dll next to Majik.exe. This is the one place a
-  release gets the Epic DLL. Without -Eos the DLL is removed from dist/windows so a stale one is
-  never packed. Package with tools/release/pack-zip.ps1. The build reads the credentials from the
+  release gets the Epic DLL beside the executable. Each export replaces dist/windows after it
+  passes the package checks. Package with tools/release/pack-zip.ps1. The build reads the credentials from the
   file; this script never prints them.
 #>
 param([switch]$Debug, [switch]$Eos)
@@ -27,39 +24,61 @@ if ($Eos) {
         throw '-Eos needs EOS_CREDENTIALS set to the path of the release credentials file (it must exist).'
     }
 }
-$godot = Join-Path $root 'tools/godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe'
-if (-not (Test-Path $godot)) { throw "Godot not found at $godot. Run tools/get-godot.ps1 first." }
-$templates = Join-Path (Split-Path -Parent $godot) 'editor_data/export_templates/4.7.2.stable.mono'
-if (-not (Test-Path (Join-Path $templates 'windows_release_x86_64.exe'))) {
-    Write-Warning "Export templates missing: expected $templates (from Godot_v4.7.2-stable_mono_export_templates.tpz)."
-}
-dotnet build (Join-Path $root 'Majik.Client.sln') -c Release
+$godot = & (Join-Path $PSScriptRoot 'get-godot.ps1') -ExportTemplates
+dotnet build (Join-Path $root 'Majik.Client.sln') -c Release --source https://api.nuget.org/v3/index.json
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 # Godot's .NET export looks for game/<assembly_name>.sln and, without it, exports no assemblies
 # (the build then crashes at start). Generate it here; it is gitignored.
 $gameSln = Join-Path $root 'game/Majik.Client.Game.sln'
 if (-not (Test-Path $gameSln)) {
     dotnet new sln --name Majik.Client.Game --output (Join-Path $root 'game') --format sln | Out-Null
-    dotnet sln $gameSln add (Join-Path $root 'game/Majik.Client.Game.csproj') | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'could not create game/Majik.Client.Game.sln' }
-}
-New-Item -ItemType Directory -Force (Join-Path $root 'dist/windows') | Out-Null
-$mode = if ($Debug) { '--export-debug' } else { '--export-release' }
-& $godot --headless --path (Join-Path $root 'game') $mode 'Windows Desktop' (Join-Path $root 'dist/windows/Majik.exe')
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-# Godot reports success even when the .NET build step failed; without the assemblies the
-# build crashes at start. A first export on a machine can fail that way while the runtime
-# packs restore; running it again works.
-if (-not (Test-Path (Join-Path $root 'dist/windows/data_Majik.Client.Game_windows_x86_64'))) {
-    throw 'Export has no .NET assemblies (data_Majik.Client.Game_windows_x86_64 missing): run the export again.'
+    dotnet sln $gameSln add (Join-Path $root 'game/Majik.Client.Game.csproj') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'could not add the game project to game/Majik.Client.Game.sln' }
 }
 
-# What a player needs beside the program: how to run it and play a friend, and the licence.
-foreach ($f in 'tools/release/README.txt', 'LICENSE', 'NOTICE') { Copy-Item (Join-Path $root $f) (Join-Path $root 'dist/windows') -Force }
+$dist = (New-Item -ItemType Directory -Force (Join-Path $root 'dist')).FullName
+$output = Join-Path $dist 'windows'
+$stage = Join-Path $dist ('windows-build-' + [guid]::NewGuid().ToString('N'))
+$package = Join-Path $stage 'package'
+$previous = Join-Path $stage 'previous'
+New-Item -ItemType Directory $package | Out-Null
+$replaced = $false
+try {
+    $mode = if ($Debug) { '--export-debug' } else { '--export-release' }
+    & $godot --headless --path (Join-Path $root 'game') $mode 'Windows Desktop' (Join-Path $package 'Majik.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Godot export failed (exit $LASTEXITCODE)." }
 
-# Epic's native library: only in a build made with -Eos, and then beside Majik.exe.
-$eosDll = Join-Path $root 'dist/windows/EOSSDK-Win64-Shipping.dll'
-if ($Eos) {
-    Copy-Item (Join-Path $env:EOS_SDK_DIR 'SDK/Bin/EOSSDK-Win64-Shipping.dll') $eosDll -Force
-    "Epic build: EOSSDK-Win64-Shipping.dll copied beside Majik.exe (credentials from EOS_CREDENTIALS, not printed)."
-} elseif (Test-Path $eosDll) { Remove-Item $eosDll -Force }
+    # Godot can report success even if its .NET publish failed. Check this export's files before
+    # making it available to pack-zip.ps1.
+    $data = 'data_Majik.Client.Game_windows_x86_64'
+    $required = 'Majik.exe', 'Majik.pck', "$data/Majik.Client.Game.dll", "$data/Majik.Core.dll",
+        "$data/hostfxr.dll", "$data/hostpolicy.dll", "$data/coreclr.dll", "$data/System.Private.CoreLib.dll"
+    foreach ($file in $required) {
+        if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) {
+            throw "Windows export is incomplete: missing $file. See the Godot export output above."
+        }
+    }
+
+    foreach ($file in 'tools/release/README.txt', 'LICENSE', 'NOTICE') {
+        Copy-Item -LiteralPath (Join-Path $root $file) -Destination $package
+    }
+    if ($Eos) {
+        Copy-Item -LiteralPath (Join-Path $env:EOS_SDK_DIR 'SDK/Bin/EOSSDK-Win64-Shipping.dll') -Destination $package
+    }
+
+    if (Test-Path -LiteralPath $output) { [IO.Directory]::Move($output, $previous) }
+    try {
+        [IO.Directory]::Move($package, $output)
+    } catch {
+        if (Test-Path -LiteralPath $previous) { [IO.Directory]::Move($previous, $output) }
+        throw
+    }
+    $replaced = $true
+    Write-Host "Windows x64 export ready: $output"
+} finally {
+    # If rollback itself failed, keep the previous package in the staging directory.
+    if ($replaced -or -not (Test-Path -LiteralPath $previous)) {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+}
