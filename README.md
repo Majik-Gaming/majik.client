@@ -151,16 +151,33 @@ $g = "tools/godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_
 
 ## Export and release
 
-`tools/export-windows.ps1` builds Release and exports `dist/windows/Majik.exe` with the `Windows
-Desktop` preset (`-Debug` for a debug export). It needs the Godot 4.7.2 .NET export templates in
-`tools/godot/Godot_v4.7.2-stable_mono_win64/editor_data/export_templates/4.7.2.stable.mono/`
-(from `Godot_v4.7.2-stable_mono_export_templates.tpz`); the script does not download them.
+From the client checkout with the build prerequisites above, run in PowerShell:
 
-Releases are zips of `dist/windows/` plus `tools/release/README.txt`, `LICENSE` and `NOTICE`, with
-no card images. Publish only with `tools/release/publish-release.ps1 -Tag -Title -Notes -Zip
--Target`: it refuses a zip whose `README.txt` lacks the trademark notice, adds the notice to the
-release notes if missing, creates a pre-release, and checks the published zip is byte-for-byte
-the one that was tested.
+```powershell
+./tools/export-windows.ps1
+./tools/release/pack-zip.ps1 -Version local
+```
+
+The export downloads the pinned portable Godot and its matching .NET Windows x64 templates into
+the gitignored `tools/godot/` cache. To prime the cache separately, run
+`./tools/get-godot.ps1 -ExportTemplates`. The export runs headlessly and produces a self-contained
+Windows x64 build in `dist/windows/` (`-Debug` selects the debug template).
+
+Run `dist/windows/Majik.exe`, or extract `dist/Majik-local-windows-x64.zip` and run `Majik.exe`
+from the extracted folder. Keep `Majik.pck` and the data folder beside the executable. The package
+bundles the .NET runtime. Card images are downloaded and cached at runtime.
+
+To verify the package in Windows Sandbox or a clean Windows VM, copy over the ZIP, extract it,
+and run this from the extracted folder:
+
+```powershell
+$run = Start-Process -FilePath .\Majik.exe -ArgumentList '--headless', '--log-file', 'smoke.log', '--', '--autoplay', '--offline', '--seed=1', '--delay-ms=0' -WindowStyle Hidden -Wait -PassThru
+Get-Content smoke.log | Select-String '\[autoplay\] (game|done|FAILED)'
+$run.ExitCode
+```
+
+A pass logs a completed game and `done: exit 0`, with process exit code `0`.
+Release publishing is documented in [Releasing](docs/reference/releases.md).
 
 ## Visual check
 
