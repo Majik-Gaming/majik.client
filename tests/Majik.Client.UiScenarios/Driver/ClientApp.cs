@@ -69,6 +69,9 @@ public sealed record ScenarioOptions
     public bool DeckSelect { get; init; }
     public string Size { get; init; } = "1440x900";
 
+    /// <summary>Run an interaction scenario without a renderer.</summary>
+    public bool Headless { get; init; }
+
     /// <summary>Pay mana automatically (the player setting; on by default, as for a new player).</summary>
     public bool AutoPayMana { get; init; } = true;
 }
@@ -106,7 +109,7 @@ public sealed class ClientApp : IDisposable
     {
         ArgumentNullException.ThrowIfNull(process);
         ArgumentNullException.ThrowIfNull(options);
-        process.EnsureStarted(options.Size);
+        process.EnsureStarted(options.Size, options.Headless);
         var app = new ClientApp(process, test);
         app.Call("setting", new JsonObject { ["name"] = "autoPayMana", ["value"] = options.AutoPayMana });
         if (options.DeckSelect)
@@ -173,11 +176,14 @@ public sealed class ClientApp : IDisposable
             var report = new JsonObject { ["test"] = TestName, ["failure"] = failure };
             if (capture)
             {
-                var shot = _p.Send(new JsonObject { ["op"] = "capture", ["name"] = $"{TestName}-last" }, TimeSpan.FromSeconds(10));
-                if ((string?)shot["path"] is { } path && File.Exists(path))
-                    File.Copy(path, Path.Combine(ArtifactDir, "screen.png"), true);
-                var audit = _p.Send(new JsonObject { ["op"] = "audit", ["name"] = TestName }, TimeSpan.FromSeconds(10));
-                report["audit"] = audit["findings"]?.DeepClone();
+                if (!_p.Headless)
+                {
+                    var shot = _p.Send(new JsonObject { ["op"] = "capture", ["name"] = $"{TestName}-last" }, TimeSpan.FromSeconds(10));
+                    if ((string?)shot["path"] is { } path && File.Exists(path))
+                        File.Copy(path, Path.Combine(ArtifactDir, "screen.png"), true);
+                    var audit = _p.Send(new JsonObject { ["op"] = "audit", ["name"] = TestName }, TimeSpan.FromSeconds(10));
+                    report["audit"] = audit["findings"]?.DeepClone();
+                }
                 var state = _p.Send(new JsonObject { ["op"] = "state" }, TimeSpan.FromSeconds(10));
                 report["prompt"] = new JsonObject
                 {

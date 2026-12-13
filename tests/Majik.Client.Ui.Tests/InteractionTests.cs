@@ -228,7 +228,7 @@ public class InteractionTests
         plan.Click(mine).Should().BeTrue();
         plan.Armed.Should().Be(mine);
         plan.Click(theirs).Should().BeTrue();
-        plan.AttackerOf(mine).Should().Be(theirs);
+        plan.Blocks.Should().Equal((mine, theirs));
         plan.IsBlocked(theirs).Should().BeTrue();
         plan.Command().Should().BeEquivalentTo(new DeclareBlockersCommand([new BlockerDeclarationDto(mine, theirs)]));
 

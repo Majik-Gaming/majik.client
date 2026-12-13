@@ -31,9 +31,9 @@ public sealed class UiScenarioCollection
 
 /// <summary>
 /// One Godot client process for a test class (an xUnit class fixture): started on first use with
-/// <c>--scenario-host</c> (windowed, fixed size, offline, motion off, cues frozen), connected over
-/// 127.0.0.1 on the port it prints, and stopped when the class is done. A test that needs another
-/// window size restarts it.
+/// <c>--scenario-host</c> (fixed size, offline, motion off, cues frozen), connected over
+/// 127.0.0.1 on the port it prints, and stopped when the class is done. A change of window
+/// size or display mode restarts it.
 /// </summary>
 public sealed class ClientProcess : IDisposable
 {
@@ -44,6 +44,7 @@ public sealed class ClientProcess : IDisposable
     private readonly ConcurrentQueue<string> _output = new();
 
     public string? Size { get; private set; }
+    internal bool Headless { get; private set; }
 
     public static string RepoRoot { get; } = FindRoot();
 
@@ -64,27 +65,32 @@ public sealed class ClientProcess : IDisposable
     /// <summary>The last lines the client printed (for failure reports).</summary>
     public IReadOnlyList<string> OutputTail => _output.TakeLast(60).ToList();
 
-    public void EnsureStarted(string size)
+    public void EnsureStarted(string size, bool headless)
     {
-        if (_process is { HasExited: false } && Size == size) return;
+        if (_process is { HasExited: false } && Size == size && Headless == headless) return;
         Stop();
         if (!File.Exists(GodotPath)) throw new InvalidOperationException($"Godot not found at {GodotPath}; run tools/get-godot.ps1.");
         var shots = Path.Combine(ArtifactsRoot, "_shots");
         Directory.CreateDirectory(shots);
-        // Automated runs never show a window or take focus: the client runs on its own hidden
-        // desktop through the VisualCheck launcher (MAJIK_SCENARIO_VISIBLE=1 shows it, for debugging).
-        var visible = Environment.GetEnvironmentVariable("MAJIK_SCENARIO_VISIBLE") == "1";
-        if (!visible && !File.Exists(LauncherPath))
+        // Render on a private desktop through VisualCheck. MAJIK_SCENARIO_VISIBLE=1
+        // allows a visible render for manual debugging.
+        var visible = !headless && Environment.GetEnvironmentVariable("MAJIK_SCENARIO_VISIBLE") == "1";
+        var hidden = !visible && !headless;
+        if (hidden && !File.Exists(LauncherPath))
             throw new InvalidOperationException($"Launcher not found at {LauncherPath}; build tools/VisualCheck (the solution builds it).");
-        var psi = new ProcessStartInfo(visible ? GodotPath : LauncherPath)
+        var psi = new ProcessStartInfo(hidden ? LauncherPath : GodotPath)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            CreateNoWindow = !visible,
             WorkingDirectory = RepoRoot,
         };
+        if (hidden)
+            foreach (var a in new[] { "hidden", "--", GodotPath }) psi.ArgumentList.Add(a);
+        if (headless) psi.ArgumentList.Add("--headless");
         if (!visible)
-            foreach (var a in new[] { "hidden", "--", GodotPath, "--audio-driver", "Dummy" }) psi.ArgumentList.Add(a);
+            foreach (var a in new[] { "--audio-driver", "Dummy" }) psi.ArgumentList.Add(a);
         foreach (var a in new[] { "--path", Path.Combine(RepoRoot, "game"), "--", "--scenario-host", "--offline", $"--resolution={size}", $"--scenario-out={shots}" })
             psi.ArgumentList.Add(a);
         _output.Clear();
@@ -101,6 +107,7 @@ public sealed class ClientProcess : IDisposable
         _process.ErrorDataReceived += (_, e) => OnLine(e.Data);
         _process.Exited += (_, _) => port.TrySetException(new InvalidOperationException("the client exited before it was ready"));
         _process.Start();
+        Headless = headless;
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
         if (!port.Task.Wait(TimeSpan.FromSeconds(90)))
@@ -163,6 +170,7 @@ public sealed class ClientProcess : IDisposable
         _reader = null;
         _writer = null;
         Size = null;
+        Headless = false;
     }
 
     public void Dispose() => Stop();

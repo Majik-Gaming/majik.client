@@ -210,7 +210,8 @@ public sealed class AttackPlan
 
 /// <summary>Declaring blockers (CR 509.1): click one of your creatures that can block, then the
 /// attacker it blocks (only attackers it may legally block, engine #3702 <c>BlockOptions</c>).
-/// Clicking an assigned blocker again removes its block.</summary>
+/// Clicking an assigned single-capacity blocker removes its block. A multi-blocker stays armed
+/// while individual pairs are toggled.</summary>
 public sealed class BlockPlan
 {
     private readonly List<BlockerDeclarationDto> _blocks = new();
@@ -229,17 +230,20 @@ public sealed class BlockPlan
 
     public IReadOnlyList<Guid> Attackers { get; }
 
-    /// <summary>Whether the armed blocker may block <paramref name="attacker"/>.</summary>
-    public bool CanAssign(Guid attacker) => Armed is Guid b && _prompt.CanBlock(b, attacker);
+    /// <summary>Whether the armed blocker can add or remove this pair.</summary>
+    public bool CanAssign(Guid attacker) => Armed is Guid blocker &&
+        (HasPair(blocker, attacker) || (Attackers.Contains(attacker) && AvailableSlots(blocker) > 0 && _prompt.CanBlock(blocker, attacker)));
+
+    public bool HasPair(Guid blocker, Guid attacker) => _blocks.Contains(new BlockerDeclarationDto(blocker, attacker));
+    public int AssignedCount(Guid blocker) => _blocks.Count(p => p.BlockerInstanceId == blocker);
+    public int AvailableSlots(Guid blocker) => Math.Max(0, _prompt.Capacity(blocker) - AssignedCount(blocker));
 
     /// <summary>The blockers assigned to <paramref name="attacker"/>.</summary>
     public int BlockersOn(Guid attacker) => _blocks.Count(p => p.AttackerInstanceId == attacker);
 
-    /// <summary>A problem found by the normal editor's precheck (engine #3702).
-    /// During review the engine judges edits and returns its specific refusal.</summary>
+    /// <summary>A problem found by checking the declaration against the current offer.</summary>
     public Majik.Client.Session.Prompts.CombatProblem? Problem =>
-        _prompt.Proposal != null ? null
-            : Majik.Client.Session.Prompts.CombatChecks.Block(_prompt.Options, _prompt.Rules, _prompt.RequirementsToObey, _blocks);
+        Majik.Client.Session.Prompts.CombatChecks.Block(_prompt.Options, _prompt.Rules, _prompt.RequirementsToObey, _blocks);
 
     /// <summary>The blocker waiting for its attacker, if any.</summary>
     public Guid? Armed { get; private set; }
@@ -248,7 +252,6 @@ public sealed class BlockPlan
     public IReadOnlyList<(Guid Blocker, Guid Attacker)> Blocks =>
         _blocks.Select(p => (p.BlockerInstanceId, p.AttackerInstanceId)).ToList();
 
-    public Guid? AttackerOf(Guid blocker) => _blocks.Find(p => p.BlockerInstanceId == blocker)?.AttackerInstanceId;
 
     public bool IsBlocked(Guid attacker) => _blocks.Exists(p => p.AttackerInstanceId == attacker);
 
@@ -257,7 +260,7 @@ public sealed class BlockPlan
     {
         if (Eligible.Contains(id))
         {
-            if (_blocks.RemoveAll(p => p.BlockerInstanceId == id) > 0)
+            if (_prompt.Capacity(id) == 1 && _blocks.RemoveAll(p => p.BlockerInstanceId == id) > 0)
             {
                 Armed = null;
                 return true;
@@ -265,10 +268,11 @@ public sealed class BlockPlan
             Armed = Armed == id ? null : id;
             return true;
         }
-        if (Attackers.Contains(id) && Armed is Guid blocker && _prompt.CanBlock(blocker, id))
+        if (Armed is Guid blocker && CanAssign(id))
         {
-            _blocks.Add(new BlockerDeclarationDto(blocker, id));
-            Armed = null;
+            var pair = new BlockerDeclarationDto(blocker, id);
+            if (!_blocks.Remove(pair)) _blocks.Add(pair);
+            if (_prompt.Capacity(blocker) == 1) Armed = null;
             return true;
         }
         return false;

@@ -470,12 +470,13 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
 
     private void Show()
     {
-        var lines = _plan.Blocks.Select(b => $"[color=#{Tokens.Green.ToHtml(false)}][b]{NameOf(b.Blocker)}[/b][/color] blocks {NameOf(b.Attacker)}.")
+        var blocks = _plan.Blocks;
+        var lines = blocks.Select(b => $"[color=#{Tokens.Green.ToHtml(false)}][b]{NameOf(b.Blocker)}[/b][/color] blocks {NameOf(b.Attacker)}.")
             .Concat(prompt.AttackerIds.Where(a => !_plan.IsBlocked(a))
                 .Select(a => $"[color=#{Tokens.Danger.ToHtml(false)}][b]{NameOf(a)}[/b][/color] is unblocked ({View.FindCard(a)?.Power ?? 0} power)."))
             .ToList();
         var hint = _plan.Eligible.Count == 0 ? WhatHappens()
-            : _plan.Armed is Guid armed ? $"Now click the attacker {NameOf(armed)} should block."
+            : _plan.Armed is Guid armed ? BlockHint(armed)
             : "Click one of your glowing creatures, then the attacker it should block.";
         // Engine #3702: the button stays disabled, with the reason, until the blocks are legal.
         var problem = _plan.Problem;
@@ -483,7 +484,7 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
         var reviewing = prompt.Proposal != null;
         var title = reviewing ? "Review your blocks" : _plan.Eligible.Count == 0 ? "No creature can block" : "Choose your blockers";
         Cluster.Set(title, hint, string.Join("\n", lines));
-        var n = _plan.Blocks.Select(b => b.Blocker).Distinct().Count();
+        var n = blocks.Select(b => b.Blocker).Distinct().Count();
         Cluster.SetPrimary(n == 0 ? "No blocks  ·  Space" : $"Block with {n}  ·  Space", problem == null ? () => Submit(_plan.Command()) : null,
             n == 0 ? V.Primary : V.Block);
         var clear = new SecondaryAction("Clear blocks  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0 || _plan.Armed != null);
@@ -491,6 +492,20 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
             ? [new SecondaryAction("Restore proposal", () => { _plan.RestoreProposal(); Changed(); }), clear]
             : [clear]);
         if (problem == null) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    private string BlockHint(Guid blocker)
+    {
+        if (prompt.Capacity(blocker) == 1) return $"Now click the attacker {NameOf(blocker)} should block.";
+        var slots = SlotsLeft(blocker);
+        if (_plan.AvailableSlots(blocker) == 0) return $"{NameOf(blocker)} has {slots}. Click a glowing attacker to remove that block.";
+        return $"{NameOf(blocker)} has {slots}. Click a glowing attacker to add or remove its block.";
+    }
+
+    private string SlotsLeft(Guid blocker)
+    {
+        var count = _plan.AvailableSlots(blocker);
+        return $"{count} {(count == 1 ? "slot" : "slots")} left";
     }
 
     private void Changed()
@@ -529,15 +544,18 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
     public override CardLook Look(CardView card, BoardZone zone, CardLook fallback)
     {
         // The blocker being assigned and the assigned ones: green; the attackers it may block: cyan.
-        if (_plan.Armed == card.InstanceId || _plan.AttackerOf(card.InstanceId) != null) return new CardLook(CombatGlow.Blocker(assigned: true), false);
-        // Only the attackers the armed blocker may legally block (engine #3702 BlockOptions).
+        if (_plan.Armed == card.InstanceId || _plan.AssignedCount(card.InstanceId) > 0) return new CardLook(CombatGlow.Blocker(assigned: true), false);
+        // Show the pairs the armed blocker can add or remove, even at capacity.
         if (_plan.CanAssign(card.InstanceId)) return new CardLook(CombatGlow.AttackerToBlock, false);
         return fallback;
     }
 
     public override (string? Text, CardGlow Colour) Tag(CardView card, BoardZone zone)
     {
-        if (_plan.AttackerOf(card.InstanceId) != null) return ("Blocking", CardGlow.Blocking);
+        var blocker = card.InstanceId;
+        var assigned = _plan.AssignedCount(blocker) > 0;
+        if (prompt.Capacity(blocker) > 1) return (SlotsLeft(blocker), assigned ? CardGlow.Blocking : CardGlow.Playable);
+        if (assigned) return ("Blocking", CardGlow.Blocking);
         if (!prompt.AttackerIds.Contains(card.InstanceId)) return (null, CardGlow.None);
         // CR 509.1b-c: an attacker that needs several blockers or must be blocked says so.
         var rule = prompt.RuleFor(card.InstanceId);

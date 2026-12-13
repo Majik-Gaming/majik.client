@@ -16,6 +16,8 @@ public static class CombatCopy
             CombatProblemKind.CantAttackAlone => $"{name} can't attack alone.",
             CombatProblemKind.MustAttack => $"{name} must attack this combat.",
             CombatProblemKind.CantBlockAlone => $"{name} can't block alone.",
+            CombatProblemKind.DuplicateBlock => $"{name} can't block the same attacker twice.",
+            CombatProblemKind.TooManyBlocks => $"{name} can block at most {problem.Count} {(problem.Count == 1 ? "attacker" : "attackers")}.",
             CombatProblemKind.TooFewBlockers => $"{name} can't be blocked except by {problem.Count} or more creatures.",
             CombatProblemKind.MustBeBlocked => $"Every creature able to block {name} must block it.",
             CombatProblemKind.NotOffered => $"{name} can't be declared that way.",

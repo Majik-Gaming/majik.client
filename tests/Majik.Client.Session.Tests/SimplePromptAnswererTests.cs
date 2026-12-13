@@ -227,6 +227,24 @@ public class SimplePromptAnswererTests
         Answer(Prompt(nameof(DeclareBlockersCommand))).Should().BeOfType<DeclareBlockersCommand>().Which.Blockers.Should().BeEmpty();
 
     [Fact]
+    public void Blockers_UsesOrderedEngineDefaultWithTheSameBlockerTwice()
+    {
+        var blocker = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        BlockerDeclarationDto[] pairs = [new(blocker, second), new(blocker, first)];
+        var prompt = Prompt(nameof(DeclareBlockersCommand)) with
+        {
+            BlockOptions = [new(blocker, [first, second], false, MaxAttackers: 2, RequirementWeights: [1, 1])],
+            RequirementsToObey = 2,
+            DefaultBlocks = pairs,
+        };
+        Answer(prompt).Should().BeOfType<DeclareBlockersCommand>().Which.Blockers.Should().Equal(pairs);
+        Answer(prompt with { ProposedBlockers = [pairs[1], pairs[0]] })
+            .Should().BeOfType<DeclareBlockersCommand>().Which.Blockers.Should().Equal(pairs[1], pairs[0]);
+    }
+
+    [Fact]
     public void Scry_KeepsEverythingOnTopInOrder()
     {
         var a = Card("a"); var b = Card("b");

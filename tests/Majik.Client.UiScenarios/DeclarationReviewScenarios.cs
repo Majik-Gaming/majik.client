@@ -6,6 +6,36 @@ namespace Majik.Client.UiScenarios;
 public sealed class DeclarationReviewScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)
 {
     [UiScenarioFact]
+    public void PalaceGuard_BlocksThree_RemovesTheMiddlePair_AndDividesDamage()
+    {
+        using var app = Launch(new ScenarioOptions { Position = "multi-block", Seed = 5571, Headless = true });
+        app.Mulligan.Keep();
+        app.PassUntil(s => s.PromptKind == "Blockers");
+        var guard = app.Board.Card("Palace Guard");
+        var first = app.OpponentBoard.Card("Memnite");
+        var middle = app.OpponentBoard.Card("Savannah Lions");
+        var last = app.OpponentBoard.Card("Grizzly Bears");
+        var pairs = $"Block[{guard.Node.Id}>{first.Node.Id},{guard.Node.Id}>{last.Node.Id}]";
+
+        guard.Click();
+        first.Click();
+        middle.Click();
+        last.Click();
+        app.Texts.Should().Contain(t => t.Contains("0 slots left", StringComparison.Ordinal));
+        middle.Should().Glow(Glow.Target);
+        middle.Click();
+        app.Texts.Should().Contain(t => t.Contains("1 slot left", StringComparison.Ordinal));
+        app.Primary.Click();
+        app.PassUntil(s => s.PromptKind == "DamageDivision");
+
+        app.State.Commands.Single(c => c.StartsWith("DeclareBlockers ", StringComparison.Ordinal)).Should().EndWith(pairs);
+        var recipients = app.Nodes().Where(n => n.Tag?.StartsWith("value:", StringComparison.Ordinal) == true);
+        recipients.Select(n => n.Tag).Should().BeEquivalentTo(new[] { $"value:{first.Node.Id}", $"value:{last.Node.Id}" });
+        app.Modal.Button("Deal damage").Click();
+        app.WaitUntilIdle().You.Life.Should().Be(18);
+    }
+
+    [UiScenarioFact]
     public void Review_ShowsTheFreeAttackAndCanBeAnsweredByClick()
     {
         using var app = Launch(new ScenarioOptions { Position = "declaration-review", Seed = 5584 });
@@ -68,8 +98,7 @@ public sealed class DeclarationReviewScenarios(ClientProcess client, ITestOutput
         memnite.Should().Glow(Glow.Blocking);
 
         app.Button("Clear blocks").Click();
-        app.Primary.Click();
-        app.WaitUntilIdle().RejectionShown.Should().Contain("509.1c").And.Contain("was not paid");
+        app.Primary.Should().BeDisabled();
         app.Prompt.Should().BeBlockers();
         app.Button("Restore proposal").Click();
         courser.Click();

@@ -6,17 +6,14 @@ namespace Majik.Client.Session.Scripting;
 /// <summary>
 /// The scripted human: answers any prompt the engine raises with a legal, minimal choice taken
 /// only from the prompt and state DTOs (the same information a UI has). Passive policy: keep
-/// the opening hand, always pass priority, never attack or block, take the first candidate(s)
+/// the opening hand, always pass priority, skip optional attacks, take the first candidate(s)
 /// up to the minimum, say "no" to optional choices, auto-pay mana, split divided damage evenly,
 /// order triggers as shown, choose the smallest X and the first mode the engine offers.
 /// <see cref="AnswerPolicy.Active"/> also plays: a land whenever
 /// <see cref="LegalActionsDto.PlayableLandIds"/> offers one, else the first
 /// <see cref="LegalActionsDto.CastableCardIds"/> entry, and attacks with every
-/// <see cref="PromptDto.EligibleAttackerIds"/>; it never blocks either. Both obey the prompt's combat
-/// fields (engine #3702, <see cref="Prompts.CombatChecks"/>): a creature that must attack attacks, one
-/// that can't attack alone gets company or stays home, and blocks required by "all creatures able to
-/// block it do so" are made. Legality is never decided
-/// here: it only picks from the ids the engine offered.
+/// <see cref="PromptDto.EligibleAttackerIds"/>. Both use the prompt's combat fields for mandatory
+/// attacks and take the engine's proposed or default block declaration.
 /// <para>A prompt whose shape is unknown, or which lacks what a legal answer needs, throws
 /// <see cref="UnanswerablePromptException"/>; it is a gap in the prompt surface (or here),
 /// never something to guess around.</para>
@@ -313,12 +310,9 @@ public sealed class SimplePromptAnswerer
         return new DeclareAttackersCommand(declaration.ToList());
     }
 
-    // CR 509.1 — no blocks, unless the prompt's requirements (all creatures able to block an
-    // attacker must) make that illegal: then the fewest blocks the prompt accepts.
+    // CR 509.1c — the engine supplies the legal free answer, including an empty declaration.
     private static DeclareBlockersCommand Blockers(PromptDto prompt) =>
-        (prompt.ProposedBlockers ?? Prompts.CombatChecks.LegalBlock(prompt)) is { } blocks
-            ? new DeclareBlockersCommand(blocks.ToList())
-            : throw new UnanswerablePromptException(prompt, "no block declaration obeys the prompt's combat requirements");
+        new(prompt.ProposedBlockers ?? prompt.DefaultBlocks ?? []);
 
     // CR 103.4 — put exactly BottomCount cards from hand on the bottom.
     private static ChooseCardsToBottomCommand Bottom(PromptDto prompt, GameStateDto state)
