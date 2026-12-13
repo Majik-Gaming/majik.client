@@ -94,6 +94,7 @@ public partial class CardNode : Control
     private readonly Label _pt, _loyalty, _counters, _tag, _count;
     private readonly TapMark _tapMark;
     private readonly RefusedMark _refusedMark;
+    private readonly PanelContainer _tokenBadge;
     private readonly CommanderMark _commanderMark;
     private readonly AddedMark _addedMark;
 
@@ -277,6 +278,9 @@ public partial class CardNode : Control
         (_counterBadge, _counters) = Badge(V.BadgePanel, V.Small);
         (_tagPill, _tag) = Badge(V.Pill, V.Tag);
         (_countPill, _count) = Badge(V.Pill, V.Tag);
+        (_tokenBadge, var tokenText) = Badge(V.BadgePanel, V.Small);
+        tokenText.Text = "Token";
+        _tokenBadge.Hide();
         _tapMark = new TapMark { Visible = false };
         AddChild(_tapMark);
         _refusedMark = new RefusedMark { Visible = false };
@@ -1453,6 +1457,19 @@ public partial class CardNode : Control
         if (CompactTile) Place(_countPill, new Vector2(-half.X + 3, half.Y - 3), new Vector2(0, 1), Mathf.Min(k, Tokens.CountPillMaxScale));
         else Place(_countPill, new Vector2(half.X - 4, -half.Y + 3), new Vector2(0.5f, 1), Mathf.Min(k, Tokens.CountPillMaxScale));
         UpdateUprightName(k, half);
+        _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.IsToken;
+        if (_tokenBadge.Visible)
+        {
+            var y = half.Y * Tokens.TokenBadgeDrop;
+            if (_uprightName.Visible)
+            {
+                // Centre the tapped name and token marker together inside the turned card.
+                var gap = Tokens.TokenBadgeGap * k;
+                _uprightName.Position += new Vector2(0, (_tokenBadge.GetCombinedMinimumSize().Y * k + gap) / 2).Rotated(-Rotation);
+                y = -(_uprightName.Size.Y * k + gap) / 2;
+            }
+            Place(_tokenBadge, new Vector2(0, y), new Vector2(0.5f, 0.5f), k);
+        }
         UpdateAbilityPanel(Mathf.Clamp(1f / _scale, 1f, 1.6f));
     }
 

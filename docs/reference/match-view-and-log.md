@@ -73,6 +73,12 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   the current P/T when an effect changed it, refusals and legality. Gallery 58c, 58f.
 - Face-down permanents (CR 708): `CardView.IsFaceDown`, and `FaceDownCard` for the controller
   only; never show a name the DTO does not give.
+- Tokens (#324, engine #5700): the battlefield marks the viewer's `CardSnapshotDto.IsToken`,
+  and face-up tokens carry the label in the hover preview. Same-name tokens and cards use
+  separate piles. A visible token's
+  `CardMovedPayload.IsToken` explains its destination and disappearance in the log (CR 111.7,
+  111.8, 704.5d). The board retires the token without a card flight. Zone contents and counts
+  still come from snapshots.
 - `MatchViewModel.SafetyNetMessage`: the engine's loop safety net ended the game (a draw,
   reported as an engine fault on GameOver).
 - `Match/Intents` builds every `GameCommand`; Godot scripts never construct commands.

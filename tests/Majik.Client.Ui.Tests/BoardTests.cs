@@ -23,10 +23,32 @@ public class BoardTests
     public void HalfRow_IdenticalTokens_PileWithACount_EachKeepsItsId()
     {
         // #34: three untapped Clues are one tile "x3"; the tapped ones another pile; a Treasure alone.
-        var clues = Enumerable.Range(0, 3).Select(_ => Make.Card("Clue")).ToList();
-        var groups = LandGroups.Group([.. clues, Make.Card("Clue", tapped: true), Make.Card("Treasure"), Make.Card("Clue", tapped: true)]);
+        var clues = Enumerable.Range(0, 3).Select(_ => Make.Card("Clue") with { IsToken = true }).ToList();
+        var tapped = Make.Card("Clue", tapped: true) with { IsToken = true };
+        var groups = LandGroups.Group([.. clues, tapped, Make.Card("Treasure") with { IsToken = true },
+            tapped with { InstanceId = Guid.NewGuid() }]);
         groups.Select(g => (g.Top.Name, g.Count)).Should().Equal(("Clue", 3), ("Clue", 2), ("Treasure", 1));
         groups[0].Members.Select(m => m.InstanceId).Should().Equal(clues.Select(c => c.InstanceId), "a prompt can still pick any one");
+    }
+
+    [Fact]
+    public void ATokenCopyHasItsOwnPileAndTextOnlyFace()
+    {
+        var land = Make.Card("Forest");
+        var copy = land with { InstanceId = Guid.NewGuid(), IsToken = true };
+        var cards = new Make.Cards(new CardInfo("Forest", "", "Basic Land — Forest", "", null, null));
+
+        LandGroups.Group([land, copy]).Select(g => g.Top.InstanceId).Should().Equal(land.InstanceId, copy.InstanceId);
+        CardFace.From(land, cards).ImageName.Should().Be("Forest");
+        var tokenFace = CardFace.From(copy, cards);
+        tokenFace.IsToken.Should().BeTrue();
+        tokenFace.StateNote.Should().Be("Token");
+        tokenFace.ImageName.Should().BeNull();
+
+        var faceDown = CardFace.From(copy with { Name = "(face down)", IsFaceDown = true }, cards);
+        faceDown.IsHidden.Should().BeTrue();
+        faceDown.Peek.Should().BeNull();
+        faceDown.IsToken.Should().BeTrue();
     }
 
     [Fact]

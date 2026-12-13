@@ -33,6 +33,48 @@ public class GameLogTests
 
     private string Line(string type, object payload) => Visible((type, payload)).Single();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TokenSacrifice_InEitherOrder_ShowsTheMoveAndDisappearanceOnce(bool moveFirst)
+    {
+        var cardId = Guid.NewGuid();
+        (string, object) moved = ("CardMovedEvent", new
+        {
+            cardId, cardName = "Treasure", ownerId = Me, from = "Battlefield", to = "Graveyard", isToken = true,
+        });
+        (string, object) sacrificed = ("PermanentSacrificedEvent", new { cardId, cardName = "Treasure", playerId = Me });
+
+        (moveFirst ? Visible(moved, sacrificed) : Visible(sacrificed, moved))
+            .Should().Equal("You sacrifice Treasure (token, goes to your graveyard and ceases to exist)");
+    }
+
+    [Theory]
+    [InlineData("Exile", "exile")]
+    [InlineData("Hand", "Bot's hand")]
+    public void VisibleTokenDeparture_UsesTheReportedDestination(string to, string destination)
+    {
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot, from = "Battlefield", to, isToken = true,
+        }).Should().Be($"Goblin Guide (token) moves from the battlefield to {destination}, then ceases to exist");
+    }
+
+    [Fact]
+    public void HiddenMove_UsesOnlyTheZonesAndLegacyMove_UsesNormalCardWording()
+    {
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot,
+            from = "Battlefield", to = "Exile", isToken = true, hidden = true,
+        }).Should().Be("Bot moves a card from the battlefield to exile");
+
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot, from = "Battlefield", to = "Exile",
+        }).Should().Be("Goblin Guide is exiled from the battlefield");
+    }
+
     // CR 704.6c (#187): the engine publishes the snapshot with the last hit after the loss event,
     // so the reason is added when that snapshot arrives.
     [Theory]

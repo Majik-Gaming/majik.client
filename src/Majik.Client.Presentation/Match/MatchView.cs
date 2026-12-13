@@ -250,6 +250,9 @@ public sealed record CardView(
     /// <summary>Shown when the engine refuses a card and says nothing about why.</summary>
     public const string RefusedWithoutReason = "This card is not supported yet.";
 
+    /// <summary>Token identity projected by the engine for this viewer.</summary>
+    public bool IsToken { get; init; }
+
     /// <summary>A face-down / hidden card (another player's hand, a masked move).</summary>
     public bool IsHidden => InstanceId == Guid.Empty;
 

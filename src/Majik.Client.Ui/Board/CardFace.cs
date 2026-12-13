@@ -77,6 +77,8 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
     /// <summary>The card is a commander (CR 903.3): marked wherever it shows (#187).</summary>
     public bool IsCommander { get; init; }
 
+    public bool IsToken { get; init; }
+
     /// <summary>The command zone's note (<see cref="CommanderReadout.Note"/>: the tax and the cost
     /// offered); elsewhere a commander's note is the word alone.</summary>
     public string? CommandNote { get; init; }
@@ -92,6 +94,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
         get
         {
             var parts = new List<string>();
+            if (IsToken) parts.Add("Token");
             if (IsCommander) parts.Add(CommandNote ?? "Commander");
             if (RefusedCard.Note(this) is { } refused) parts.Add(refused.TrimEnd('.'));
             if (PrintedPowerToughness is { } printed && PowerToughness is { } now && printed != now)
@@ -116,6 +119,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
                 Counters = CountersText(card.Counters),
                 IsFaceDown = true,
                 IsCommander = card.IsCommander,
+                IsToken = card.IsToken,
                 Peek = card.FaceDownCard is { } real ? From(real, cards) : null,
             };
         var info = cards.Printed(card.Name);
@@ -130,7 +134,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
             // Loyalty is never a generic counter: a walker's is its plaque, and a creature
             // planeswalker's (engine #3645) is a shield beside its P/T plaque (#35).
             CountersText(card.Counters.Where(c => c.Key != LoyaltyCounter).ToDictionary()),
-            CardLookup.ImageName(info, card.Name),
+            card.IsToken ? null : CardLookup.ImageName(info, card.Name),
             false)
         {
             Tint = TintOf(info, type, card.Colors),
@@ -140,6 +144,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
             Added = AddedText.For(card),
             NotPlayable = card.NotPlayable,
             IsCommander = card.IsCommander,
+            IsToken = card.IsToken,
             IsDoubleFaced = info?.IsDoubleFaced == true,
         };
     }
