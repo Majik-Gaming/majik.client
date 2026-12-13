@@ -8,10 +8,9 @@
 
   -Eos makes a release build with online lobbies through Epic: it requires EOS_SDK_DIR (the folder
   holding SDK/Source and SDK/Bin) and EOS_CREDENTIALS (the path of the RELEASE credentials file),
-  builds with them, and copies EOSSDK-Win64-Shipping.dll next to Majik.exe. This is the one place a
-  release gets the Epic DLL beside the executable. Each export replaces dist/windows after it
-  passes the package checks. Package with tools/release/pack-zip.ps1. The build reads the credentials from the
-  file; this script never prints them.
+  builds with them, and copies EOSSDK-Win64-Shipping.dll next to Majik.exe. Each export replaces
+  dist/windows after it passes the package checks. Package with tools/release/pack-zip.ps1.
+  The build reads the credentials from the file; this script never prints them.
 #>
 param([switch]$Debug, [switch]$Eos)
 $ErrorActionPreference = 'Stop'
@@ -25,18 +24,6 @@ if ($Eos) {
     }
 }
 $godot = & (Join-Path $PSScriptRoot 'get-godot.ps1') -ExportTemplates
-dotnet build (Join-Path $root 'Majik.Client.sln') -c Release --source https://api.nuget.org/v3/index.json
-if ($LASTEXITCODE -ne 0) { throw 'build failed' }
-# Godot's .NET export looks for game/<assembly_name>.sln and, without it, exports no assemblies
-# (the build then crashes at start). Generate it here; it is gitignored.
-$gameSln = Join-Path $root 'game/Majik.Client.Game.sln'
-if (-not (Test-Path $gameSln)) {
-    dotnet new sln --name Majik.Client.Game --output (Join-Path $root 'game') --format sln | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'could not create game/Majik.Client.Game.sln' }
-    dotnet sln $gameSln add (Join-Path $root 'game/Majik.Client.Game.csproj') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'could not add the game project to game/Majik.Client.Game.sln' }
-}
-
 $dist = (New-Item -ItemType Directory -Force (Join-Path $root 'dist')).FullName
 $output = Join-Path $dist 'windows'
 $stage = Join-Path $dist ('windows-build-' + [guid]::NewGuid().ToString('N'))
@@ -44,7 +31,25 @@ $package = Join-Path $stage 'package'
 $previous = Join-Path $stage 'previous'
 New-Item -ItemType Directory $package | Out-Null
 $replaced = $false
+$sdk = $env:EOS_SDK_DIR
 try {
+    # The game project adds Epic's managed and native code whenever the SDK variable is set.
+    if (-not $Eos) { $env:EOS_SDK_DIR = $null }
+    dotnet build (Join-Path $root 'Majik.Client.sln') -c Release --source https://api.nuget.org/v3/index.json
+    if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+
+    # Godot needs this gitignored solution to publish the managed game project.
+    $gameSln = Join-Path $root 'game/Majik.Client.Game.sln'
+    if (-not (Test-Path $gameSln)) {
+        dotnet new sln --name Majik.Client.Game --output (Join-Path $root 'game') --format sln | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'could not create game/Majik.Client.Game.sln' }
+        dotnet sln $gameSln add (Join-Path $root 'game/Majik.Client.Game.csproj') | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item -LiteralPath $gameSln
+            throw 'could not add the game project to game/Majik.Client.Game.sln'
+        }
+    }
+
     $mode = if ($Debug) { '--export-debug' } else { '--export-release' }
     & $godot --headless --path (Join-Path $root 'game') $mode 'Windows Desktop' (Join-Path $package 'Majik.exe')
     if ($LASTEXITCODE -ne 0) { throw "Godot export failed (exit $LASTEXITCODE)." }
@@ -54,6 +59,7 @@ try {
     $data = 'data_Majik.Client.Game_windows_x86_64'
     $required = 'Majik.exe', 'Majik.pck', "$data/Majik.Client.Game.dll", "$data/Majik.Core.dll",
         "$data/hostfxr.dll", "$data/hostpolicy.dll", "$data/coreclr.dll", "$data/System.Private.CoreLib.dll"
+    if ($Eos) { $required += "$data/Majik.Client.Online.Eos.dll" }
     foreach ($file in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) {
             throw "Windows export is incomplete: missing $file. See the Godot export output above."
@@ -77,6 +83,7 @@ try {
     $replaced = $true
     Write-Host "Windows x64 export ready: $output"
 } finally {
+    $env:EOS_SDK_DIR = $sdk
     # If rollback itself failed, keep the previous package in the staging directory.
     if ($replaced -or -not (Test-Path -LiteralPath $previous)) {
         Remove-Item -LiteralPath $stage -Recurse -Force

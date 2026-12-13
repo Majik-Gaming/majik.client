@@ -150,5 +150,5 @@ $g = "tools/godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_
 dotnet build Majik.Client.sln
 & $g --headless --path game -- --autoplay --seed=1     # smoke; exit 0 = pass
 & $g --path game -- --gallery --shots=docs/screenshots # every modal + stress board
-tools/export-windows.ps1                               # needs export templates (not downloaded)
+tools/export-windows.ps1                               # fetches the pinned export templates if missing
 ```
