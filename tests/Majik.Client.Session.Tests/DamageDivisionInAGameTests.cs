@@ -60,38 +60,55 @@ public sealed class DamageDivisionInAGameTests
         result.Damage.Should().Contain(new Hit(engineer, Bears, 1)).And.Contain(new Hit(engineer, Bob, 1));
     }
 
+    [CombatDamageMinimumsFact]
+    public async Task SingleBlockerTrample_RefusesEditsBelowTheMinimum_AndDealsAnAllowedDivision()
+    {
+        var result = await Fight([Wurm], [Bears], cards => Grant(cards[Wurm], "trample"),
+            (split, _) =>
+            {
+                var blocker = split.Prompt.Targets.Select((target, index) => (target, index))
+                    .Single(row => row.target.Name == Bears);
+                var defender = split.Prompt.Targets.Select((target, index) => (target, index))
+                    .Single(row => row.target.Name == Bob);
+                // CR 702.19b: the single blocker must receive lethal damage before any can trample over.
+                blocker.target.MinimumAmount.Should().Be(2);
+                split.TrySetAmount(blocker.index, 2).Should().BeTrue();
+                split.CanDecrease(blocker.index).Should().BeFalse();
+                split.Decrease(blocker.index).Should().BeFalse();
+                split.TrySetAmount(blocker.index, 1).Should().BeFalse();
+                split.Amounts[blocker.index].Should().Be(2);
+
+                split.TrySetAmount(defender.index, 4).Should().BeTrue();
+                split.CanConfirm.Should().BeTrue();
+                return split.Command();
+            });
+
+        result.Prompts.Should().Equal(new Asked(Wurm, Seat.Alice, false));
+        result.Damage.Where(d => d.Source == Wurm).Should().BeEquivalentTo(
+            new[] { new Hit(Wurm, Bears, 2), new Hit(Wurm, Bob, 4) });
+    }
+
     [Fact]
     public async Task IllegalTrample_ReopensWithAReason_AndUsesTheCorrectedDivision()
     {
-        var result = await Fight([Wurm], [Bears], cards => Grant(cards[Wurm], "trample"),
+        var result = await Fight([Wurm], [Bears, Giant], cards => Grant(cards[Wurm], "trample"),
             (split, revised) =>
             {
                 if (revised)
                 {
                     split.Prompt.Notice.Should().Contain("not a legal assignment of combat damage");
-                    return Allocate(split, (Bears, 5), (Bob, 1));
+                    return Allocate(split, (Bears, 2), (Giant, 3), (Bob, 1));
                 }
 
-                var blocker = split.Prompt.Targets.Select((target, index) => (target, index))
-                    .Single(row => row.target.Name == Bears);
-                var defender = split.Prompt.Targets.Single(target => target.Name == Bob);
-                // CR 702.19b. Older engines enforce lethal when judging the answer and omit row minimums.
-                var minimum = blocker.target.MinimumAmount;
-                minimum.Should().Be(CombatDamageMinimumsFactAttribute.Supported ? 2 : 0);
-                split.TrySetAmount(blocker.index, minimum).Should().BeTrue();
-                split.Decrease(blocker.index).Should().BeFalse();
-                split.TrySetAmount(blocker.index, minimum - 1).Should().BeFalse();
-                split.Amounts[blocker.index].Should().Be(minimum);
-
-                return new ChooseDamageDivisionCommand([
-                    new DamageDivisionAllocationDto(blocker.target.TargetId, 1),
-                    new DamageDivisionAllocationDto(defender.TargetId, 5),
-                ]);
+                // CR 702.19b: the zero row minimums allow all damage to either blocker.
+                // Once any goes to the defender, the engine requires lethal for both.
+                split.Prompt.Targets.Should().OnlyContain(target => target.MinimumAmount == 0);
+                return Allocate(split, (Bears, 1), (Giant, 3), (Bob, 2));
             });
 
         result.Prompts.Should().Equal(new Asked(Wurm, Seat.Alice, false), new Asked(Wurm, Seat.Alice, true));
         result.Damage.Where(d => d.Source == Wurm).Should().BeEquivalentTo(
-            new[] { new Hit(Wurm, Bears, 5), new Hit(Wurm, Bob, 1) });
+            new[] { new Hit(Wurm, Bears, 2), new Hit(Wurm, Giant, 3), new Hit(Wurm, Bob, 1) });
     }
 
     [CombatDamageMinimumsFact]
