@@ -11,6 +11,22 @@ public class CardMotionCuesTests
     private static EventDto E(long sequence, string type, object payload) =>
         new(Guid.NewGuid(), type, DateTime.UnixEpoch, JsonSerializer.SerializeToElement(payload), sequence);
 
+    [Theory]
+    [InlineData("Graveyard")]
+    [InlineData("Exile")]
+    public void TokenDeparture_HasNoCardOrPileAnimation_WhileLegacyCardDoes(string to)
+    {
+        var token = Guid.NewGuid();
+        var card = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+        var cues = new CardMotionCues().Consume([
+            E(1, "CardMovedEvent", new { cardId = token, ownerId, from = "Battlefield", to, isToken = true }),
+            E(2, "CardMovedEvent", new { cardId = card, ownerId, from = "Battlefield", to }),
+        ]);
+
+        cues.Should().ContainSingle().Which.Members.Should().Equal(new CardMotionMember(2, card, ownerId, "Battlefield"));
+    }
+
     [Fact]
     public void DeclarationAndWrathKeepGroupedMembersAndSeparateOnsets()
     {

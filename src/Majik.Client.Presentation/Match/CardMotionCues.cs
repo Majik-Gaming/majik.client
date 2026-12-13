@@ -81,7 +81,8 @@ public sealed class CardMotionCues
                     break;
                 case "CardMovedEvent" when GameLog.Str(p, "from") is { } from:
                     var to = GameLog.Str(p, "to");
-                    if (from == to || !(to == "Exile" || (from == "Battlefield" && to == "Graveyard"))) break;
+                    if (from == to || !(to == "Exile" || (from == "Battlefield" && to == "Graveyard"))
+                        || GameLog.IsTokenDeparture(p)) break;
                     var card = GameLog.Bool(p, "hidden") ? null : GameLog.Id(p, "cardId");
                     if (card is Guid id && lastMove[id] != e.Seq) break;
                     var owner = GameLog.Id(p, "ownerId");

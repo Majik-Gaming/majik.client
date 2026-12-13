@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Core.Api.Commands;
@@ -14,6 +15,25 @@ public class MatchViewBuilderTests
     private static PromptModel Classify(PromptDto p) => PromptClassifier.Classify(p);
 
     private static PromptDto Prompt(params string[] kinds) => new(Guid.NewGuid(), Me, kinds);
+
+    [Fact]
+    public void SameNamedTokenAndLegacyCard_KeepDistinctIdentityAndMaskedHand()
+    {
+        // This is the JSON shape sent before the optional IsToken field was added.
+        var original = JsonSerializer.Deserialize<CardSnapshotDto>(
+            """{"instanceId":"02338376-a791-462c-80c8-01782044d0dc","name":"Ornithopter","manaCost":"{0}","types":["Artifact","Creature"],"power":0,"toughness":2,"abilities":[]}""",
+            JsonSerializerOptions.Web)!;
+        var copy = original with { InstanceId = Guid.NewGuid(), IsToken = true };
+        var concealed = Hidden() with { IsToken = true };
+        var view = MatchViewBuilder.Build(State(Me, Player(Me, "Me", battlefield: Zone(original, copy)),
+            Player(Bot, "Bot", hand: Zone(concealed))), Me, prompt: null);
+
+        view.You.Creatures.Select(c => (c.InstanceId, c.Name, c.IsToken)).Should()
+            .Equal((original.InstanceId, "Ornithopter", false), (copy.InstanceId, "Ornithopter", true));
+        var hidden = view.Others.Single().Hand.Should().ContainSingle().Which;
+        hidden.IsHidden.Should().BeTrue();
+        hidden.IsToken.Should().BeFalse();
+    }
 
     [Fact]
     public void Snapshot_BecomesPlayersZonesAndTurn_ForTheViewer_WhicheverSeatTheyAre()

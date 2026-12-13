@@ -204,13 +204,20 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             _entries[paid.Index] = _entries[paid.Index] with { IsMinor = true };
             text = $"{text} for {string.Concat(paid.Mana)}";
         }
-        // A sacrifice and its move to the graveyard (either order): the sacrifice line says it.
+        // Fold the move into the sacrifice line in either event order, keeping the token's destination.
         if (type == "PermanentSacrificedEvent" && LastLine() is int move && _entries[move].EventType == "CardMovedEvent"
-            && IsToGraveyard(_payloads[move]) && Id(_payloads[move], "cardId") is Guid gone && gone == Id(p, "cardId"))
-            FoldAway(move);
-        if (type == "CardMovedEvent" && IsToGraveyard(p) && LastLine() is int sac && _entries[sac].EventType == "PermanentSacrificedEvent"
-            && Id(_payloads[sac], "cardId") is Guid sacked && sacked == Id(p, "cardId"))
+            && Id(_payloads[move], "cardId") is Guid gone && gone == Id(p, "cardId"))
+        {
+            var tokenDeparture = IsTokenDeparture(_payloads[move]);
+            if (tokenDeparture) text += TokenSacrificeSuffix(_payloads[move]);
+            if (tokenDeparture || IsToGraveyard(_payloads[move])) FoldAway(move);
+        }
+        if (type == "CardMovedEvent" && (IsToGraveyard(p) || IsTokenDeparture(p)) && LastLine() is int sac
+            && _entries[sac].EventType == "PermanentSacrificedEvent" && Id(_payloads[sac], "cardId") is Guid sacked && sacked == Id(p, "cardId"))
+        {
+            if (IsTokenDeparture(p)) _entries[sac] = _entries[sac] with { Text = _entries[sac].Text + TokenSacrificeSuffix(p) };
             minor = true;
+        }
         if (type == "AbilityActivatedEvent" && Crack(p, index) is { } crack) text = crack;
         if (type == "CostsPaidEvent" && _crack is { } c && Id(p, "stackId") is Guid paidFor
             && Enumerable.Range(c.Index + 1, _entries.Count - c.Index - 1).All(i => _entries[i].IsMinor))
@@ -293,6 +300,10 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
 
     private static bool IsToGraveyard(JsonElement p) => Str(p, "from") == "Battlefield" && Str(p, "to") == "Graveyard";
 
+    // CardMovedPayload.IsToken is optional on the wire. A masked move carries no token identity.
+    internal static bool IsTokenDeparture(JsonElement p) => Bool(p, "isToken") && !Bool(p, "hidden")
+        && Str(p, "from") == "Battlefield" && Str(p, "to") is not (null or "Battlefield");
+
     private static bool HasType(JsonElement p, string type) =>
         Items(p, "types").Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == type);
 
@@ -340,7 +351,11 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         {
             var q = _payloads[i];
             var type = _entries[i].EventType;
-            if (type == "CardMovedEvent" && Id(q, "cardId") == source && IsToGraveyard(q)) land |= HasType(q, "Land");
+            if (type == "CardMovedEvent" && Id(q, "cardId") == source && IsToGraveyard(q))
+            {
+                if (IsTokenDeparture(q)) return null; // Keep the explanation on the sacrifice line.
+                land |= HasType(q, "Land");
+            }
             if (_entries[i].IsMinor) continue;
             if (sacrifice == null && type == "PermanentSacrificedEvent" && Id(q, "cardId") == source && Id(q, "playerId") == player) sacrifice = i;
             else if (life == null && type == "LifePaidEvent" && Id(q, "playerId") == player && Bool(q, "wasCost")) life = i;
@@ -527,6 +542,9 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         if (Bool(p, "hidden"))
             return $"{Subject(p, "ownerId")} {Verb(p, "ownerId", "move")} a card from {Zone(from)} to {Zone(to)}";
         var card = Card(p, "cardId", "cardName");
+        // CR 111.7–8 and 704.5d: the zone change happens, then the token ceases to exist.
+        if (IsTokenDeparture(p))
+            return $"{card} (token) moves from the battlefield to {TokenDestination(p)}, then ceases to exist";
         return to switch
         {
             "Battlefield" => Bool(p, "tapped") ? $"{card} enters the battlefield tapped" : $"{card} enters the battlefield",
@@ -543,6 +561,17 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             _ => $"{card} moves from {Zone(from)} to {Zone(to)}",
         };
     }
+
+    private string TokenSacrificeSuffix(JsonElement p) => $" (token, goes to {TokenDestination(p)} and ceases to exist)";
+
+    private string TokenDestination(JsonElement p) => Str(p, "to") switch
+    {
+        "Graveyard" => $"{Owner(p)} graveyard",
+        "Hand" => $"{Owner(p)} hand",
+        "Library" => $"{Owner(p)} library",
+        "Command" => "the command zone",
+        var to => Zone(to ?? "?"),
+    };
 
     private static string JoinAnd(IReadOnlyList<string> items) => items.Count switch
     {

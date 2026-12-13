@@ -104,7 +104,10 @@ public static class MatchViewBuilder
             NotPlayable: c.IsPlayable ? null
                 : c.NotPlayableSummary ?? c.NotPlayableReason ?? CardView.RefusedWithoutReason,
             IsCommander: c.IsCommander,
-            KeywordDetails: c.KeywordDetails);
+            KeywordDetails: c.KeywordDetails)
+        {
+            IsToken = c.InstanceId != Guid.Empty && c.IsToken,
+        };
     }
 
     /// <summary>The id sets a prompt highlights.</summary>

@@ -33,6 +33,54 @@ public class GameLogTests
 
     private string Line(string type, object payload) => Visible((type, payload)).Single();
 
+    [Theory]
+    [InlineData(false, "Graveyard", "your graveyard")]
+    [InlineData(true, "Graveyard", "your graveyard")]
+    [InlineData(false, "Exile", "exile")]
+    [InlineData(true, "Exile", "exile")]
+    public void TokenSacrifice_InEitherOrder_ShowsTheMoveAndDisappearanceOnce(bool moveFirst, string to, string destination)
+    {
+        var cardId = Guid.NewGuid();
+        (string, object) moved = ("CardMovedEvent", new
+        {
+            cardId, cardName = "Treasure", ownerId = Me, from = "Battlefield", to, isToken = true,
+        });
+        (string, object) sacrificed = ("PermanentSacrificedEvent", new { cardId, cardName = "Treasure", playerId = Me });
+
+        (moveFirst ? Visible(moved, sacrificed) : Visible(sacrificed, moved))
+            .Should().Equal($"You sacrifice Treasure (token, goes to {destination} and ceases to exist)");
+    }
+
+    [Theory]
+    [InlineData("Graveyard", "Bot's graveyard")]
+    [InlineData("Exile", "exile")]
+    [InlineData("Hand", "Bot's hand")]
+    [InlineData("Library", "Bot's library")]
+    [InlineData("Command", "the command zone")]
+    [InlineData("Stack", "the stack")]
+    public void VisibleTokenDeparture_UsesTheReportedDestination(string to, string destination)
+    {
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot, from = "Battlefield", to, isToken = true,
+        }).Should().Be($"Goblin Guide (token) moves from the battlefield to {destination}, then ceases to exist");
+    }
+
+    [Fact]
+    public void HiddenMove_UsesOnlyTheZonesAndLegacyMove_UsesNormalCardWording()
+    {
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot,
+            from = "Battlefield", to = "Exile", isToken = true, hidden = true,
+        }).Should().Be("Bot moves a card from the battlefield to exile");
+
+        Line("CardMovedEvent", new
+        {
+            cardId = _guide.InstanceId, cardName = _guide.Name, ownerId = Bot, from = "Battlefield", to = "Exile",
+        }).Should().Be("Goblin Guide is exiled from the battlefield");
+    }
+
     // CR 704.6c (#187): the engine publishes the snapshot with the last hit after the loss event,
     // so the reason is added when that snapshot arrives.
     [Theory]

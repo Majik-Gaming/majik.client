@@ -1176,8 +1176,14 @@ public static class DemoBoards
         // the tap mark (owner decision).
         CardSnapshotDto Clue(bool tapped = false) => C("Clue", "", ["Artifact"], tapped: tapped);
         CardSnapshotDto Treasure(bool tapped = false) => C("Treasure", "", ["Artifact"], tapped: tapped);
-        yield return ("55-others-clues", State(myField: [swiftspear, drc, slickshot, .. myLands, Clue(), Clue(), Clue(tapped: true)],
-            shownField: [guide, eidolon, .. shownLands, Clue(), Clue()]), P(me, "PassPriorityCommand"));
+        // #324: the same-name original and copies show the token label on upright, turned and compact cards.
+        CardSnapshotDto Ornithopter(bool token = false, bool tapped = false) =>
+            C("Ornithopter", "{0}", ["Artifact", "Creature"], 0, 2, tapped: tapped) with { IsToken = token };
+        CardSnapshotDto TokenClue(bool tapped = false) => Clue(tapped) with { IsToken = true };
+        yield return ("55-others-clues", State(
+            myField: [Ornithopter(), Ornithopter(token: true), Ornithopter(token: true, tapped: true),
+                .. myLands, TokenClue(), TokenClue(), TokenClue(tapped: true), TokenClue(tapped: true)],
+            shownField: [guide, eidolon, .. shownLands, TokenClue(), TokenClue()]), P(me, "PassPriorityCommand"));
         var karn = C("Karn, the Great Creator", "{4}", ["Legendary", "Planeswalker"], counters: new() { ["Loyalty"] = 6 });
         var chandra = C("Chandra, Torch of Defiance", "{2}{R}{R}", ["Legendary", "Planeswalker"], counters: new() { ["Loyalty"] = 4 });
         yield return ("55b-others-treasures-enchantment-planeswalker", State(

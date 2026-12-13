@@ -704,6 +704,8 @@ public partial class BoardView : Control
 
     private static bool CanKeepDepartureFace(CardNode node, MatchView view)
     {
+        // CR 111.7–8 and 704.5d: a departing token has no card to fly to the destination.
+        if (node.Zone == BoardZone.Battlefield && node.Face.IsToken) return false;
         var id = node.SourceCardId ?? node.Key;
         var face = node.Face.Source ?? node.Face;
         if (face.IsHidden) return false;

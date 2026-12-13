@@ -296,6 +296,8 @@ public static class Tokens
     public const int TapMarkSize = 24;
     /// <summary>A compact tile's name bar height in canonical pixels (the art window is below it).</summary>
     public const float CompactNameBar = 30;
+    public const float TokenBadgeDrop = 0.32f; // Below the centre, clear of the name and corner plaques.
+    public const float TokenBadgeGap = 2;
     public const float TapMarkRing = 1.5f;
     public static readonly Color TapMarkFill = new(0.05f, 0.07f, 0.11f, 0.92f);
     public static readonly Color TapMarkRingColour = new(0.93f, 0.91f, 0.86f, 0.9f);

@@ -10,7 +10,7 @@ public sealed record LandGroup(IReadOnlyList<CardView> Members)
     public int Count => Members.Count;
 }
 
-/// <summary>Groups a row: identical permanents (same name, same highlight, same tapped state, no
+/// <summary>Groups a row: identical permanents (same name, token status, highlight and tapped state, no
 /// counters, nothing attached) stack into one pile, tapped and untapped ones in separate piles;
 /// otherwise distinct ones stand alone. Lands group before a row shrinks (#34, round 8).
 /// Display only: every land keeps its own instance id.</summary>
@@ -20,7 +20,7 @@ public static class LandGroups
     {
         ArgumentNullException.ThrowIfNull(lands);
         var groups = new List<List<CardView>>();
-        var byKey = new Dictionary<(string, CardHighlight, bool), List<CardView>>();
+        var byKey = new Dictionary<(string Name, bool IsToken, CardHighlight Highlight, bool Tapped), List<CardView>>();
         foreach (var land in lands)
         {
             if (land.Counters.Count > 0 || land.Attached.Count > 0 || land.IsHidden)
@@ -28,7 +28,7 @@ public static class LandGroups
                 groups.Add([land]);
                 continue;
             }
-            var key = (land.Name, land.Highlight, land.Tapped);
+            var key = (land.Name, land.IsToken, land.Highlight, land.Tapped);
             if (byKey.TryGetValue(key, out var pile))
             {
                 pile.Add(land);
