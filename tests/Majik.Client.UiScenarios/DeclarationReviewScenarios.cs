@@ -8,7 +8,7 @@ public sealed class DeclarationReviewScenarios(ClientProcess client, ITestOutput
     [UiScenarioFact]
     public void PalaceGuard_BlocksThree_RemovesTheMiddlePair_AndDividesDamage()
     {
-        using var app = Launch(new ScenarioOptions { Position = "multi-block", Seed = 5571 });
+        using var app = Launch(new ScenarioOptions { Position = "multi-block", Seed = 5571, Headless = true });
         app.Mulligan.Keep();
         app.PassUntil(s => s.PromptKind == "Blockers");
         var guard = app.Board.Card("Palace Guard");

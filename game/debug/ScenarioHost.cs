@@ -921,6 +921,7 @@ public partial class ScenarioHost : Node
     private JsonObject? Audit(Op op)
     {
         if (op.Frames < 2) return null;
+        if (DisplayServer.GetName() == "headless") return Fail("the layout audit requires a rendered frame");
         var findings = LayoutAudit.Run(GetTree(), (string?)op.Req["name"] ?? "scenario");
         return Ok(new JsonObject { ["findings"] = JsonSerializer.SerializeToNode(findings) });
     }
