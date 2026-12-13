@@ -34,24 +34,30 @@ public class GameLogTests
     private string Line(string type, object payload) => Visible((type, payload)).Single();
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TokenSacrifice_InEitherOrder_ShowsTheMoveAndDisappearanceOnce(bool moveFirst)
+    [InlineData(false, "Graveyard", "your graveyard")]
+    [InlineData(true, "Graveyard", "your graveyard")]
+    [InlineData(false, "Exile", "exile")]
+    [InlineData(true, "Exile", "exile")]
+    public void TokenSacrifice_InEitherOrder_ShowsTheMoveAndDisappearanceOnce(bool moveFirst, string to, string destination)
     {
         var cardId = Guid.NewGuid();
         (string, object) moved = ("CardMovedEvent", new
         {
-            cardId, cardName = "Treasure", ownerId = Me, from = "Battlefield", to = "Graveyard", isToken = true,
+            cardId, cardName = "Treasure", ownerId = Me, from = "Battlefield", to, isToken = true,
         });
         (string, object) sacrificed = ("PermanentSacrificedEvent", new { cardId, cardName = "Treasure", playerId = Me });
 
         (moveFirst ? Visible(moved, sacrificed) : Visible(sacrificed, moved))
-            .Should().Equal("You sacrifice Treasure (token, goes to your graveyard and ceases to exist)");
+            .Should().Equal($"You sacrifice Treasure (token, goes to {destination} and ceases to exist)");
     }
 
     [Theory]
+    [InlineData("Graveyard", "Bot's graveyard")]
     [InlineData("Exile", "exile")]
     [InlineData("Hand", "Bot's hand")]
+    [InlineData("Library", "Bot's library")]
+    [InlineData("Command", "the command zone")]
+    [InlineData("Stack", "the stack")]
     public void VisibleTokenDeparture_UsesTheReportedDestination(string to, string destination)
     {
         Line("CardMovedEvent", new

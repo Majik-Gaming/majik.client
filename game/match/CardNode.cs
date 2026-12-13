@@ -294,6 +294,10 @@ public partial class CardNode : Control
         _body.Texture = Paints.CardBack(Canonical, Tokens.FrameRadius / Canonical.X);
         _full.Hide();
         _bigName.Text = "Majik";
+        _nameBar.Resized += () =>
+        {
+            if (CompactTile && Face.IsToken) UpdateBadges();
+        };
         VisibilityChanged += QueueCapture;
     }
 
@@ -1445,30 +1449,48 @@ public partial class CardNode : Control
         // a hand card (only permanents have added text), the stack, the fan or the preview (which lists it).
         _addedMark.Visible = Face.Added.Count > 0 && !_preview && _zone is not (BoardZone.Stack or BoardZone.Fan or BoardZone.Command or BoardZone.Hand);
         Place(_addedMark, new Vector2(-half.X + 2, -half.Y + 2), new Vector2(0, 1), Mathf.Min(k, 1.6f));
-        _tapMark.Visible = CompactTile && Card is { Tapped: true };
+        // The front of an identical pile carries its label.
+        var showPileBadges = !Face.IsToken || _badges is not { Pile: 0 };
+        _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.IsToken && showPileBadges;
+        _tapMark.Visible = CompactTile && Card is { Tapped: true } && showPileBadges;
         // In the bottom-right corner of the art window (a two-line name runs on the left and the cost
         // sits at the top right), at a fixed screen size, smaller only when the window is shorter.
-        var art = (Body.Y - Tokens.CompactNameBar) * _scale;
+        // On a compact token, the label gets the upper half of the art window. Leave the lower
+        // half for the pile count and the tap mark even when both are visible.
+        var compactToken = CompactTile && _tokenBadge.Visible;
+        var artTop = compactToken
+            ? Mathf.Max(Tokens.CompactNameBar, _full.Position.Y + _nameBar.Size.Y)
+            : Tokens.CompactNameBar;
+        var artHeight = body.Y - artTop;
+        var bottomBadgeRoom = compactToken ? Mathf.Max(1, artHeight / 2 - Tokens.TokenBadgeGap) : artHeight * 0.92f;
         Place(_tapMark, new Vector2(half.X - 3, half.Y - 3), new Vector2(1, 1),
-            Mathf.Min(1f / _scale, art * 0.92f / Tokens.TapMarkSize / _scale));
+            Mathf.Min(1f / _scale, bottomBadgeRoom / Tokens.TapMarkSize));
         // The pile count sits on the top-right corner, above the name bar (mockup: a brass "×2").
         // A compact tile's row sits right against the creature row's plaques, so its count stays
         // inside the tile's bottom-left corner, over the art window (the tap mark has the right).
-        if (CompactTile) Place(_countPill, new Vector2(-half.X + 3, half.Y - 3), new Vector2(0, 1), Mathf.Min(k, Tokens.CountPillMaxScale));
-        else Place(_countPill, new Vector2(half.X - 4, -half.Y + 3), new Vector2(0.5f, 1), Mathf.Min(k, Tokens.CountPillMaxScale));
+        var countScale = Mathf.Min(k, Tokens.CountPillMaxScale);
+        if (compactToken && _countPill.Visible)
+            countScale = Mathf.Min(countScale, bottomBadgeRoom / _countPill.GetCombinedMinimumSize().Y);
+        if (CompactTile) Place(_countPill, new Vector2(-half.X + 3, half.Y - 3), new Vector2(0, 1), countScale);
+        else Place(_countPill, new Vector2(half.X - 4, -half.Y + 3), new Vector2(0.5f, 1), countScale);
         UpdateUprightName(k, half);
-        _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.IsToken;
         if (_tokenBadge.Visible)
         {
             var y = half.Y * Tokens.TokenBadgeDrop;
-            if (_uprightName.Visible)
+            var scale = k;
+            if (compactToken)
+            {
+                y = artTop + artHeight / 4 - half.Y;
+                scale = Mathf.Min(k, bottomBadgeRoom / _tokenBadge.GetCombinedMinimumSize().Y);
+            }
+            else if (_uprightName.Visible)
             {
                 // Centre the tapped name and token marker together inside the turned card.
                 var gap = Tokens.TokenBadgeGap * k;
                 _uprightName.Position += new Vector2(0, (_tokenBadge.GetCombinedMinimumSize().Y * k + gap) / 2).Rotated(-Rotation);
                 y = -(_uprightName.Size.Y * k + gap) / 2;
             }
-            Place(_tokenBadge, new Vector2(0, y), new Vector2(0.5f, 0.5f), k);
+            Place(_tokenBadge, new Vector2(0, y), new Vector2(0.5f, 0.5f), scale);
         }
         UpdateAbilityPanel(Mathf.Clamp(1f / _scale, 1f, 1.6f));
     }
