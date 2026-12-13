@@ -42,6 +42,7 @@ if (Test-Path -LiteralPath $exe -PathType Leaf) {
         throw "No ${name}_console.exe in $source"
     }
     New-Item -ItemType Directory -Force $root | Out-Null
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -Recurse }
     New-Item -ItemType Junction -Path $target -Target $source | Out-Null
     Write-Host "Linked $target -> $source"
 } else {
