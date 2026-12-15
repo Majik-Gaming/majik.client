@@ -58,7 +58,8 @@ public static class PickHomes
             RevealPrompt r => r.EligibleIds.ToList(),
             LibraryPickPrompt l => l.Candidates.Select(c => c.InstanceId).ToList(),
             PriorityPrompt p => p.PlayableLandIds.Concat(p.CastableCardIds)
-                .Concat(p.Abilities.Select(a => a.PermanentInstanceId)).Distinct().ToList(),
+                .Concat(p.Abilities.Select(a => a.PermanentInstanceId))
+                .Concat((p.TurnUpOptions ?? []).Select(o => o.PermanentInstanceId)).Distinct().ToList(),
             _ => [],
         };
     }

@@ -39,7 +39,23 @@ public enum EndingKind
 /// <param name="DamageTaken">Damage to the viewer.</param>
 /// <param name="BiggestHit">The largest single damage event to another player.</param>
 public sealed record GameRecap(EndingKind Ending, Hit? FinalBlow, string Line, int Turns, int DamageDealt, int DamageTaken,
-    int SpellsCast, int CardsDrawn, Hit? BiggestHit);
+    int SpellsCast, int CardsDrawn, Hit? BiggestHit)
+{
+    /// <summary>The face-down cards the engine showed to everyone at the end (CR 708.9), from the
+    /// reveal events the viewer got: who owned each and what it was. Empty when none was face down.</summary>
+    public IReadOnlyList<EndReveal> EndReveals { get; init; } = [];
+
+    /// <summary>The game-over line for <see cref="EndReveals"/> ("Face-down cards turned up at the end:
+    /// your Gurmag Angler, Bot's Grizzly Bears."); null when there are none. Names only what the engine sent.</summary>
+    public string? EndRevealLine(MatchView final)
+    {
+        ArgumentNullException.ThrowIfNull(final);
+        if (EndReveals.Count == 0) return null;
+        var cards = EndReveals.Select(r =>
+            (r.PlayerId == final.ViewerId ? "your " : $"{final.OtherName(r.PlayerId) ?? "a player"}'s ") + r.Name);
+        return $"Face-down cards turned up at the end: {string.Join(", ", cards)}.";
+    }
+}
 
 /// <summary>
 /// Collects what the game-over screen needs from the viewer's event stream (display only; no

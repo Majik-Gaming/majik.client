@@ -126,7 +126,8 @@ public static class MatchViewBuilder
         {
             PriorityPrompt p => None with
             {
-                Playable = p.PlayableLandIds.Concat(p.CastableCardIds).Concat(p.Abilities.Select(a => a.PermanentInstanceId)).ToHashSet(),
+                Playable = p.PlayableLandIds.Concat(p.CastableCardIds).Concat(p.Abilities.Select(a => a.PermanentInstanceId))
+                    .Concat((p.TurnUpOptions ?? []).Select(o => o.PermanentInstanceId)).ToHashSet(),
                 Abilities = p.Abilities.GroupBy(a => a.PermanentInstanceId)
                     .ToDictionary(g => g.Key, g => (IReadOnlyList<AbilityRefDto>)g.ToList()),
             },

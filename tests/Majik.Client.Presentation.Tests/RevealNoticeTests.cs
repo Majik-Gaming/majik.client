@@ -124,4 +124,59 @@ public class RevealNoticeTests
         _vm.Reveals.Version.Should().NotBe(before);
         _vm.Reveals.Current!.Cards.Should().HaveCount(2);
     }
+
+
+    [Fact]
+    public void TheRevealsAtTheEndOfTheGame_AreNoNotice_ButAreKeptForTheGameOverScreen()
+    {
+        // Majik-Gaming/majik#6020: every face-down object is shown once the game ends, with the known id in
+        // cardId and the card's own id in revealedCardId.
+        var mineKnown = Guid.NewGuid();
+        var theirsAlias = Guid.NewGuid();
+        _session.Event("CardRevealedEvent", new { cardId = mineKnown, cardName = "Gurmag Angler", playerId = Me, from = "Battlefield", reason = "GameEnd", revealedCardId = Guid.NewGuid() });
+        _session.Event("CardRevealedEvent", new { cardId = theirsAlias, cardName = "Grizzly Bears", playerId = Bot, from = "Battlefield", reason = "GameEnd", revealedCardId = Guid.NewGuid() });
+        _session.Event("CardRevealedEvent", new { cardId = theirsAlias, cardName = "Grizzly Bears", playerId = Bot, from = "Battlefield", reason = "GameEnd", revealedCardId = Guid.NewGuid() });
+        _session.End(Majik.Client.Session.GameOutcome.Won, Me);
+        _vm.Pump();
+
+        _vm.Reveals.Current.Should().BeNull("a modal in front of the result would only hide it");
+        _vm.Reveals.EndReveals.Select(r => (r.PlayerId, r.Name)).Should().Equal((Me, "Gurmag Angler"), (Bot, "Grizzly Bears"));
+        var recap = _vm.Recap(200)!;
+        recap.EndRevealLine(_vm.View).Should().Be("Face-down cards turned up at the end: your Gurmag Angler, Bot's Grizzly Bears.");
+    }
+
+    [Fact]
+    public void GameEndOnlyNamesPublicRevealsOfSpellsAndPermanents()
+    {
+        var secret = new { playerId = Bot, cardId = Guid.NewGuid(), revealedCardId = Guid.NewGuid(),
+            cardName = "Secret", from = "Battlefield", reason = "GameEnd", viewerIds = (Guid[]?)null, hidden = false };
+        _session.Event("CardRevealedEvent", secret with { viewerIds = [Bot] });
+        _session.Event("CardRevealedEvent", secret with { hidden = true });
+        _session.Event("CardRevealedEvent", secret with { from = "Exile" });
+        _session.Event("CardRevealedEvent", secret with { revealedCardId = Guid.Empty });
+        _session.Event("CardRevealedEvent", secret with { from = "Stack", cardName = "Air Elemental" });
+        _session.End(Majik.Client.Session.GameOutcome.Won, Me);
+        _vm.Pump();
+
+        _vm.Log.Should().NotContain(l => l.Text.Contains("Secret", StringComparison.Ordinal));
+        _vm.Reveals.Current.Should().BeNull();
+        _vm.Recap(200)!.EndRevealLine(_vm.View).Should().Be("Face-down cards turned up at the end: Bot's Air Elemental.");
+    }
+
+    [Fact]
+    public void AGameWithNoFaceDownCard_HasNoEndRevealLine()
+    {
+        _session.End(Majik.Client.Session.GameOutcome.Won, Me);
+        _vm.Pump();
+        _vm.Recap(200)!.EndRevealLine(_vm.View).Should().BeNull();
+    }
+
+    [Fact]
+    public void AnOrdinaryReveal_StillWaitsForAnAcknowledgement_WhateverItsReasonIs()
+    {
+        _session.Event("CardRevealedEvent", new { cardId = Guid.NewGuid(), cardName = "Lightning Bolt", playerId = Bot, from = "Hand", reason = "Reveal" });
+        _vm.Pump();
+        _vm.Reveals.Current.Should().NotBeNull();
+        _vm.Reveals.EndReveals.Should().BeEmpty();
+    }
 }

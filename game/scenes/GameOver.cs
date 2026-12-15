@@ -94,6 +94,9 @@ public partial class GameOver : Control
                 Stat(recap.BiggestHit?.Amount.ToString() ?? "–", biggest));
             stats.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             column.AddChild(Margin(stats, 0, 18, 0, 0));
+            // CR 708.9: what the engine turned up at the end (no modal: nothing waits on it, and the result stays in view).
+            if (recap.EndRevealLine(view) is { } turnedUp)
+                column.AddChild(Margin(Label(turnedUp, V.Muted, HorizontalAlignment.Center, wrap: true).MinSize(560, 0), 0, 14, 0, 0));
         }
 
         var status = Label("", V.Muted, HorizontalAlignment.Center, wrap: true).MinSize(420, 0);

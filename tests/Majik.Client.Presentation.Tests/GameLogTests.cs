@@ -590,4 +590,74 @@ public class GameLogTests
         lines.Should().Equal("Bot taps a permanent", "Another player discards a card", "A creature blocks a creature");
         _vm.Log.Should().NotContain(l => l.Text.Contains(unknown.ToString()) || l.Text.Contains("  ") || l.Text.Contains('?'));
     }
+
+
+    [Fact]
+    public void ABotsCancelledFaceDownCast_ComesBackWithNoCardId_AndPrintsNothing()
+    {
+        // Majik-Gaming/majik#6020: to a seat that cannot look at the card the move is {from, to, ownerId, hidden}.
+        var alias = Guid.NewGuid();
+        var plains = Guid.NewGuid();
+        Visible(
+            ("CardMovedEvent", new { cardId = alias, cardName = "Face-down permanent", ownerId = Bot, from = "Hand", to = "Stack", isFaceDown = true }),
+            ("PermanentTappedEvent", new { permanentId = plains, permanentName = "Plains", controllerId = Bot, causedById = Bot }),
+            ("ManaAbilityActivatedEvent", new { playerId = Bot, sourceId = plains, sourceName = "Plains", mana = "{W}" }),
+            ("CardMovedEvent", new { ownerId = Bot, from = "Stack", to = "Hand", hidden = true }))
+            .Should().BeEmpty("the attempt's lines are folded away, mana included");
+        _vm.Log.Should().Contain(l => l.IsMinor && l.Text.Contains("cancelled", StringComparison.Ordinal));
+        _vm.Log.Where(l => l.Text.Contains("Plains", StringComparison.Ordinal)).Should().OnlyContain(l => l.IsMinor);
+    }
+
+    [Fact]
+    public void ACancelledFaceDownCast_EndsOnlyTheCastOfItsOwnOwner_AndALaterCastIsStillSaid()
+    {
+        var mine = Guid.NewGuid();
+        var theirs = Guid.NewGuid();
+        var bolt = Guid.NewGuid();
+        Visible(
+            ("CardMovedEvent", new { cardId = mine, cardName = "Face-down permanent", ownerId = Me, from = "Hand", to = "Stack", isFaceDown = true }),
+            ("CardMovedEvent", new { cardId = theirs, cardName = "Face-down permanent", ownerId = Bot, from = "Hand", to = "Stack", isFaceDown = true }),
+            ("CardMovedEvent", new { ownerId = Bot, from = "Stack", to = "Hand", hidden = true }));
+        _vm.Log.Count(l => l.IsMinor && l.Text.Contains("cancelled", StringComparison.Ordinal)).Should().Be(1);
+        // Mine is still open: it is not folded by the bot's reversal, and its own cancel (with my id) still is.
+        Visible(("CardMovedEvent", new { cardId = mine, cardName = "Face-down permanent", ownerId = Me, from = "Stack", to = "Hand" }))
+            .Should().BeEmpty();
+        _vm.Log.Count(l => l.IsMinor && l.Text.Contains("cancelled", StringComparison.Ordinal)).Should().Be(2);
+        // And a hidden move with no cast open says nothing it should not: a plain masked line, no card named.
+        Visible(("SpellCastEvent", new { cardId = bolt, cardName = "Lightning Bolt", controllerId = Bot, description = "Lightning Bolt" }))
+            .Should().Equal("Bot casts Lightning Bolt");
+    }
+
+    [Fact]
+    public void ATurnedUpPermanent_IsOneLine_NamedByTheCardItIsNow_NeverAnAbilityOrAPrice()
+    {
+        var alias = Guid.NewGuid();
+        var real = Guid.NewGuid();
+        _session.State = State(Me, Player(Me, "Alice"), Player(Bot, "Bot — Burn", battlefield: Zone(Creature("Grizzly Bears", 2, 2) with { InstanceId = real })));
+
+        Visible(("PermanentTurnedFaceUp", new { faceDownId = alias, cardId = real }))
+            .Should().Equal("Grizzly Bears is turned face up");
+    }
+
+    [Fact]
+    public void ALateSnapshotNamesTheTurnUpWithoutRenamingEarlierLines()
+    {
+        var alias = Guid.NewGuid();
+        var card = Creature("Grizzly Bears", 2, 2);
+        Visible(("CardMovedEvent", new { cardId = alias, from = "Library", to = "Battlefield", cardName = "Face-down permanent" }),
+            ("PermanentTurnedFaceUp", new { faceDownId = alias, cardId = card.InstanceId }));
+        _vm.Log.Last().Text.Should().Be("A permanent is turned face up");
+        _session.State = State(Me, Player(Me, "Alice"), Player(Bot, "Bot", battlefield: Zone(card)));
+        _session.Event("PriorityReceivedEvent", new { playerId = Bot });
+        _vm.Pump();
+        _vm.Log.Where(l => !l.IsMinor).Select(l => l.Text).Should().Equal(
+            "Face-down permanent enters the battlefield", "Grizzly Bears is turned face up");
+    }
+
+    [Fact]
+    public void ATurnedUpPermanentTheViewerHasNoNameFor_IsSaidWithoutOne()
+    {
+        Visible(("PermanentTurnedFaceUp", new { faceDownId = Guid.NewGuid(), cardId = Guid.NewGuid() }))
+            .Should().Equal("A permanent is turned face up");
+    }
 }

@@ -567,4 +567,24 @@ public class MatchViewBuilderTests
         hand[0].IsRefused.Should().BeTrue();
         hand[1].Highlight.Should().Be(CardHighlight.None);
     }
+
+
+    [Fact]
+    public void ATurnUpOption_LightsThePermanentItIsFor_AndNoOtherCard()
+    {
+        // CR 116.2b: the face-down permanent has no ability in the prompt, only the special action.
+        var faceDown = Creature("Face-down permanent", 2, 2) with { IsFaceDown = true };
+        var bystander = Creature("Grizzly Bears", 2, 2);
+        var prompt = Classify(Prompt(nameof(PassPriorityCommand), nameof(TurnFaceUpCommand)) with
+        {
+            LegalActions = new LegalActionsDto([], [], [],
+                TurnFaceUpOptions: [new TurnFaceUpOptionDto("a/1/f0", faceDown.InstanceId, "Turn face up", "{1}{G}")]),
+        });
+
+        var view = MatchViewBuilder.Build(State(Me, Player(Me, "Me", battlefield: Zone(faceDown, bystander)), Player(Bot, "Bot")), Me, prompt);
+
+        view.You.Creatures.Single(c => c.IsFaceDown).Highlight.Should().Be(CardHighlight.Playable);
+        view.You.Creatures.Single(c => !c.IsFaceDown).Highlight.Should().Be(CardHighlight.None);
+        view.You.Creatures.Single(c => c.IsFaceDown).Activatable.Should().BeEmpty("it is not an ability");
+    }
 }

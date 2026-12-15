@@ -250,4 +250,39 @@ public sealed class AbilityMenuTests
         tiny.X.Should().Be(MenuPlacement.Margin);
         tiny.Y.Should().Be(MenuPlacement.Margin);
     }
+
+
+    [Fact]
+    public void AFaceDownPermanent_HasATurnUpRow_ThatNeverActsAtOnce_AndSendsTheOfferedOption()
+    {
+        // CR 116.2b (engine #6129): a special action with the engine's price. One click never pays: the menu opens.
+        var id = Guid.NewGuid();
+        var card = Make.Card("Face-down permanent", land: false, id: id) with { IsFaceDown = true };
+        var option = new TurnFaceUpOptionDto("a/1/f0", id, "Turn face up", "{1}{G}");
+        var prompt = Make.Priority(turnUp: [option, new TurnFaceUpOptionDto("a/1/f1", Guid.NewGuid(), "Turn face up", "{3}")]);
+
+        var rows = AbilityMenu.For(prompt, card, oracleText: null);
+
+        var row = rows.Should().ContainSingle().Which;
+        row.IsTurnUp.Should().BeTrue();
+        row.Cost.Should().Be("{1}{G}", "the engine's price, never derived from the card");
+        row.Text.Should().Be("Turn face up");
+        row.Enabled.Should().BeTrue();
+        row.Tag.Should().Be("turnup:a/1/f0");
+        row.Command.Should().Be(new TurnFaceUpCommand(id, "a/1/f0"));
+        row.Key.Should().Be(1);
+        AbilityMenu.ActsAtOnce(rows).Should().BeFalse("turning a permanent up spends mana: the price is shown first");
+        AbilityMenu.Opens(rows).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ACardWithNoTurnUpOption_HasNoTurnUpRow_AndAPermanentOfAnotherSeatNeverGetsOne()
+    {
+        var id = Guid.NewGuid();
+        var theirs = Make.Card("Face-down permanent", land: false) with { IsFaceDown = true };
+        var prompt = Make.Priority(turnUp: [new TurnFaceUpOptionDto("a/1/f0", id, "Turn face up", "{1}{G}")]);
+
+        AbilityMenu.For(prompt, theirs, null).Should().BeEmpty("only an offered option makes a row: nothing is read from the card");
+        AbilityMenu.For(Make.Priority(), Make.Card("Face-down permanent", land: false, id: id) with { IsFaceDown = true }, null).Should().BeEmpty();
+    }
 }

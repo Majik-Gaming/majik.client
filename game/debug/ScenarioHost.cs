@@ -17,6 +17,7 @@ using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Layout;
 using Majik.Client.Ui.Scenario;
 using Majik.Core.Api.Commands;
+using Majik.Core.Api.Dtos;
 using MatchScreen = Majik.Client.Game.Scenes.Match;
 
 namespace Majik.Client.Game.Debug;
@@ -208,6 +209,7 @@ public partial class ScenarioHost : Node
         "decks" => Decks(op),
         "type" => Type(op),
         "drive-damage-division" => DriveDamageDivision(op),
+        "drive-turn-up" => DriveTurnUp(op),
         "drive-declaration-review" => DriveDeclarationReview(op),
         "texts" => Ok(Texts()),
         "refuse-next" => RefuseNext(op),
@@ -393,6 +395,61 @@ public partial class ScenarioHost : Node
     {
         _demo.RejectWith = (string?)op.Req["reason"] ?? "Refused.";
         _demo.RejectOnce = true;
+        return Ok();
+    }
+
+    // CR 708.8–9. Real mouse input, then scripted deliveries. Let the board paint the old snapshot
+    // after the event before publishing the new snapshot, as can happen between prompts.
+    private JsonObject? DriveTurnUp(Op op)
+    {
+        if (!_demoAttached || Match is not { } match || _demo.GetState() is not { } state)
+            return Fail("expected the turn-face-up board");
+        if (op.Stage == 0)
+        {
+            if (match.Vm.CurrentPrompt is not PriorityPrompt { TurnUpOptions: [var offer] } prompt)
+                return Fail("expected a single turn-up");
+            op.Target = match.Board.NodeOf(offer.PermanentInstanceId);
+            StartDriver(op, match, prompt, new SimplePromptAnswerer(AnswerPolicy.Thorough).Answer(prompt.Raw, state));
+            op.Stage++;
+            return null;
+        }
+        if (op.Stage == 1)
+        {
+            if (FinishDriver(op.Driver!) is not { } result) return null;
+            if (!(bool)result["ok"]!) return result;
+            var down = state.Players.Single(p => p.Id == _demo.ViewerId).Battlefield.Cards.Single(c => c.IsFaceDown);
+            _demo.Seed([new EventDto(Guid.NewGuid(), "PermanentTurnedFaceUp", DateTime.UtcNow,
+                JsonSerializer.SerializeToElement(new { faceDownId = down.InstanceId, cardId = down.FaceDownCard!.InstanceId }), state.Seq + 1)]);
+            op.Frames = 0;
+            op.Stage++;
+            return null;
+        }
+        if (op.Frames < 4) return null;
+        if (op.Stage == 2)
+        {
+            var you = state.Players.Single(p => p.Id == _demo.ViewerId);
+            var field = new ZoneDto(you.Battlefield.Cards.Select(c => c.FaceDownCard is { } face
+                ? face with { Zone = c.Zone, OwnerId = c.OwnerId } : c).ToList());
+            _demo.Show(state with { Seq = state.Seq + 1, Players = state.Players.Select(p =>
+                p.Id == you.Id ? p with { Battlefield = field } : p).ToList() },
+                new PromptDto(state.GameId, you.Id, ["PassPriorityCommand"]));
+            op.Frames = 0;
+            op.Stage++;
+            return null;
+        }
+        var up = match.Vm.View.TurnedUp.Single();
+        if (op.Target == null || !ReferenceEquals(match.Board.NodeOf(up.Value), op.Target) || match.Board.NodeOf(up.Key) != null)
+            return Fail("the turned-up permanent lost its board node");
+        if (!match.Vm.Log.Any(l => l.Text == "Gurmag Angler is turned face up"))
+            return Fail("the delayed face-up snapshot did not name the turn-up");
+        var other = state.Players.Single(p => p.Id == _demo.BotId).Battlefield.Cards.Single(c => c.IsFaceDown);
+        _demo.Seed([new EventDto(Guid.NewGuid(), "CardRevealedEvent", DateTime.UtcNow, JsonSerializer.SerializeToElement(new
+        {
+            playerId = _demo.BotId, cardId = other.InstanceId, revealedCardId = Guid.NewGuid(),
+            cardName = "Grizzly Bears", from = "Battlefield", reason = "GameEnd",
+        }), state.Seq + 1)]);
+        _demo.End(new EndedMessage(GameOutcome.Won, _demo.ViewerId, null));
+        _demoAttached = false;
         return Ok();
     }
 

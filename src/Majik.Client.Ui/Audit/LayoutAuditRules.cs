@@ -619,7 +619,7 @@ public static class LayoutAuditRules
             switch (card.Highlight)
             {
                 // A permanent whose only offered abilities are mana abilities does not glow (CardVisuals).
-                case CardHighlight.Playable when IsBattlefield(view, card) && CardVisuals.IsManaOnly(card):
+                case CardHighlight.Playable when IsBattlefield(view, card) && CardVisuals.IsManaOnly(card, prompt):
                     set.Add(CardGlow.None);
                     break;
                 case CardHighlight.Playable:

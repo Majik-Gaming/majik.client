@@ -43,14 +43,28 @@ public abstract record PromptModel(PromptDto Raw)
 /// <param name="Unavailable">#114 (engine <c>LegalActionsDto.UnavailableAbilities</c>): the activated
 /// and loyalty abilities of your permanents the engine does not offer now, each with its reason, for
 /// the ability menu to grey out. Null from an engine that sends none. Display only.</param>
+/// <param name="TurnUpOptions">CR 116.2b, 708.7 (engine <c>LegalActionsDto.TurnFaceUpOptions</c>, Majik-Gaming/majik#6129): the
+/// face-down permanents you control that you may turn face up now, each with its price. A special action at any
+/// priority, not an ability: it is never in <paramref name="Abilities"/>, it uses no stack and nobody can respond to
+/// it. Echo the option's id in <c>TurnFaceUpCommand.OptionId</c>. Empty from an engine that sends none.</param>
 public sealed record PriorityPrompt(PromptDto Raw,
     IReadOnlyList<Guid> PlayableLandIds,
     IReadOnlyList<Guid> CastableCardIds,
     IReadOnlyList<AbilityRefDto> Abilities,
     bool HasActionList,
     IReadOnlyList<CastOptionDto>? CastOptions = null,
-    IReadOnlyList<UnavailableAbilityDto>? Unavailable = null) : PromptModel(Raw)
+    IReadOnlyList<UnavailableAbilityDto>? Unavailable = null,
+    IReadOnlyList<TurnFaceUpOptionDto>? TurnUpOptions = null) : PromptModel(Raw)
 {
+    /// <summary>The ways to turn one face-down permanent face up, in the engine's order.</summary>
+    public IReadOnlyList<TurnFaceUpOptionDto> TurnUpOf(Guid permanentInstanceId) =>
+        (TurnUpOptions ?? []).Where(o => o.PermanentInstanceId == permanentInstanceId).ToList();
+
+    /// <summary>Something besides passing and mana: a land to play, a card to cast, an ability to
+    /// activate or a permanent to turn face up. The window is never a dead one while this holds.</summary>
+    public bool HasNonManaAction => PlayableLandIds.Count + CastableCardIds.Count + (TurnUpOptions?.Count ?? 0) > 0
+        || Abilities.Any(a => a.Kind != "Mana");
+
     /// <summary>The ways to cast one card, in the engine's order.</summary>
     public IReadOnlyList<CastOptionDto> OptionsFor(Guid cardInstanceId) =>
         (CastOptions ?? []).Where(o => o.CardInstanceId == cardInstanceId).ToList();
@@ -61,7 +75,7 @@ public sealed record PriorityPrompt(PromptDto Raw,
         (CastOptions ?? []).Where(o => o.Zone == zone && CastableCardIds.Contains(o.CardInstanceId))
             .Select(o => o.CardInstanceId).Distinct().ToList();
 
-    public override string Text => PlayableLandIds.Count + CastableCardIds.Count + Abilities.Count == 0
+    public override string Text => PlayableLandIds.Count + CastableCardIds.Count + Abilities.Count + (TurnUpOptions?.Count ?? 0) == 0
         ? "Pass priority"
         : "Play, cast or activate - or pass";
 
