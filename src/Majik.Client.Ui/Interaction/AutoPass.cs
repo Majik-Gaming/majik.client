@@ -9,7 +9,7 @@ namespace Majik.Client.Ui.Interaction;
 /// windows where passing is the only legal action). The engine still stops whenever an
 /// untapped land could make mana, so the client passes for the player when the engine's own
 /// action list offers nothing but mana abilities: no land to play, no card to cast, no other
-/// ability. Not rules logic: it reads only the lists in the prompt. The player keeps control
+/// ability, no face-down permanent to turn up. Not rules logic: it reads only the lists in the prompt. The player keeps control
 /// with Full control (never pass for me) and phase stops (stop at that step of the bot's turn).
 /// </summary>
 public static class AutoPass
@@ -19,8 +19,9 @@ public static class AutoPass
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(view);
         if (fullControl || !prompt.HasActionList) return false;
-        if (prompt.PlayableLandIds.Count > 0 || prompt.CastableCardIds.Count > 0) return false;
-        if (prompt.Abilities.Any(a => a.Kind != "Mana")) return false;
+        // A face-down permanent you can turn up (CR 116.2b) is an action too: a window whose only action
+        // is that one is never passed for you (engine #6129; it is no ability, so it is not in Abilities).
+        if (prompt.HasNonManaAction) return false;
         var segment = PhaseTrack.SegmentOf(view.Phase);
         if (!view.IsYourTurn && segment >= 0 && phaseStops.Contains(PhaseTrack.Segments[segment])) return false;
         return true;
@@ -49,7 +50,7 @@ public static class PriorityCopy
                 ? $"Your {top.Description} resolves if {EveryoneElse(view)} passes too"
                 : $"{view.OtherName(top.ControllerId) ?? AnotherPlayer}'s {top.Description} will resolve if you pass";
         }
-        if (prompt.PlayableLandIds.Count + prompt.CastableCardIds.Count + prompt.Abilities.Count(a => a.Kind != "Mana") == 0)
+        if (!prompt.HasNonManaAction)
             return view.IsYourTurn ? $"{PhaseTrack.StepName(view.Phase)}: nothing to play" : $"{view.OtherName(view.ActivePlayerId) ?? AnotherPlayer}'s turn: {PhaseTrack.StepName(view.Phase).ToLowerInvariant()}";
         return view.IsYourTurn ? $"Your turn: {PhaseTrack.StepName(view.Phase).ToLowerInvariant()}" : "Your move";
     }
@@ -63,6 +64,7 @@ public static class PriorityCopy
         var piled = piles.SelectMany(p => PickHomes.InPile(prompt, view, p.OwnerId, p.Zone)).ToHashSet();
         var fromHand = prompt.PlayableLandIds.Concat(prompt.CastableCardIds).Any(id => !piled.Contains(id));
         var sources = AbilitySources(prompt, view);
+        var turnUp = prompt.TurnUpOptions is { Count: > 0 };
         // A lit graveyard or exile pile is named (#153).
         if (piles.Count > 0)
         {
@@ -77,11 +79,16 @@ public static class PriorityCopy
             return fromHand ? "Click a glowing card to respond first, or pass."
                 : sources.Length > 0 ? $"Use {sources} to respond, or pass to let it resolve."
                 : prompt.Abilities.Any(a => a.Kind != "Mana") ? "Click a glowing card to respond first, or pass."
+                : turnUp ? TurnUpHint + ", or pass to let it resolve."
                 : "Pass to let it resolve.";
         return fromHand ? "Click a glowing card to play it, or pass."
             : sources.Length > 0 ? $"Nothing to play: pass, or use {sources}."
+            : turnUp ? "Nothing to play: pass, or " + char.ToLowerInvariant(TurnUpHint[0]) + TurnUpHint[1..] + "."
             : Hint(prompt);
     }
+
+    // CR 116.2b: a special action, taken at once whenever you have priority; nobody can respond to it.
+    private const string TurnUpHint = "Click a glowing face-down permanent to turn it face up (nothing goes on the stack)";
 
     // "Bloodstained Mire" or "Bloodstained Mire or Wooded Foothills": the permanents whose
     // non-mana abilities the prompt offers.
@@ -94,7 +101,7 @@ public static class PriorityCopy
     }
 
     public static string Hint(PriorityPrompt prompt) =>
-        prompt.PlayableLandIds.Count + prompt.CastableCardIds.Count + prompt.Abilities.Count(a => a.Kind != "Mana") > 0
+        prompt.HasNonManaAction
             ? "Click a glowing card to play it, or pass."
             : "Pass to move on.";
 

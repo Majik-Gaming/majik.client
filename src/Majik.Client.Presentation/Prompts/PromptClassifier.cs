@@ -37,7 +37,8 @@ public static class PromptClassifier
                 legal?.ActivatableAbilities ?? [],
                 HasActionList: legal != null,
                 CastOptions: legal?.CastOptions ?? [],
-                Unavailable: legal?.UnavailableAbilities);
+                Unavailable: legal?.UnavailableAbilities,
+                TurnUpOptions: legal?.TurnFaceUpOptions ?? []);
         }
         if (Has(nameof(ChooseManaCommand))) return new PayManaPrompt(prompt, CanCancel: Has(nameof(CancelCastCommand)));
         if (Has(nameof(ChooseTargetsCommand)))

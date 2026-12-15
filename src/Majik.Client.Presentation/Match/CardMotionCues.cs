@@ -138,8 +138,7 @@ public sealed class CardMotionCues
 
     private static bool NeedsAttention(PromptModel prompt) => prompt switch
     {
-        PriorityPrompt p => p.PlayableLandIds.Count > 0 || p.CastableCardIds.Count > 0
-            || p.Abilities.Any(ability => ability.Kind != "Mana"),
+        PriorityPrompt p => p.HasNonManaAction,
         UnknownPrompt or { IsEmptyRequired: true } => false,
         _ => true,
     };

@@ -21,8 +21,11 @@ namespace Majik.Client.Ui.Interaction;
 /// <param name="Added">An effect gave the permanent this ability (#267, engine #5351): drawn in the added blue.</param>
 /// <param name="AddedBy">The card whose effect gave it, when the engine says.</param>
 /// <param name="Key">The number key (1-9) that picks it; enabled rows only, in order.</param>
+/// <param name="IsTurnUp">The row turns the face-down permanent face up (CR 116.2b): a special action, not an
+/// ability. Its <paramref name="Cost"/> is the engine's price in braces; <c>Tag</c> is <c>turnup:&lt;option id&gt;</c>.</param>
 public sealed record AbilityMenuRow(string Cost, string Text, string? From, bool Enabled, string? Reason, string Tag,
-    GameCommand? Command, int? Key = null, bool IsLoyalty = false, bool IsMana = false, bool Added = false, string? AddedBy = null)
+    GameCommand? Command, int? Key = null, bool IsLoyalty = false, bool IsMana = false, bool Added = false, string? AddedBy = null,
+    bool IsTurnUp = false)
 {
     /// <summary>The row's added-ness as the shared line (#267): "+ ... from Agatha's Soul Cauldron"; null for a native row.</summary>
     public AddedLine? AddedNote => Added ? new AddedLine("Added", AddedBy) : null;
@@ -66,6 +69,11 @@ public static partial class AbilityMenu
             }
         }
 
+        // Turning a face-down permanent face up (CR 116.2b, 708.7): its own row, its price from the engine.
+        foreach (var option in prompt.TurnUpOf(card.InstanceId))
+            rows.Add(new AbilityMenuRow(option.ManaCost, option.Label, null, true, null, $"turnup:{option.Id}",
+                Intents.TurnFaceUp(option), IsTurnUp: true));
+
         var listed = new HashSet<Guid>();
         // Native rows are the printed ones; an ability an effect added is never matched to the printed text
         // by position (an equipment's "{1}: ..." is not the card's second printed line).
@@ -106,6 +114,8 @@ public static partial class AbilityMenu
     public static bool ActsAtOnce(IReadOnlyList<AbilityMenuRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        // Turning a permanent up spends mana: the menu shows the price first, never a click that pays at once.
+        if (rows.Any(r => r.IsTurnUp)) return false;
         var enabled = rows.Where(r => r.Enabled).ToList();
         return enabled.Count == 1 && (rows.Count == 1 || rows.All(r => r.IsMana));
     }

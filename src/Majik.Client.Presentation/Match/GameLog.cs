@@ -106,6 +106,9 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
                 ? $"{Subject(p, "playerId")} {Verb(p, "playerId", "draw")} a card"
                 : $"{Subject(p, "playerId")} {Verb(p, "playerId", "draw")} {Card(p, "cardId", "cardName")}",
             "CardMovedEvent" => Moved(p),
+            // CR 116.2b, 708.7-8: the special action's result, public once done (both ids, never the price).
+            // The payload names no player and no card; the name is the one the snapshot now gives this id.
+            "PermanentTurnedFaceUp" => $"{Card(p, "cardId", null, "A permanent")} is turned face up",
             // CR 701.20: a card another player only looked at comes masked (hidden: true): never named.
             "CardRevealedEvent" when Bool(p, "hidden") || Id(p, "cardId") is null => $"{Subject(p, "playerId")} {Verb(p, "playerId", "reveal")} a card",
             "CardRevealedEvent" => $"{Subject(p, "playerId")} {Verb(p, "playerId", "reveal")} {Card(p, "cardId", "cardName")}",
@@ -161,7 +164,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         // A cancelled cast (CR 601.2 / 732): the card went to the stack, and comes back with no
         // SpellCast in between. Nothing happened; the lines of that attempt become minor.
         if (type == "CardMovedEvent" && Str(p, "from") == "Stack" && Str(p, "to") is "Hand" or "Command"
-            && Id(p, "cardId") is Guid back && _castStarts.Remove(back, out var started))
+            && TakeOpenCast(p, out var started))
         {
             for (var i = started; i < _entries.Count; i++)
                 if (_entries[i].EventType is "ManaAbilityActivatedEvent" or "PermanentTappedEvent" or "CardMovedEvent")
@@ -534,6 +537,21 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
 
     // CR 601.2a, 903.8: a spell is cast from a hand, or a commander from the command zone.
     private static bool StartsCast(JsonElement p) => Str(p, "from") is "Hand" or "Command" && Str(p, "to") == "Stack";
+
+    // The cast a move from the stack back to a hand ends. The caster, and anyone who could look at the card, get
+    // its id. A face-down cast taken back reaches everyone else as {from, to, ownerId, hidden} with no card id
+    // (Majik-Gaming/majik#6020): it ends the latest open cast of that owner, and says nothing more.
+    private bool TakeOpenCast(JsonElement p, out int started)
+    {
+        if (Id(p, "cardId") is Guid back) return _castStarts.Remove(back, out started);
+        started = -1;
+        if (!Bool(p, "hidden") || Id(p, "ownerId") is not Guid owner) return false;
+        Guid? latest = null;
+        foreach (var (card, index) in _castStarts)
+            if (Id(_payloads[index], "ownerId") == owner && (latest is null || index > _castStarts[latest.Value]))
+                latest = card;
+        return latest is Guid found && _castStarts.Remove(found, out started);
+    }
 
     private string Moved(JsonElement p)
     {

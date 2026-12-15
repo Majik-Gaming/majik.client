@@ -584,4 +584,29 @@ public class KeyHintTests
     [InlineData("Bot · Burn", "Bot · Burn", null)]
     public void Split_TheActionFromItsKey(string text, string label, string? key) =>
         Majik.Client.Ui.Interaction.KeyHint.Split(text).Should().Be((label, key));
+
+
+    [Fact]
+    public void AutoPass_AWindowWhoseOnlyActionIsATurnUp_IsNeverPassed()
+    {
+        // CR 116.2b: the engine lists it beside the mana abilities; the client must not pass the window for you.
+        var option = new TurnFaceUpOptionDto("a/1/f0", Guid.NewGuid(), "Turn face up", "{1}{G}");
+        var prompt = Make.Priority(abilities: [Make.Ability("Mana")], turnUp: [option]);
+        var stops = new HashSet<string> { "End" };
+
+        AutoPass.ShouldPass(prompt, Make.View(), false, stops).Should().BeFalse();
+        AutoPass.ShouldPass(Make.Priority(abilities: [Make.Ability("Mana")], turnUp: []), Make.View(), false, stops).Should().BeTrue("nothing to turn up: as before");
+    }
+
+    [Fact]
+    public void PriorityCopy_OnlyATurnUp_SaysSo_WithOrWithoutASpellOnTheStack()
+    {
+        var option = new TurnFaceUpOptionDto("a/1/f0", Guid.NewGuid(), "Turn face up", "{1}{G}");
+        var prompt = Make.Priority(turnUp: [option]);
+
+        PriorityCopy.Heading(prompt, Make.View()).Should().Be("Your turn: main phase");
+        PriorityCopy.Hint(prompt, Make.View()).Should().Be("Nothing to play: pass, or click a glowing face-down permanent to turn it face up (nothing goes on the stack).");
+        var onStack = Make.View(stack: [new StackItemView(Guid.NewGuid(), "Spell", Make.Bot, "Lightning Bolt", false)]);
+        PriorityCopy.Hint(prompt, onStack).Should().Be("Click a glowing face-down permanent to turn it face up (nothing goes on the stack), or pass to let it resolve.");
+    }
 }

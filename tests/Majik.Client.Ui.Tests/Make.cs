@@ -30,10 +30,11 @@ internal static class Make
 
     public static PromptDto Dto(params string[] kinds) => new(Guid.NewGuid(), Me, kinds);
 
-    public static PriorityPrompt Priority(Guid[]? lands = null, Guid[]? casts = null, AbilityRefDto[]? abilities = null) =>
+    public static PriorityPrompt Priority(Guid[]? lands = null, Guid[]? casts = null, AbilityRefDto[]? abilities = null,
+        TurnFaceUpOptionDto[]? turnUp = null) =>
         (PriorityPrompt)PromptClassifier.Classify(Dto(nameof(PassPriorityCommand)) with
         {
-            LegalActions = new LegalActionsDto(lands ?? [], casts ?? [], abilities ?? []),
+            LegalActions = new LegalActionsDto(lands ?? [], casts ?? [], abilities ?? [], TurnFaceUpOptions: turnUp),
         });
 
     public static AbilityRefDto Ability(string kind) => new(Guid.NewGuid(), Guid.NewGuid(), kind);

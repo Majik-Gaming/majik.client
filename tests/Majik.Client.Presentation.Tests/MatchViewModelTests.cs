@@ -409,4 +409,24 @@ public class MatchViewModelTests
 
         seen.Should().ContainSingle().Which.Should().BeSameAs(command);
     }
+
+
+    [Fact]
+    public void ATurnedUpPermanent_IsFollowedFromItsAliasToTheIdItHasNow()
+    {
+        // CR 708.8: an opponent knew the face-down object by an alias; once turned up both ids are public.
+        var alias = Guid.NewGuid();
+        var real = Guid.NewGuid();
+        var me = _session.ViewerId;
+        _session.State = Fixtures.State(me, Fixtures.Player(me, "Alice"), Fixtures.Player(Guid.NewGuid(), "Bot",
+            battlefield: Fixtures.Zone(Fixtures.Creature("Grizzly Bears", 2, 2) with { InstanceId = real })));
+        _session.Event("PermanentTurnedFaceUp", new { faceDownId = alias, cardId = real });
+        _vm.Pump();
+
+        _vm.View.TurnedUp.Should().Contain(alias, real);
+        _vm.View.Current(alias).Should().Be(real);
+        _vm.View.Current(real).Should().Be(real);
+        var other = Guid.NewGuid();
+        _vm.View.Current(other).Should().Be(other, "an id never turned up is itself");
+    }
 }

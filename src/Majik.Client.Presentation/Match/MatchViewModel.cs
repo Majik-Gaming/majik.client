@@ -30,6 +30,7 @@ public sealed class MatchViewModel
     private readonly GameLog _log;
     private readonly GameRecorder _recorder;
     private readonly Dictionary<Guid, string> _names = new();
+    private readonly Dictionary<Guid, Guid> _turnedUp = new();
     private GameStateDto? _state;
     private long _lastSeq;
 
@@ -165,11 +166,19 @@ public sealed class MatchViewModel
 
         // Snapshot first, so log lines can name cards that just entered.
         if (changed || _state == null) changed |= Refresh();
+        var turnedUp = false;
         if (events != null)
         {
             foreach (var e in events)
             {
                 GameLog.Learn(e, _names);
+                // CR 708.8: both ids of a turned-up permanent are public from now on.
+                if (e.Type == "PermanentTurnedFaceUp" && GameLog.Id(e.Payload, "faceDownId") is Guid alias
+                    && GameLog.Id(e.Payload, "cardId") is Guid now && alias != now)
+                {
+                    _turnedUp[alias] = now;
+                    turnedUp = true;
+                }
                 _log.Add(e);
                 _recorder.Add(e);
                 if (e.Type == "LoopSafetyNetTrippedEvent")
@@ -185,6 +194,8 @@ public sealed class MatchViewModel
                 events.RemoveAll(e => e.Seq <= replayThrough);
             }
         }
+        // The snapshot was read before these events: the view learns the new pair now, not at the next refresh.
+        if (turnedUp) Rebuild();
         changed |= _log.ExplainLosses();
         // The snapshot is exact at a prompt (and may lag the events between prompts).
         if (prompted) _resolution.Sync(View.Stack);
@@ -254,7 +265,8 @@ public sealed class MatchViewModel
     public GameRecap Recap(EndedMessage ended, MatchView final, int maxTurns)
     {
         ArgumentNullException.ThrowIfNull(ended);
-        return _recorder.Recap(final, ended.Outcome, YouConceded, SafetyNetMessage != null, maxTurns);
+        return _recorder.Recap(final, ended.Outcome, YouConceded, SafetyNetMessage != null, maxTurns)
+            with { EndReveals = Reveals.EndReveals.ToList() };
     }
 
     /// <summary>Concede (CR 104.3a). The end arrives as <see cref="Ended"/> through <see cref="Pump"/>. Never throws.</summary>
@@ -305,7 +317,8 @@ public sealed class MatchViewModel
 
     private void Rebuild()
     {
-        if (_state != null) View = MatchViewBuilder.Build(_state, ViewerId, CurrentPrompt);
+        if (_state != null)
+            View = MatchViewBuilder.Build(_state, ViewerId, CurrentPrompt) with { TurnedUp = _turnedUp.Count == 0 ? View.TurnedUp : new Dictionary<Guid, Guid>(_turnedUp) };
     }
 
     private string? NameOf(Guid id) => _names.TryGetValue(id, out var n) ? n : null;

@@ -41,6 +41,15 @@ public static class Intents
         };
     }
 
+    /// <summary>Turn a face-down permanent face up (CR 116.2b, 708.7): a special action, answered with the
+    /// option the prompt offered for it (<see cref="PriorityPrompt.TurnUpOptions"/>), never an ability. The
+    /// engine takes its price (a payment prompt may follow, which can be cancelled); nothing goes on the stack.</summary>
+    public static GameCommand TurnFaceUp(TurnFaceUpOptionDto option)
+    {
+        ArgumentNullException.ThrowIfNull(option);
+        return new TurnFaceUpCommand(option.PermanentInstanceId, option.Id);
+    }
+
     // ── Opening hand ──────────────────────────────────────────────────────
 
     public static GameCommand Keep() => new MulliganCommand(Keep: true);

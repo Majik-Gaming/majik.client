@@ -38,6 +38,23 @@ public sealed record MatchView(
     /// snapshot says it; null in a game without commanders.</summary>
     public int? LethalCommanderDamage { get; init; }
 
+    /// <summary>CR 708.8: the face-down permanents turned face up so far, from the public
+    /// <c>PermanentTurnedFaceUp</c> events: the id the viewer knew the object by while it was face down (for
+    /// anyone who could not look at it, its alias) to the id it has now. The engine re-keys the object in every
+    /// snapshot, so a screen that holds an id across snapshots (a card node, a hover) follows it here instead of
+    /// seeing a permanent leave and another enter. Empty until one is turned up.</summary>
+    public IReadOnlyDictionary<Guid, Guid> TurnedUp { get; init; } = EmptyTurnedUp;
+
+    private static readonly IReadOnlyDictionary<Guid, Guid> EmptyTurnedUp = new Dictionary<Guid, Guid>();
+
+    /// <summary>The id the viewer knows <paramref name="id"/> by now: the revealed id when it is a face-down
+    /// alias that was turned up (followed through every turn-up), else <paramref name="id"/> itself.</summary>
+    public Guid Current(Guid id)
+    {
+        for (var steps = 0; steps < TurnedUp.Count && TurnedUp.TryGetValue(id, out var now) && now != id; steps++) id = now;
+        return id;
+    }
+
     /// <summary>The view before the first snapshot arrives: the viewer alone at the table.</summary>
     public static MatchView Empty(Guid viewerId) => new(Guid.Empty, viewerId, 0, null, Guid.Empty, null,
         [PlayerView.Empty(viewerId)], [], 0);

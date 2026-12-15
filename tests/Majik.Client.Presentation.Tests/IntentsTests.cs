@@ -108,4 +108,17 @@ public class IntentsTests
             .Should().BeOfType<ChooseDamageDivisionCommand>().Which.Allocations
             .Should().Equal(new DamageDivisionAllocationDto(A, 2), new DamageDivisionAllocationDto(B, 1));
     }
+
+
+    [Fact]
+    public void TurnFaceUp_EchoesTheOptionTheEngineOffered_AsASpecialActionNotAnAbility()
+    {
+        var option = new TurnFaceUpOptionDto("a/1/f0", A, "Turn face up", "{1}{G}");
+
+        var command = Intents.TurnFaceUp(option).Should().BeOfType<TurnFaceUpCommand>().Subject;
+
+        command.Should().Be(new TurnFaceUpCommand(A, "a/1/f0"));
+        command.PlayerId.Should().Be(Guid.Empty, "the session stamps the viewer");
+        FluentActions.Invoking(() => Intents.TurnFaceUp(null!)).Should().Throw<ArgumentNullException>();
+    }
 }

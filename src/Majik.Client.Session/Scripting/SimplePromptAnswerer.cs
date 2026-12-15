@@ -173,6 +173,12 @@ public sealed class SimplePromptAnswerer
                     : new ActivateAbilityCommand(ability.PermanentInstanceId, ability.AbilityId);
             }
         }
+        // CR 116.2b — Thorough: each face-down permanent the engine offers to turn up (a special action, never an
+        // ability), once per step, echoing the option the prompt gave. Only what the prompt lists, for what it asks.
+        if (Policy == AnswerPolicy.Thorough)
+            foreach (var turnUp in legal.TurnFaceUpOptions ?? [])
+                if (_optionsTried.Add($"turnup:{turnUp.PermanentInstanceId}"))
+                    return new TurnFaceUpCommand(turnUp.PermanentInstanceId, turnUp.Id);
         // CR 305.1 — a land the engine says may be played now.
         if (legal.PlayableLandIds.FirstOrDefault(id => !_triedThisWindow.Contains(id)) is var land && land != Guid.Empty)
         {

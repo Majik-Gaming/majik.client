@@ -35,6 +35,28 @@ public class PromptClassifierTests
     }
 
     [Fact]
+    public void Priority_CarriesTheTurnFaceUpOptions_AsASpecialActionNotAnAbility()
+    {
+        // CR 116.2b (engine #6129): LegalActionsDto.TurnFaceUpOptions, never ActivatableAbilities.
+        var perm = Guid.NewGuid(); var other = Guid.NewGuid();
+        var option = new TurnFaceUpOptionDto("a/1/f0", perm, "Turn face up", "{1}{G}");
+        var raw = Prompt(nameof(PassPriorityCommand), nameof(TurnFaceUpCommand)) with
+        {
+            LegalActions = new LegalActionsDto([], [], [], TurnFaceUpOptions: [option]),
+        };
+
+        var model = PromptClassifier.Classify(raw).Should().BeOfType<PriorityPrompt>().Subject;
+
+        model.TurnUpOptions.Should().Equal(option);
+        model.TurnUpOf(perm).Should().Equal(option);
+        model.TurnUpOf(other).Should().BeEmpty();
+        model.Abilities.Should().BeEmpty();
+        model.AbilitiesOf(perm).Should().BeEmpty("it is no ability of the permanent");
+        model.HasNonManaAction.Should().BeTrue("a prompt whose only action is a turn-up is a window with something to do");
+        model.Text.Should().NotBe("Pass priority");
+    }
+
+    [Fact]
     public void Priority_WithoutLegalActions_OffersOnlyPass()
     {
         var model = PromptClassifier.Classify(Prompt(nameof(PassPriorityCommand))).Should().BeOfType<PriorityPrompt>().Subject;
