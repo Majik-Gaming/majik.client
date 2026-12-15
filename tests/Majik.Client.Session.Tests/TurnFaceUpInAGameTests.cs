@@ -1,14 +1,14 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Text.Json;
 using Majik.Client.Presentation.Cards;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session.Scripting;
+using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Interaction;
-using Majik.Core.Api;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
+using Majik.Core.Cards;
 using Majik.Core.Effects;
 using Majik.Core.Events;
 using Majik.Core.Services;
@@ -19,17 +19,16 @@ namespace Majik.Client.Session.Tests;
 
 /// <summary>
 /// majik.client#328 with the real engine (engine #6129, #6020): a table of three people. Alice controls a manifested
-/// card (CR 701.40). When Bob casts Llanowar Elves and that spell is on the stack, Alice, who has priority, turns her
+/// or cloaked card. When Bob casts Llanowar Elves and that spell is on the stack, Alice, who has priority, turns her
 /// card face up (CR 116.2b, 708.7): first she cancels the payment, which reveals nothing, then she pays. Everything the three seats
 /// read goes the way it does in a real game, through <see cref="MatchViewModel"/>: the viewer's masked snapshot, prompt
 /// and events, the prompt classifier, the ability menu and the auto-pass rule. Alice answers only with commands the
 /// menu and <see cref="Intents"/> build from what the prompt offered; Bob and Cara pass. What the opponents never get is
 /// checked on the raw stream each seat received, and that stream is replayed into a fresh view model.
-/// <para>The manifest is made by the engine's own <see cref="ManifestEffect.Resolve"/> when the first turn starts: no
+/// <para>The fixture calls <see cref="ManifestEffect.Resolve"/> or <see cref="CloakEffect.Cloak"/> at turn start: no
 /// card that manifests or cloaks is castable on engine main yet (every one is refused, "Not yet proved in a game"), so
 /// there is no cast to drive. Switch the fixture to a real cast when one is proved.</para>
-/// <para>Not driven: the Godot scene (a click on the glowing card opens the menu this test builds, as for every
-/// permanent).</para>
+/// <para>The Godot scene has separate coverage in EngineAdoptionScenarios.</para>
 /// </summary>
 [Collection(EngineSessionCollection.Name)]
 public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
@@ -38,8 +37,10 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
     private const string Hidden = "Grizzly Bears";
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(120);
 
-    [Fact]
-    public async Task AManifestedCard_IsTurnedUpWithASpellPending_AndTheOtherTwoSeatsNeverLearnWhatItWasBeforehand()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TurnUpWithASpellPending_TheOtherTwoSeatsNeverLearnTheCardBeforehand(bool cloak)
     {
         var hooks = new SessionTestHooks(
             ConfigureFacade: f =>
@@ -49,9 +50,6 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                     f.Place(alice, alice.Zones.Library.GetCards().First(c => c.Name == "Forest"), ZoneType.Battlefield);
                 f.Place(bobSeat, bobSeat.Zones.Library.GetCards().First(c => c.Name == "Forest"), ZoneType.Battlefield);
                 f.Place(bobSeat, bobSeat.Zones.Library.GetCards().First(c => c.Name == Elves), ZoneType.Hand);
-                // The game's own services, lent to the engine's manifest effect from inside the run (an event handler
-                // runs in the game's flow, where its registries are installed).
-                var zones = (ZoneService)typeof(GameFacade).GetProperty("Zones", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f)!;
                 var manifested = false;
                 f.EventBus.Subscribe<TurnStartedEvent>(_ =>
                 {
@@ -62,7 +60,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                     var bears = alice.Zones.Library.GetCards().Concat(alice.Zones.Hand.GetCards()).First(c => c.Name == Hidden);
                     if (!alice.Zones.Library.RemoveCard(bears)) alice.Zones.Hand.RemoveCard(bears);
                     ((Zone)alice.Zones.Library).InsertCardAt(0, bears);
-                    ManifestEffect.Resolve(alice, zones).Should().NotBeNull();
+                    // The event runs inside the game scope, where effects can look up the live zone service.
+                    var zones = ZoneServiceRegistry.Get(alice) ?? throw new InvalidOperationException("No game zone service");
+                    (cloak ? CloakEffect.Cloak(alice, zones) : ManifestEffect.Resolve(alice, zones)).Should().NotBeNull();
                 });
             },
             DeckCards: new Dictionary<int, IReadOnlyList<string>>
@@ -90,6 +90,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         MatchView? aliceAfter = null;
         PayManaPrompt? cancellable = null;
         var optionIds = new List<string>();
+        int[]? opponentsBeforePayment = null;
+        Tap[] opponents = [taps[1], taps[2]];
+        int[] PromptCounts() => opponents.Select(t => t.Seen.OfType<PromptMessage>().Count()).ToArray();
         var aliceSteps = new List<string>();
         var step = 0;
         var stop = DateTime.UtcNow + Deadline;
@@ -161,7 +164,20 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                 case PayManaPrompt:
                     command = Intents.AutoPayMana();
                     aliceSteps.Add("pay");
-                    if (step == 4) step = 5;
+                    if (step == 4)
+                    {
+                        // Replay only the prefix including the cancelled attempt, while the card is still hidden.
+                        foreach (var tap in opponents)
+                        {
+                            var replay = new MatchViewModel(new Replay(tap), CardInfoService.Shared);
+                            replay.Pump();
+                            replay.View.TurnedUp.Should().BeEmpty();
+                            replay.View.Player(alice.ViewerId)!.Battlefield.Single(c => c.IsFaceDown).FaceDownCard.Should().BeNull();
+                            replay.Log.Should().NotContain(l => l.Text.Contains(Hidden, StringComparison.Ordinal));
+                        }
+                        opponentsBeforePayment = PromptCounts();
+                        step = 5;
+                    }
                     break;
 
                 case PriorityPrompt p when step == 5 && !view.You.Battlefield.Any(c => c.IsFaceDown):
@@ -212,7 +228,7 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         {
             // Wait for the turn-up to reach this seat's view.
             var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            while (model.View.TurnedUp.Count == 0 && DateTime.UtcNow < until)
+            while ((model.View.TurnedUp.Count == 0 || model.View.FindCard(revealed) == null) && DateTime.UtcNow < until)
             {
                 foreach (var m in models) m.Pump();
                 if (model.CurrentPrompt is { } waiting) await Accepts(model, passive.Answer(waiting.Raw, tap.GetState()!), waiting);
@@ -239,13 +255,86 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
             var replayed = new MatchViewModel(new Replay(tap), CardInfoService.Shared);
             replayed.Pump();
             replayed.View.TurnedUp.Should().Equal(model.View.TurnedUp);
+            replayed.View.Players.Should().BeEquivalentTo(model.View.Players);
             replayed.Log.Where(l => !l.IsMinor).Select(l => l.Text).Should().Equal(model.Log.Where(l => !l.IsMinor).Select(l => l.Text));
         }
 
         // Only the controller was ever offered a turn-up.
-        foreach (var other in new[] { taps[1], taps[2] })
+        PromptCounts().Should().Equal(opponentsBeforePayment!, "no opponent may respond to the turn-up");
+        foreach (var other in opponents)
             other.Seen.OfType<PromptMessage>().Select(m => m.Prompt.LegalActions?.TurnFaceUpOptions)
                 .Should().OnlyContain(o => o == null || o.Count == 0, "only the controller is offered a turn-up");
+    }
+
+    [Fact]
+    public async Task CancelledHiddenProposal_LeavesNeitherOpponentANameIdOrArtKey()
+    {
+        // As in the engine's FaceDownDepartureInAGameTests: place a face-down proposal at priority.
+        // This tests the real reversal projection, not an offer to cast a card with morph.
+        Permanent secret = null!;
+        var hooks = new SessionTestHooks(ConfigureFacade: f =>
+        {
+            PlacedGame.Place(f, 0, [(Hidden, ZoneType.Hand), ("Forest", ZoneType.Battlefield), ("Forest", ZoneType.Battlefield)]);
+            secret = (Permanent)f.SeatsAsSetUp[0].Zones.Hand.GetCards().Single();
+        }, DeckCards: new Dictionary<int, IReadOnlyList<string>>
+        {
+            [0] = [Hidden, "Forest", "Forest", .. Enumerable.Repeat("Plains", 57)],
+            [1] = Enumerable.Repeat("Mountain", 60).ToList(),
+            [2] = Enumerable.Repeat("Island", 60).ToList(),
+        });
+        await using var host = GameHost.Start(new GameHostOptions(
+            [new SeatOptions("Alice", "Burn"), new SeatOptions("Bob", "Burn"), new SeatOptions("Cara", "Burn")],
+            Seed: 7, MaxTurns: 2, FirstSeat: 0), hooks);
+        var taps = Enumerable.Range(0, 3).Select(i => new Tap(host.SessionFor(i))).ToArray();
+        var models = taps.Select(t => new MatchViewModel(t, CardInfoService.Shared)).ToArray();
+        var passive = new SimplePromptAnswerer(AnswerPolicy.Passive);
+        var proposed = false;
+        var cancelled = false;
+        var stop = DateTime.UtcNow + Deadline;
+        while (DateTime.UtcNow < stop)
+        {
+            foreach (var model in models) model.Pump();
+            if (cancelled && models[0].CurrentPrompt is PriorityPrompt) break;
+            for (var seat = 0; seat < models.Length; seat++)
+            {
+                var model = models[seat];
+                model.Ended.Should().BeNull();
+                if (model.CurrentPrompt is not { } prompt) continue;
+                GameCommand command;
+                if (seat == 0 && !proposed && prompt is PriorityPrompt p && p.CastableCardIds.Contains(secret.InstanceId))
+                {
+                    secret.MarkFaceDown();
+                    proposed = true;
+                    command = Intents.Cast(secret.InstanceId, p.OptionsFor(secret.InstanceId).FirstOrDefault()?.Id);
+                }
+                else if (seat == 0 && proposed && prompt is PayManaPrompt { CanCancel: true })
+                {
+                    foreach (var other in models.Skip(1))
+                    {
+                        var item = other.View.Stack.Should().ContainSingle().Which;
+                        CardFace.ForStackItem(item, CardInfoService.Shared).ImageName.Should().BeNull();
+                    }
+                    cancelled = true;
+                    command = Intents.CancelCast();
+                }
+                else command = passive.Answer(prompt.Raw, taps[seat].GetState()!);
+                await Accepts(model, command, prompt);
+            }
+            await Task.Delay(5);
+        }
+        cancelled.Should().BeTrue();
+        secret.Zone.Should().Be(ZoneType.Hand);
+        foreach (var tap in taps.Skip(1))
+        {
+            var replay = new MatchViewModel(new Replay(tap), CardInfoService.Shared);
+            replay.Pump();
+            replay.View.Stack.Should().BeEmpty();
+            replay.View.TurnedUp.Should().BeEmpty();
+            replay.Log.Should().ContainSingle(l => l.IsMinor && l.Text.Contains("cancelled cast", StringComparison.Ordinal));
+            replay.Log.Should().NotContain(l => l.Text.Contains(Hidden, StringComparison.Ordinal));
+            tap.Recorded.Should().NotContain(s => s.Contains(Hidden, StringComparison.Ordinal)
+                || s.Contains(secret.InstanceId.ToString(), StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     private static CardView OtherSeatsFaceDown(MatchViewModel viewer, MatchViewModel owner)
@@ -259,6 +348,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
             {
                 card.Name.Should().Be("Face-down permanent");
                 card.FaceDownCard.Should().BeNull("an opponent is never given what it is (CR 708.2)");
+                var back = CardFace.From(card, CardInfoService.Shared);
+                back.ImageName.Should().BeNull();
+                back.Peek.Should().BeNull();
                 card.Power.Should().Be(2);
                 card.Toughness.Should().Be(2);
                 return card;
@@ -286,9 +378,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
 
         private readonly object _lock = new();
         private readonly List<(Kind Kind, long Seq, int Order, string Json)> _items = [];
-        private readonly HashSet<long> _states = [];
 
         public List<SessionMessage> Seen { get; } = [];
+        public IEnumerable<string> Recorded => _items.Select(i => i.Json);
 
         public Guid ViewerId => inner.ViewerId;
 
@@ -297,7 +389,7 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
             var state = inner.GetState();
             if (state != null)
                 lock (_lock)
-                    if (_states.Add(state.Seq)) _items.Add((Kind.State, state.Seq, Seen.Count, JsonSerializer.Serialize(state)));
+                    _items.Add((Kind.State, state.Seq, Seen.Count, JsonSerializer.Serialize(state)));
             return state;
         }
 

@@ -14,6 +14,21 @@ public sealed class EngineAdoptionScenarios(ClientProcess client, ITestOutputHel
     private static bool Is(string command, string kind) => command.StartsWith(kind + " ", StringComparison.Ordinal);
 
     [UiScenarioFact]
+    public void TurnUp_ClickThroughMenu_KeepBoardNode_AndShowOnlyTheRemainingCardAtGameEnd()
+    {
+        using var app = Launch(new ScenarioOptions { Board = "turn-face-up", Headless = true });
+        var backs = app.Nodes().Where(n => n.Zone == "battlefield" && string.IsNullOrEmpty(n.Name)).ToList();
+        backs.Single(n => n.Owner == "you").Glow.Should().Be("Playable");
+        backs.Single(n => n.Owner == "opponent").Glow.Should().Be("None");
+        backs.Select(n => n.Id).Should().OnlyHaveUniqueItems();
+        app.Texts.Should().NotContain(t => t.Contains("Grizzly Bears", StringComparison.Ordinal));
+        app.Call("drive-turn-up");
+        app.WaitForScreen("GameOver").Commands.Should().ContainSingle().Which.Should().Contain("a/1/f0");
+        app.Texts.Where(t => t.StartsWith("Face-down cards turned up", StringComparison.Ordinal))
+            .Should().Equal("Face-down cards turned up at the end: Bot's Grizzly Bears.");
+    }
+
+    [UiScenarioFact]
     public void Attack_APlaneswalker_ByClickingIt_AndThePlayerByThePlate()
     {
         // CR 508.1b: each attacker chooses the player or a planeswalker they control.

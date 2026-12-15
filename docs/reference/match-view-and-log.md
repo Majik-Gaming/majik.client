@@ -78,7 +78,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   shows the price), answered with `Intents.TurnFaceUp` (`TurnFaceUpCommand`) using the offered id only. A turn-up
   counts as an action, so `AutoPass` never passes a window whose only action is one. The `PermanentTurnedFaceUp`
   event (`faceDownId`, `cardId`, both public) fills `MatchView.TurnedUp`; `BoardView` re-keys the node from the
-  alias to the revealed id. An opponent's cancelled hidden cast arrives with no `cardId` and is folded by owner.
+  alias to the revealed id when the battlefield snapshot catches up. If the event arrives first, the log fills
+  in the name on the original line. The strict UI driver clicks the permanent and the exact offered menu row.
+  An opponent's cancelled hidden cast arrives with no `cardId` and is folded by owner.
   The `GameEnd` reveals are no notice: `RevealNotices.EndReveals` feeds one line on the game-over screen.
 - Tokens (#324, engine #5700): the battlefield marks the viewer's `CardSnapshotDto.IsToken`,
   and face-up tokens carry the label in the hover preview. Same-name tokens and cards use

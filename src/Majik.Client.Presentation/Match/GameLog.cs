@@ -48,6 +48,15 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
     };
 
     private readonly List<LogEntry> _entries = new();
+    private readonly Dictionary<Guid, int> _unnamedTurnUps = new();
+
+    // A turn-up event carries ids only. If the snapshot lagged that event, fill in the same line
+    // when the public face arrives, so live play and replay agree.
+    public void NameTurnUp(CardSnapshotDto card)
+    {
+        if (!card.IsFaceDown && _unnamedTurnUps.Remove(card.InstanceId, out var index))
+            _entries[index] = _entries[index] with { Text = $"{card.Name} is turned face up" };
+    }
     // Tap lines not yet explained, by permanent id; cast lines by stack id (for targets).
     private readonly Dictionary<Guid, int> _openTaps = new();
     private readonly Dictionary<Guid, int> _casts = new();
@@ -156,6 +165,8 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             || IsEmpty(p)
             || (type == "CardMovedEvent" && StartsCast(p));
         var index = _entries.Count;
+        if (type == "PermanentTurnedFaceUp" && Id(p, "cardId") is Guid up && string.IsNullOrEmpty(nameOf(up)))
+            _unnamedTurnUps[up] = index;
         if (type == "ManaAbilityActivatedEvent" && MergeMana(p, e))
         {
             Fold(type, p, _entries.Count - 1);

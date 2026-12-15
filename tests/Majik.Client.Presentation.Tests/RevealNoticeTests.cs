@@ -146,6 +146,24 @@ public class RevealNoticeTests
     }
 
     [Fact]
+    public void GameEndOnlyNamesPublicRevealsOfSpellsAndPermanents()
+    {
+        var secret = new { playerId = Bot, cardId = Guid.NewGuid(), revealedCardId = Guid.NewGuid(),
+            cardName = "Secret", from = "Battlefield", reason = "GameEnd", viewerIds = (Guid[]?)null, hidden = false };
+        _session.Event("CardRevealedEvent", secret with { viewerIds = [Bot] });
+        _session.Event("CardRevealedEvent", secret with { hidden = true });
+        _session.Event("CardRevealedEvent", secret with { from = "Exile" });
+        _session.Event("CardRevealedEvent", secret with { revealedCardId = Guid.Empty });
+        _session.Event("CardRevealedEvent", secret with { from = "Stack", cardName = "Air Elemental" });
+        _session.End(Majik.Client.Session.GameOutcome.Won, Me);
+        _vm.Pump();
+
+        _vm.Log.Should().NotContain(l => l.Text.Contains("Secret", StringComparison.Ordinal));
+        _vm.Reveals.Current.Should().BeNull();
+        _vm.Recap(200)!.EndRevealLine(_vm.View).Should().Be("Face-down cards turned up at the end: Bot's Air Elemental.");
+    }
+
+    [Fact]
     public void AGameWithNoFaceDownCard_HasNoEndRevealLine()
     {
         _session.End(Majik.Client.Session.GameOutcome.Won, Me);

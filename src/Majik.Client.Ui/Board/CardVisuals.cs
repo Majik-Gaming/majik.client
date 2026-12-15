@@ -53,7 +53,7 @@ public static class CardVisuals
         ArgumentNullException.ThrowIfNull(card);
         switch (card.Highlight)
         {
-            case CardHighlight.Playable when zone == BoardZone.Battlefield && IsManaOnly(card):
+            case CardHighlight.Playable when zone == BoardZone.Battlefield && IsManaOnly(card, prompt):
                 return new CardLook(CardGlow.None, card.Tapped, card.Tapped);
             case CardHighlight.Playable:
                 return new CardLook(CardGlow.Playable, false);
@@ -73,7 +73,8 @@ public static class CardVisuals
         return new CardLook(CardGlow.None, dim, dim && zone == BoardZone.Battlefield && !pick);
     }
 
-    /// <summary>Every ability the prompt offers on this permanent is a mana ability.</summary>
-    public static bool IsManaOnly(CardView card) =>
-        card.Activatable.Count > 0 && card.Activatable.All(a => a.Kind == "Mana");
+    /// <summary>A granted mana ability must not suppress the glow for a turn-up on the same permanent.</summary>
+    public static bool IsManaOnly(CardView card, PromptModel? prompt = null) =>
+        card.Activatable.Count > 0 && card.Activatable.All(a => a.Kind == "Mana")
+        && (prompt as PriorityPrompt)?.TurnUpOptions?.Any(o => o.PermanentInstanceId == card.InstanceId) != true;
 }

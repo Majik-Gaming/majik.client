@@ -530,6 +530,8 @@ public sealed class DemoSession(Guid viewer, Guid bot) : IGameSession
         return Task.CompletedTask;
     }
 
+    public void End(EndedMessage result) => _queue.Enqueue(result);
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
@@ -1114,6 +1116,12 @@ public static class DemoBoards
         };
         var faceDown = State(myField: [swiftspear, yourFaceDown, .. myLands], shownField: [guide, theirFaceDown, .. shownLands]);
         var castable = new LegalActionsDto([], [hand[0].InstanceId], []);
+        if (forScenario)
+            yield return ("turn-face-up", faceDown, P(me, "PassPriorityCommand") with
+            {
+                LegalActions = new LegalActionsDto([], [], [], TurnFaceUpOptions:
+                    [new TurnFaceUpOptionDto("a/1/f0", yourFaceDown.InstanceId, "Turn face up", "{6}{B}")]),
+            });
         yield return ("49a-face-down-yours", faceDown, P(me, "PassPriorityCommand") with { LegalActions = castable });
         Hovers["49a-face-down-yours"] = yourFaceDown.InstanceId;
         yield return ("49b-face-down-theirs", faceDown, P(me, "PassPriorityCommand") with { LegalActions = castable });

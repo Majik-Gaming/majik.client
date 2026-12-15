@@ -1,5 +1,7 @@
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
+using Majik.Client.Ui.Audit;
+using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Interaction;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
@@ -585,6 +587,21 @@ public class KeyHintTests
     public void Split_TheActionFromItsKey(string text, string label, string? key) =>
         Majik.Client.Ui.Interaction.KeyHint.Split(text).Should().Be((label, key));
 
+
+    [Fact]
+    public void AGrantedManaAbilityDoesNotHideATurnUpOnTheSamePermanent()
+    {
+        var mana = Make.Ability("Mana");
+        var card = Make.Card("Face-down permanent", land: false, id: mana.PermanentInstanceId,
+            activatable: [mana], highlight: CardHighlight.Playable) with { IsFaceDown = true };
+        var view = Make.View();
+        view = view.WithPlayer(Make.Me, p => p with { NonLands = [card] });
+        var offer = new TurnFaceUpOptionDto("a/1/f0", card.InstanceId, "Turn face up", "{G}");
+        var prompt = Make.Priority(abilities: [mana], turnUp: [offer]);
+        CardVisuals.Default(card, BoardZone.Battlefield, prompt).Glow.Should().Be(CardGlow.Playable);
+        LayoutAuditRules.AllowedGlows(view, prompt)[card.InstanceId].Should().Equal(CardGlow.Playable);
+        CardVisuals.Default(card, BoardZone.Battlefield, Make.Priority(abilities: [mana])).Glow.Should().Be(CardGlow.None);
+    }
 
     [Fact]
     public void AutoPass_AWindowWhoseOnlyActionIsATurnUp_IsNeverPassed()

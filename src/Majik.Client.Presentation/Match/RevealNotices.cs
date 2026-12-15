@@ -33,6 +33,14 @@ public sealed class RevealNotices
     /// <summary><c>CardRevealedPayload.Reason</c> of a reveal made because the game ended.</summary>
     public const string GameEndReason = "GameEnd";
 
+    // Only a public CR 708.9 reveal has this shape. A private look with a coincidentally matching
+    // reason is not an end reveal, even when it has a name.
+    internal static bool InvalidEndReveal(EventDto e) => e.Type == "CardRevealedEvent"
+        && GameLog.Str(e.Payload, "reason") == GameEndReason
+        && (GameLog.Bool(e.Payload, "hidden") || GameLog.Prop(e.Payload, "viewerIds") != null
+            || GameLog.Str(e.Payload, "from") is not ("Battlefield" or "Stack")
+            || GameLog.Id(e.Payload, "revealedCardId") == null || GameLog.Id(e.Payload, "cardId") == null);
+
     private readonly List<RevealNotice> _queue = new();
     private readonly List<EndReveal> _endReveals = new();
 
@@ -51,7 +59,7 @@ public sealed class RevealNotices
     /// <summary>Take an event in; true when it made or grew a notice.</summary>
     public bool Add(EventDto e, Guid? viewerId = null)
     {
-        if (e.Type != "CardRevealedEvent") return false;
+        if (e.Type != "CardRevealedEvent" || InvalidEndReveal(e)) return false;
         var p = e.Payload;
         if (GameLog.Bool(p, "hidden") || GameLog.Id(p, "cardId") is not { } card) return false;
         var owner = GameLog.Id(p, "playerId") ?? Guid.Empty;

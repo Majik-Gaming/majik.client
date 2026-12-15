@@ -553,7 +553,7 @@ public partial class BoardView : Control
             wants.Add(new Want(view.Stack[i].Id, null, view.Stack[i], BoardZone.Stack, stack[i], 5000 + stack[i].Z, true, 0));
 
         Markers(wants);
-        FollowTurnedUp(view);
+        FollowTurnedUp(view, wants);
         Continue(wants);
         // A permanent spell resolving (CR 608.3): its stack node goes and its card enters as a new
         // node; the new node starts where the stack card was, so the card visibly moves down.
@@ -678,13 +678,14 @@ public partial class BoardView : Control
     }
 
     /// <summary>CR 708.8: a face-down permanent turned face up is the same permanent. The engine re-keys it in the
-    /// snapshot (<see cref="MatchView.TurnedUp"/>), so its node follows the new id, with its place, tap,
-    /// attachments and hover, rather than leaving and entering again. Visual only.</summary>
-    private void FollowTurnedUp(MatchView view)
+    /// snapshot (<see cref="MatchView.TurnedUp"/>). An event can arrive before that snapshot. Keep the
+    /// original node until the new id actually appears on the battlefield.</summary>
+    private void FollowTurnedUp(MatchView view, List<Want> wants)
     {
         foreach (var (alias, now) in view.TurnedUp)
         {
-            if (!_nodes.TryGetValue(alias, out var node) || node.Leaving || _nodes.ContainsKey(now)) continue;
+            if (!_nodes.TryGetValue(alias, out var node) || node.Zone != BoardZone.Battlefield || node.Leaving
+                || _nodes.ContainsKey(now) || !wants.Any(w => w.Key == now && w.Zone == BoardZone.Battlefield)) continue;
             _nodes.Remove(alias);
             if (_hoverKey == alias) _hoverKey = now;
             node.Key = now;

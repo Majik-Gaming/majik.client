@@ -640,6 +640,21 @@ public class GameLogTests
     }
 
     [Fact]
+    public void ALateSnapshotNamesTheTurnUpWithoutRenamingEarlierLines()
+    {
+        var alias = Guid.NewGuid();
+        var card = Creature("Grizzly Bears", 2, 2);
+        Visible(("CardMovedEvent", new { cardId = alias, from = "Library", to = "Battlefield", cardName = "Face-down permanent" }),
+            ("PermanentTurnedFaceUp", new { faceDownId = alias, cardId = card.InstanceId }));
+        _vm.Log.Last().Text.Should().Be("A permanent is turned face up");
+        _session.State = State(Me, Player(Me, "Alice"), Player(Bot, "Bot", battlefield: Zone(card)));
+        _session.Event("PriorityReceivedEvent", new { playerId = Bot });
+        _vm.Pump();
+        _vm.Log.Where(l => !l.IsMinor).Select(l => l.Text).Should().Equal(
+            "Face-down permanent enters the battlefield", "Grizzly Bears is turned face up");
+    }
+
+    [Fact]
     public void ATurnedUpPermanentTheViewerHasNoNameFor_IsSaidWithoutOne()
     {
         Visible(("PermanentTurnedFaceUp", new { faceDownId = Guid.NewGuid(), cardId = Guid.NewGuid() }))

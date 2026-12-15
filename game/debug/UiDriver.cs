@@ -203,6 +203,10 @@ public partial class UiDriver : Node
                 // Several ways to cast: the sheet asks which.
                 yield return Tagged($"cast:{c.CastOptionId}", "how to cast it") with { OnlyIfUnanswered = true };
                 break;
+            case TurnFaceUpCommand turn:
+                yield return CardOrTile(turn.PermanentInstanceId);
+                yield return Tagged($"turnup:{turn.OptionId}", "turn face up at the offered price");
+                break;
             case ActivateAbilityCommand a:
                 // An ability of a graveyard or exiled card (engine #3716): open the glowing pile first.
                 if (YourPileHolding(a.PermanentInstanceId) is { } abilityPile) yield return new Step("the glowing pile", () => abilityPile);

@@ -153,6 +153,7 @@ public sealed class MatchViewModel
                     if (CurrentPrompt is UnknownPrompt or { IsEmptyRequired: true }) LogDefect(CurrentPrompt);
                     break;
                 case EventMessage { Event: var e, IsReplay: var replay }:
+                    if (RevealNotices.InvalidEndReveal(e)) break;
                     (events ??= new()).Add(e);
                     _lastSeq = Math.Max(_lastSeq, e.Seq);
                     if (replay) replayThrough = Math.Max(replayThrough, e.Seq);
@@ -306,6 +307,8 @@ public sealed class MatchViewModel
         foreach (var p in state.Players)
         {
             _names[p.Id] = PlayerView.Short(p.Name);
+            if (_turnedUp.Count != 0)
+                foreach (var card in p.Battlefield.Cards) _log.NameTurnUp(card);
             foreach (var zone in new[] { p.Hand, p.Battlefield, p.Graveyard, p.Exile, p.Command })
                 foreach (var c in zone?.Cards ?? [])
                     if (c.InstanceId != Guid.Empty) _names[c.InstanceId] = c.Name;
