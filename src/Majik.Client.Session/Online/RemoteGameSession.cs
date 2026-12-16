@@ -193,7 +193,11 @@ public sealed class RemoteGameSession : IGameSession, IOnlineStatus
         lock (_lock)
         {
             if (batch.Seq <= _lastSeq) return false;
-            if (batch.State != null) Volatile.Write(ref _state, batch.State);
+            if (batch.State != null)
+            {
+                Volatile.Write(ref _state, batch.State);
+                if (batch.Messages.Count == 0) _queue.Enqueue(SnapshotChangedMessage.Instance);
+            }
             foreach (var m in batch.Messages)
             {
                 var message = m.ToSession();

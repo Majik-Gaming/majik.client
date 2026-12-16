@@ -42,6 +42,8 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task TurnUpWithASpellPending_TheOtherTwoSeatsNeverLearnTheCardBeforehand(bool cloak)
     {
+        var turnUpQueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opponentsPumped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var hooks = new SessionTestHooks(
             ConfigureFacade: f =>
             {
@@ -63,6 +65,13 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                     // The event runs inside the game scope, where effects can look up the live zone service.
                     var zones = ZoneServiceRegistry.Get(alice) ?? throw new InvalidOperationException("No game zone service");
                     (cloak ? CloakEffect.Cloak(alice, zones) : ManifestEffect.Resolve(alice, zones)).Should().NotBeNull();
+                });
+                // The facade's event observer already queued the reveal for every seat. Hold
+                // the engine here so the observers can pump before the next prompt publishes state.
+                f.EventBus.Subscribe<PermanentTurnedFaceUp>(_ =>
+                {
+                    turnUpQueued.SetResult();
+                    opponentsPumped.Task.WaitAsync(SessionProbe.DefaultTimeout).GetAwaiter().GetResult();
                 });
             },
             DeckCards: new Dictionary<int, IReadOnlyList<string>>
@@ -91,7 +100,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         PayManaPrompt? cancellable = null;
         var optionIds = new List<string>();
         int[]? opponentsBeforePayment = null;
+        int[]? opponentsBeforeAttempt = null;
         Tap[] opponents = [taps[1], taps[2]];
+        int[] MessageCounts() => opponents.Select(t => t.Seen.Count).ToArray();
         int[] PromptCounts() => opponents.Select(t => t.Seen.OfType<PromptMessage>().Count()).ToArray();
         var aliceSteps = new List<string>();
         var step = 0;
@@ -142,6 +153,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                 case PriorityPrompt p when step is 1 or 3 && view.Stack.Count > 0 && view.Stack[0].Description == Elves
                                            && view.Stack[0].ControllerId == bob.ViewerId && p.TurnUpOptions is { Count: > 0 }:
                 {
+                    foreach (var other in new[] { bob, cara }) other.Pump();
+                    if (step == 1) opponentsBeforeAttempt = MessageCounts();
+                    else MessageCounts().Should().Equal(opponentsBeforeAttempt!, "no seat is told that an attempt was made and taken back");
                     withSpellPending = p;
                     aliceWithSpellPending = view;
                     var faceDown = view.You.Battlefield.Single(c => c.IsFaceDown);
@@ -195,7 +209,24 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                     aliceSteps.Add(current.GetType().Name);
                     break;
             }
-            if (command != null) await Accepts(alice, command, current);
+            if (step == 5 && command is ChooseManaCommand)
+            {
+                try
+                {
+                    await Accepts(alice, command, current);
+                    await turnUpQueued.Task.WaitAsync(SessionProbe.DefaultTimeout);
+                    foreach (var (model, tap) in new[] { (bob, taps[1]), (cara, taps[2]) })
+                    {
+                        model.Pump();
+                        tap.Seen.OfType<EventMessage>().Should().ContainSingle(m => m.Event.Type == "PermanentTurnedFaceUp");
+                    }
+                }
+                finally
+                {
+                    opponentsPumped.TrySetResult();
+                }
+            }
+            else if (command != null) await Accepts(alice, command, current);
         }
 
         output.WriteLine("Alice: " + string.Join(" > ", aliceSteps));
@@ -226,14 +257,10 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         caraKnows.Should().Be(aliceKnows);
         foreach (var (name, model, tap, alias) in new[] { ("Bob", bob, taps[1], bobKnows), ("Cara", cara, taps[2], caraKnows) })
         {
-            // Wait for the turn-up to reach this seat's view.
-            var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            while ((model.View.TurnedUp.Count == 0 || model.View.FindCard(revealed) == null) && DateTime.UtcNow < until)
-            {
-                foreach (var m in models) m.Pump();
-                if (model.CurrentPrompt is { } waiting) await Accepts(model, passive.Answer(waiting.Raw, tap.GetState()!), waiting);
-                await Task.Delay(5);
-            }
+            // Alice's next prompt is the boundary where the engine has published all three views.
+            tap.Last!.Players.Single(p => p.Id == alice.ViewerId).Battlefield.Cards.Should()
+                .Contain(c => c.InstanceId == revealed && c.Name == Hidden && !c.IsFaceDown, $"the engine has published {name}'s face-up snapshot");
+            model.Pump();
             model.View.TurnedUp.Should().ContainKey(alias, $"{name} learns both ids when it is turned up (CR 708.8)").WhoseValue.Should().Be(revealed);
             model.View.Current(alias).Should().Be(revealed);
             model.View.Player(alice.ViewerId)!.Creatures.Should().Contain(c => c.InstanceId == revealed && c.Name == Hidden && !c.IsFaceDown);
@@ -339,25 +366,17 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
 
     private static CardView OtherSeatsFaceDown(MatchViewModel viewer, MatchViewModel owner)
     {
-        // The viewer's own snapshot may lag a moment behind Alice's; wait for it.
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (DateTime.UtcNow < until)
-        {
-            viewer.Pump();
-            if (viewer.View.Player(owner.ViewerId)?.Battlefield.FirstOrDefault(c => c.IsFaceDown) is { } card)
-            {
-                card.Name.Should().Be("Face-down permanent");
-                card.FaceDownCard.Should().BeNull("an opponent is never given what it is (CR 708.2)");
-                var back = CardFace.From(card, CardInfoService.Shared);
-                back.ImageName.Should().BeNull();
-                back.Peek.Should().BeNull();
-                card.Power.Should().Be(2);
-                card.Toughness.Should().Be(2);
-                return card;
-            }
-            Thread.Sleep(5);
-        }
-        throw new TimeoutException("the opponent never saw the face-down permanent");
+        // Alice is at priority. The same prompt boundary published the viewer's masked snapshot.
+        viewer.Pump();
+        var card = viewer.View.Player(owner.ViewerId)!.Battlefield.Should().ContainSingle(c => c.IsFaceDown).Which;
+        card.Name.Should().Be("Face-down permanent");
+        card.FaceDownCard.Should().BeNull("an opponent is never given what it is (CR 708.2)");
+        var back = CardFace.From(card, CardInfoService.Shared);
+        back.ImageName.Should().BeNull();
+        back.Peek.Should().BeNull();
+        card.Power.Should().Be(2);
+        card.Toughness.Should().Be(2);
+        return card;
     }
 
     private static async Task Accepts(MatchViewModel model, GameCommand command, PromptModel prompt)
