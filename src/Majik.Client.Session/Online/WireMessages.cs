@@ -36,7 +36,8 @@ public sealed record Refused(RefusalReason Reason, string Text) : WireMessage;
 public enum RefusalReason { WrongCode, VersionMismatch, UnknownDeck, GameFull, BadName, ProtocolError, BadToken, GameOver, IllegalDeck }
 
 /// <summary>Host to guest: the guest seat's messages since the last batch and the state after
-/// them. The guest applies the state first, so it never shows a prompt before its state.</summary>
+/// them. The guest applies the state first, so it never shows a prompt before its state. Without
+/// messages only the state changed.</summary>
 public sealed record Batch(long Seq, IReadOnlyList<WireSessionMessage> Messages, GameStateDto? State) : WireMessage;
 
 /// <summary>Guest to host: a command, with an id its <see cref="Result"/> repeats.</summary>

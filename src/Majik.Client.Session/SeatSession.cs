@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
 
@@ -18,6 +19,8 @@ internal sealed class SeatSession : IGameSession
     private readonly object _gate = new();               // _ended + ordering of the final message
     private bool _ended;
     private int _disposed;
+    private bool _delivered;                             // consumer only: something since the queue was last empty
+    private GameStateDto? _seen;                         // consumer only: no newer than the snapshot it read last
 
     internal SeatSession(GameHost host, int seat, Guid viewerId)
     {
@@ -43,15 +46,41 @@ internal sealed class SeatSession : IGameSession
     public GameStateDto? GetState() => _host.GetStateFor(ViewerId);
 
     /// <inheritdoc />
+    /// <remarks>A <see cref="SnapshotChangedMessage"/> is delivered only when this seat's own view
+    /// moved since the consumer last emptied the queue (it reads the snapshot after that, so one
+    /// behind another message would add nothing). Another seat's private prompt, such as a proposal
+    /// it takes back, is not announced.</remarks>
     public bool TryDequeue(out SessionMessage message)
     {
-        if (_queue.TryDequeue(out var m))
+        while (_queue.TryDequeue(out var m))
         {
+            if (m is SnapshotChangedMessage && (_delivered || !ViewMoved())) continue;
+            _delivered = true;
             message = m;
             return true;
         }
+        if (_delivered)
+        {
+            _delivered = false;
+            _seen = GetState();
+        }
         message = null!;
         return false;
+    }
+
+    /// <summary>Whether the published snapshot shows this seat something <see cref="_seen"/> did not.
+    /// Nobody holding priority any more is not news by itself: that alone would tell this seat that
+    /// the holder began something private.</summary>
+    private bool ViewMoved()
+    {
+        if (GetState() is not { } now) return false;
+        if (_seen is not { } seen) return true;
+        if (ReferenceEquals(now, seen)) return false;
+        if (now.PriorityPlayerId != null && now.PriorityPlayerId != seen.PriorityPlayerId) return true;
+        return !Board(now).AsSpan().SequenceEqual(Board(seen));
+
+        static byte[] Board(GameStateDto state) =>
+            JsonSerializer.SerializeToUtf8Bytes(state with { Seq = 0, PriorityPlayerId = null });
     }
 
     /// <summary>Wait until a message may be available (instead of polling).</summary>

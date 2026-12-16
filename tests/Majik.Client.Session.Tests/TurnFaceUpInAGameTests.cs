@@ -100,7 +100,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         PayManaPrompt? cancellable = null;
         var optionIds = new List<string>();
         int[]? opponentsBeforePayment = null;
+        int[]? opponentsBeforeAttempt = null;
         Tap[] opponents = [taps[1], taps[2]];
+        int[] MessageCounts() => opponents.Select(t => t.Seen.Count).ToArray();
         int[] PromptCounts() => opponents.Select(t => t.Seen.OfType<PromptMessage>().Count()).ToArray();
         var aliceSteps = new List<string>();
         var step = 0;
@@ -151,6 +153,9 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
                 case PriorityPrompt p when step is 1 or 3 && view.Stack.Count > 0 && view.Stack[0].Description == Elves
                                            && view.Stack[0].ControllerId == bob.ViewerId && p.TurnUpOptions is { Count: > 0 }:
                 {
+                    foreach (var other in new[] { bob, cara }) other.Pump();
+                    if (step == 1) opponentsBeforeAttempt = MessageCounts();
+                    else MessageCounts().Should().Equal(opponentsBeforeAttempt!, "no seat is told that an attempt was made and taken back");
                     withSpellPending = p;
                     aliceWithSpellPending = view;
                     var faceDown = view.You.Battlefield.Single(c => c.IsFaceDown);

@@ -105,8 +105,8 @@ public sealed class GameHost : IAsyncDisposable
 
     /// <summary>The one place a bot seat's agent is built: the engine's <c>BotSeat.Create</c>, the
     /// same construction as the engine's full-game gate (engine #3849 / #3906, majik.client#45).</summary>
-    private static BotPlayerAgent CreateBot(Majik.Core.Players.Player player, GameHostOptions o, int seat) =>
-        BotSeat.Create(player, o.Seats[seat].Deck, o.Seed, StrategyFor(o.BotPolicy));
+    private static BotPlayerAgent CreateBot(Majik.Core.Players.Player player, GameHostOptions o, int seat, Action<bool> onThinking) =>
+        BotSeat.Create(player, o.Seats[seat].Deck, o.Seed, StrategyFor(o.BotPolicy), onThinking);
 
     /// <summary>The seat that plays first when no one chose: the seed's draw over the seats
     /// (CR 103.1). At two seats it is the engine's coin flip (<c>BotSeat.FirstPlayerSlot</c>, which
@@ -205,7 +205,8 @@ public sealed class GameHost : IAsyncDisposable
             var player = facade.SeatsAsSetUp[i];
             if (o.Seats[i].Controller == SeatController.Bot)
             {
-                var bot = CreateBot(player, o, i);
+                // A bot raises no prompt: the facade published the views when the bot got to decide.
+                var bot = CreateBot(player, o, i, thinking => { if (thinking) host.OnSnapshotPublished(null); });
                 facade.ReplaceAgent(player.Id, bot);
                 host._bots[i] = bot;
             }
@@ -367,12 +368,18 @@ public sealed class GameHost : IAsyncDisposable
     {
         _hooks.OnEngineCallback?.Invoke();
         var prompted = SessionOf(prompt.PlayerId);
-        // The facade has published every seat's snapshot. A viewer may already have
-        // drained the preceding events against an older snapshot.
+        OnSnapshotPublished(prompted);
+        prompted?.Enqueue(new PromptMessage(prompt));
+    }
+
+    // Engine thread. Enqueue only. The facade publishes every seat's snapshot when one seat is asked
+    // something, and a viewer may already have drained the preceding events against an older one.
+    // A seat is told only if its own view changed (SeatSession.TryDequeue).
+    private void OnSnapshotPublished(SeatSession? prompted)
+    {
         foreach (var session in _sessions)
             if (session != null && session != prompted)
                 session.Enqueue(SnapshotChangedMessage.Instance);
-        prompted?.Enqueue(new PromptMessage(prompt));
     }
 
     // Engine thread. Enqueue only. Each seat gets its own CR 706 masked variant.

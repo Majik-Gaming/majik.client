@@ -25,8 +25,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - A refused answer comes back as `SubmitResult.Rejected(reason)` and the same prompt stays
   pending (the engine raises no new prompt); `SubmitAsync` never throws for a rejection.
 - `GetState()` off the engine thread returns the engine's published snapshot (exact at a prompt).
-  At a prompt, the other seats get a snapshot refresh notification through their queues. A remote
-  seat can receive that notification in a batch carrying state alone.
+  When one seat is asked something (a prompt, or a bot deciding), the other seats get a snapshot
+  refresh through their queues, because they may have read the events before it was published. It is
+  delivered only if that seat's own masked view changed, so another seat's private choice (a proposal
+  taken back, CR 708.2) is not announced. A remote seat can receive it in a batch carrying state alone.
 - `ConcedeAsync` calls `GameFacade.ConcedeAsync` at any table size. The conceder loses and leaves
   (CR 104.3a, 800.4a). A sole remaining player wins (CR 104.2a). With two or more players remaining,
   the conceder sees their loss immediately and the engine continues for the people still seated.
