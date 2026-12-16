@@ -33,8 +33,15 @@ public interface IGameSession : IAsyncDisposable
     Task ConcedeAsync();
 }
 
-/// <summary>Something the session tells the UI. Closed set: prompt, event, ended.</summary>
+/// <summary>Something the session tells the UI: a prompt, event, snapshot refresh or end.</summary>
 public abstract record SessionMessage;
+
+/// <summary>A fresh viewer-masked snapshot is available through <see cref="IGameSession.GetState"/>.</summary>
+internal sealed record SnapshotChangedMessage : SessionMessage
+{
+    internal static readonly SnapshotChangedMessage Instance = new();
+    private SnapshotChangedMessage() { }
+}
 
 /// <summary>The engine awaits a command from the local player.</summary>
 public sealed record PromptMessage(PromptDto Prompt) : SessionMessage;

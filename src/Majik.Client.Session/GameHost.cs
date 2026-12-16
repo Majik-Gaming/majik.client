@@ -366,8 +366,13 @@ public sealed class GameHost : IAsyncDisposable
     private void OnPrompt(PromptDto prompt)
     {
         _hooks.OnEngineCallback?.Invoke();
-        // A bot seat's RemoteAgent never prompts once replaced; ignore defensively.
-        SessionOf(prompt.PlayerId)?.Enqueue(new PromptMessage(prompt));
+        var prompted = SessionOf(prompt.PlayerId);
+        // The facade has published every seat's snapshot. A viewer may already have
+        // drained the preceding events against an older snapshot.
+        foreach (var session in _sessions)
+            if (session != null && session != prompted)
+                session.Enqueue(SnapshotChangedMessage.Instance);
+        prompted?.Enqueue(new PromptMessage(prompt));
     }
 
     // Engine thread. Enqueue only. Each seat gets its own CR 706 masked variant.

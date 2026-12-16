@@ -10,6 +10,26 @@ namespace Majik.Client.Session.Tests.Online;
 public sealed class HostForwarderTests
 {
     [Fact]
+    public async Task GuestReceivesASnapshotRefreshWithoutAnEventOrPrompt()
+    {
+        await using var host = GameHost.Start(new GameHostOptions(
+            [new SeatOptions("Alice", "Burn"), new SeatOptions("Bob", "Burn")], Seed: 1, FirstSeat: Seat.Alice));
+        new SessionProbe(host.SessionFor(Seat.Alice)).NextPrompt();
+        var (link, remote, _) = TwoSeatGame.Remote(host, TimeProvider.System);
+        await using var forwarder = link;
+        await using var guest = remote;
+        await Eventually.True(() => guest.GetState() != null, "the initial batch has arrived");
+
+        host.Seated(Seat.Bob).Enqueue(SnapshotChangedMessage.Instance);
+        await Eventually.True(() =>
+        {
+            while (guest.TryDequeue(out var message))
+                if (message is SnapshotChangedMessage) return true;
+            return false;
+        }, "a state-only batch wakes the guest's message consumer");
+    }
+
+    [Fact]
     public async Task Guest_NeverDequeuesAPromptWhoseStateHasNotArrived_AndPlaysAWholeGame()
     {
         await using var host = TwoSeatGame.StartHost("Burn", "Yawg", 1);

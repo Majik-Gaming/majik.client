@@ -148,8 +148,13 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
                 return;
             }
             messages.Clear();
-            while (_seat.TryDequeue(out var m)) messages.Add(WireSessionMessage.From(m));
-            if (messages.Count == 0) continue;
+            var snapshotChanged = false;
+            while (_seat.TryDequeue(out var m))
+            {
+                if (m is SnapshotChangedMessage) snapshotChanged = true;
+                else messages.Add(WireSessionMessage.From(m));
+            }
+            if (!snapshotChanged && messages.Count == 0) continue;
             var ended = messages.Any(m => m is WireEnded);
             if (ended && BeforeEndQueued is { } hold) await hold().ConfigureAwait(false);
             Connection? c;
