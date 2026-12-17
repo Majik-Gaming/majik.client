@@ -459,7 +459,8 @@ public partial class SessionHost : Node
             try { transport = await LobbyHostTransport.CreateAsync(b, v, name, code, TimeProvider.System, stop.Token, line => GD.PrintErr(line)).ConfigureAwait(false); }
             catch (ArgumentException ex) { throw new OnlineConnectException(OnlineCopy.NameNeeded, ex); }
             catch (Exception ex) when (ex is not OperationCanceledException) { throw new OnlineConnectException(OnlineCopy.EpicUnreachable, ex); }
-            return OnlineHost.Start(new HostSettings(name, deck, Code: transport.Invite.Code) { Format = format }, transport);
+            return OnlineHost.Start(new HostSettings(name, deck, Code: transport.Invite.Code)
+                { Format = format, Diagnostics = line => GD.PrintErr(line) }, transport);
         });
         GoTo(Screens.Lobby);
     }

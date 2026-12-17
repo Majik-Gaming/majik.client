@@ -44,6 +44,10 @@ its own seat of it, so the host's computer holds the whole game: play with peopl
 
 - **Both** need the same build. The handshake compares the client version and a fingerprint of the
   engine and card pool, and refuses a mismatch with a readable reason.
+- **Private shuffles:** the host's game draws its shuffles, starting player, random choices and
+  object ids from a secret that never leaves the host's computer. The **host** needs a build after
+  v0.2.0-alpha.6 for this; hosting with that release or an earlier one does not keep library order
+  private.
 - **Play online** (main menu) > your name > pick a deck > the Play online screen: the public games
   of players on the same version (Join), Host a public game, Host a private game (shows an invite to
   copy, `majik://eos/...#CODE`), and Join with an invite (`majik://eos/...` only).
@@ -53,7 +57,8 @@ its own seat of it, so the host's computer holds the whole game: play with peopl
 - **Drops:** a lost link waits 90 seconds for the player to reconnect (a banner counts down); after
   that the missing player loses. A player who quits ends the game at once.
 - `tools/online-smoke.ps1 [-Seed N] [-DropAtTurn N] [-Exe path]` plays one Epic private game between two
-  copies of the build (a host and a guest signed in as a second Epic user) as a check.
+  copies of the build (a host and a guest signed in as a second Epic user) as a check. `-Seed`
+  seeds the scripted players' choices; the hosted game's shuffles differ every run.
 
 ### Card images
 

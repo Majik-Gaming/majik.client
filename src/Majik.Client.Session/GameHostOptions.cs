@@ -39,17 +39,26 @@ public sealed record SeatOptions(string Name, string Deck, SeatController Contro
 
 /// <summary>Options for <see cref="GameHost.Start(GameHostOptions)"/>.</summary>
 /// <param name="Seats">The table in seat order, 2 to 5 seats (engine #4777).</param>
-/// <param name="Seed">Drives the shuffle, the bots' randomness and who plays first.</param>
+/// <param name="Seed">Drives the shuffle, the bots' randomness and who plays first. Null makes a
+/// private game (#340): the engine keys everything from a fresh secret, so nobody can replay or
+/// work out its libraries (CR 401.2). Its seats are all human.</param>
 /// <param name="AutoPass">Skip priority windows where passing is a human seat's only action.</param>
 /// <param name="MaxTurns">Turn cap; reaching it ends the game as a draw.</param>
 /// <param name="BotPolicy">Strategy for every bot seat.</param>
 /// <param name="FirstSeat">The index of the seat that plays first, when the players chose one
-/// (CR 103.1); null = decided by the seed.</param>
-public sealed record GameHostOptions(IReadOnlyList<SeatOptions> Seats, int Seed,
+/// (CR 103.1); null = decided by the seed, or the private game's own draw.</param>
+public sealed record GameHostOptions(IReadOnlyList<SeatOptions> Seats, int? Seed,
                                      bool AutoPass = true, int MaxTurns = 200,
                                      BotPolicy BotPolicy = BotPolicy.Heuristic,
                                      int? FirstSeat = null)
 {
     /// <summary>The game's format (#183): each seat's deck is checked against it.</summary>
     public MatchFormat Format { get; init; } = MatchFormat.Modern;
+
+    /// <summary>The game is shared with another computer: an engine failure reaches the seats in
+    /// fixed words, and the detail goes to <see cref="Diagnostics"/>.</summary>
+    public bool Online { get; init; }
+
+    /// <summary>Where the host's own diagnostics go; null = standard error.</summary>
+    public Action<string>? Diagnostics { get; init; }
 }

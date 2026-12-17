@@ -11,7 +11,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   is its index in it (the engine's setup order), and each is `SeatController.Human` (default
   `RemoteAgent`, driven through `host.SessionFor(seat)`) or `SeatController.Bot`
   (`BotPlayerAgent`, `BotPolicy.Heuristic` by default; never make MCTS the default). The game is
-  built with `GameFacade.Create(GameSetup)`; `GameHost.DeckFor` is the one place that says what a seat
+  built from `GameHost.NewSetup`, which makes every card, sideboards included: a seeded game with
+  `GameFacade.Create`, a private one with `GameFacade.CreatePrivate`. `GameHost.DeckFor` is the one place that says what a seat
   is dealt, commanders included (CR 903.3). Nothing may assume two seats, one human seat or that the
   viewer is seat 0. The client uses none of the facade's two-seat members.
 - `LocalGameSession` is a thin wrapper: human = seat 0, bots = seats 1 upward (`LocalGameOptions.
@@ -20,6 +21,18 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   the engine's `BotSeat.FirstPlayerSlot`).
 - Online play is two seats of the same list: host 0, guest 1. `OnlineHost.Start` refuses a format
   outside `MatchFormat.Online` (Commander online is a later stage).
+- A hosted online game has no seed (#340): `GameHostOptions.Seed` null makes a private game. The
+  engine keys ids, shuffles, the starting player and random choices from a secret root that stays in
+  the host's facade and in its save, so a restore calls `GameHost.NewSetup` again and never reseeds.
+  Its seats are all human. Tests seed a loopback game through the internal `HostSettings` seed, or
+  fix a private game's keys with `SessionTestHooks.CreatePrivate`. The client keeps no save of a
+  hosted game: closing the host ends it.
+- Only the guest's seat view goes on the wire (`HostForwarder`). A refusal or reversal notice
+  reaches the guest as written only when it is one line citing its rule; other text that may be an
+  exception's, and every fault, is replaced by `Online/GuestText`, and the detail goes to the
+  host's `Diagnostics`. A shared game's `FaultText` is
+  the fixed one for the host too, so its saved log carries no exception text. Never send a save, a
+  seed, a key or host options.
 - The engine runs inside `Task.Run`; engine callbacks (prompts, events) only enqueue onto each
   seat session's `ConcurrentQueue<SessionMessage>`, which the UI thread drains with `TryDequeue`.
 - A refused answer comes back as `SubmitResult.Rejected(reason)` and the same prompt stays
@@ -40,4 +53,4 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   game through `EngineFaultRouter` to that game's `EndedMessage(Faulted)`.
 - Bot seats are built in one place, `GameHost.CreateBot`: the engine's `BotSeat.Create(player,
   deck, seed, strategy)` (#45), the same bot the engine's full-game gate plays; who plays first
-  when no one chose is `GameHost.FirstPlayerSlot(seed, seats)`.
+  in a seeded game when no one chose is `GameHost.FirstPlayerSlot(seed, seats)`.

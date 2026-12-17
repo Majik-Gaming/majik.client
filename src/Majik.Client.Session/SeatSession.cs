@@ -100,7 +100,7 @@ internal sealed class SeatSession : IGameSession
         if (IsDetached) return Task.FromResult(SubmitResult.Rejected("The session has been disposed."));
         lock (_gate)
         {
-            if (_ended) return Task.FromResult(SubmitResult.Rejected("The game has ended."));
+            if (_ended) return Task.FromResult(SubmitResult.Rejected(Online.GuestText.GameEnded));
         }
 
         if (command.PlayerId == Guid.Empty) command = command with { PlayerId = ViewerId };

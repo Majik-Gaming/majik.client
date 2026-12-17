@@ -136,25 +136,25 @@ public sealed class TransportTests
         public ValueTask RefusedAsync(string peerId) { _refused.Enqueue(peerId); return inner.RefusedAsync(peerId); }
         public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
+}
 
-    /// <summary>A guest transport whose current stream the test can cut.</summary>
-    private sealed class CuttableGuest(IGuestTransport inner) : IGuestTransport
+/// <summary>A guest transport whose current stream the test can cut.</summary>
+internal sealed class CuttableGuest(IGuestTransport inner) : IGuestTransport
+{
+    private Stream? _current;
+    private int _opened;
+
+    public int Opened => Volatile.Read(ref _opened);
+
+    public async Task<Stream> ConnectAsync(CancellationToken ct)
     {
-        private Stream? _current;
-        private int _opened;
-
-        public int Opened => Volatile.Read(ref _opened);
-
-        public async Task<Stream> ConnectAsync(CancellationToken ct)
-        {
-            var s = await inner.ConnectAsync(ct);
-            Interlocked.Increment(ref _opened);
-            Volatile.Write(ref _current, s);
-            return s;
-        }
-
-        public ValueTask CutCurrent() => Volatile.Read(ref _current)!.DisposeAsync();
+        var s = await inner.ConnectAsync(ct);
+        Interlocked.Increment(ref _opened);
+        Volatile.Write(ref _current, s);
+        return s;
     }
+
+    public ValueTask CutCurrent() => Volatile.Read(ref _current)!.DisposeAsync();
 }
 
 internal static class OnlineHostTestExtensions

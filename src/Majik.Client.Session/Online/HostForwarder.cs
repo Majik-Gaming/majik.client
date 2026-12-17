@@ -13,6 +13,8 @@ namespace Majik.Client.Session.Online;
 /// <item>In: <see cref="Submit"/> goes to the seat (which refuses any command for the other
 /// player), its <see cref="Result"/> goes back and is remembered by id, so a resent submit is
 /// answered without being applied again; <see cref="Concede"/> and <see cref="Bye"/> concede.</item>
+/// <item>The guest gets its seat's view and nothing else: engine words that may be an exception's
+/// are replaced by <see cref="GuestText"/> and kept in the host's diagnostics.</item>
 /// <item>A lost link starts the grace window (<see cref="WireConstants.ResumeGrace"/>): the
 /// engine keeps waiting, and the guest seat concedes if nobody resumes in time.</item>
 /// </list>
@@ -24,6 +26,7 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
     /// current state.</summary>
     internal const int OutboxLimit = 20_000;
 
+    private readonly GameHost _host;
     private readonly SeatSession _seat;
     private readonly TimeSpan _grace;
     private readonly object _lock = new();
@@ -46,6 +49,7 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
 
     public HostForwarder(GameHost host, int guestSeat, string guestName, string resumeToken, TimeProvider time, TimeSpan? grace = null)
     {
+        _host = host;
         _seat = host.Seated(guestSeat);
         OpponentName = guestName;
         ResumeToken = resumeToken;
@@ -152,7 +156,7 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
             while (_seat.TryDequeue(out var m))
             {
                 if (m is SnapshotChangedMessage) snapshotChanged = true;
-                else messages.Add(WireSessionMessage.From(m));
+                else messages.Add(WireSessionMessage.From(ForGuest(m)));
             }
             if (!snapshotChanged && messages.Count == 0) continue;
             var ended = messages.Any(m => m is WireEnded);
@@ -186,6 +190,15 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
         }
     }
 
+    // A prompt's notice can be an exception's message (engine CR 732.1 reversals).
+    private SessionMessage ForGuest(SessionMessage message)
+    {
+        if (message is not PromptMessage { Prompt.Notice: { } notice } p || GuestText.Notice(notice) is var safe && safe == notice)
+            return message;
+        _host.Diagnose($"kept a notice from the guest: {notice}");
+        return new PromptMessage(p.Prompt with { Notice = safe });
+    }
+
     private async Task ReadAsync(Connection connection, ChannelReader<WireMessage> inbox)
     {
         try
@@ -197,7 +210,10 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
                     case Submit s:
                         var result = await ApplyOnceAsync(s).ConfigureAwait(false);
                         if (AfterApply is { } hook) await hook().ConfigureAwait(false);
-                        connection.TrySend(new Result(s.Id, result.Accepted, result.RejectionReason));
+                        var told = GuestText.Rejection(result.RejectionReason);
+                        if (told != result.RejectionReason)
+                            _host.Diagnose($"refused the guest's {s.Command.GetType().Name}: {result.RejectionReason}");
+                        connection.TrySend(new Result(s.Id, result.Accepted, told));
                         break;
                     case Concede:
                         await _seat.ConcedeAsync().ConfigureAwait(false);
