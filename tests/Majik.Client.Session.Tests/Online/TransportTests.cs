@@ -145,9 +145,11 @@ internal sealed class CuttableGuest(IGuestTransport inner) : IGuestTransport
     private int _opened;
 
     public int Opened => Volatile.Read(ref _opened);
+    public Task? ResumeGate { get; set; }
 
     public async Task<Stream> ConnectAsync(CancellationToken ct)
     {
+        if (Opened > 0 && ResumeGate is { } gate) await gate.WaitAsync(ct);
         var s = await inner.ConnectAsync(ct);
         Interlocked.Increment(ref _opened);
         Volatile.Write(ref _current, s);

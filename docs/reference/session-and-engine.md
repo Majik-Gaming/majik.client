@@ -27,12 +27,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   Its seats are all human. Tests seed a loopback game through the internal `HostSettings` seed, or
   fix a private game's keys with `SessionTestHooks.CreatePrivate`. The client keeps no save of a
   hosted game: closing the host ends it.
-- Only the guest's seat view goes on the wire (`HostForwarder`). A refusal or reversal notice
-  reaches the guest as written only when it is one line citing its rule; other text that may be an
-  exception's, and every fault, is replaced by `Online/GuestText`, and the detail goes to the
-  host's `Diagnostics`. A shared game's `FaultText` is
-  the fixed one for the host too, so its saved log carries no exception text. Never send a save, a
-  seed, a key or host options.
+- Only the guest's seat view goes on the wire (`HostForwarder`). Even a short engine message with
+  a rule citation can name a hidden card. `Online/GuestText` uses fixed guidance for refusals and
+  reversal notices, selected from the command or the guest's own prompt. A refused payment leaves
+  that prompt open for another attempt. The host's `Diagnostics` receives the original details.
+  Both seats receive a fixed fault message. Never send a save, a seed, a key or host options.
 - The engine runs inside `Task.Run`; engine callbacks (prompts, events) only enqueue onto each
   seat session's `ConcurrentQueue<SessionMessage>`, which the UI thread drains with `TryDequeue`.
 - A refused answer comes back as `SubmitResult.Rejected(reason)` and the same prompt stays

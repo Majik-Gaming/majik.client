@@ -193,10 +193,9 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
     // A prompt's notice can be an exception's message (engine CR 732.1 reversals).
     private SessionMessage ForGuest(SessionMessage message)
     {
-        if (message is not PromptMessage { Prompt.Notice: { } notice } p || GuestText.Notice(notice) is var safe && safe == notice)
-            return message;
-        _host.Diagnose($"kept a notice from the guest: {notice}");
-        return new PromptMessage(p.Prompt with { Notice = safe });
+        if (message is not PromptMessage { Prompt.Notice: { } notice } p) return message;
+        _host.Diagnose($"guest reversal: {notice}");
+        return new PromptMessage(p.Prompt with { Notice = GuestText.Notice(p.Prompt) });
     }
 
     private async Task ReadAsync(Connection connection, ChannelReader<WireMessage> inbox)
@@ -210,7 +209,7 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
                     case Submit s:
                         var result = await ApplyOnceAsync(s).ConfigureAwait(false);
                         if (AfterApply is { } hook) await hook().ConfigureAwait(false);
-                        var told = GuestText.Rejection(result.RejectionReason);
+                        var told = GuestText.Rejection(s.Command, result.RejectionReason);
                         if (told != result.RejectionReason)
                             _host.Diagnose($"refused the guest's {s.Command.GetType().Name}: {result.RejectionReason}");
                         connection.TrySend(new Result(s.Id, result.Accepted, told));

@@ -41,6 +41,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - `StackItemView.IsBeingCast`: a spell still being cast (CR 601.2a) is the top stack entry from
   the moment it leaves the hand, with the id it keeps once cast and its targets filling in; it
   disappears if the cast is cancelled. Abilities being activated are not shown.
+- `Match/GameLogExport` writes the outcome and the seat's log for an online game. Only local
+  games include replay options, fault text and safety net details in the saved file.
 - `Match/GameLog` formats every log line from event payloads (one per view model, tested in
   `GameLogTests`): "You" with second-person verbs, the opponent by short name ("Bot", from
   `PlayerView.ShortName`; the full "Bot — Burn" only on the plate); a tap folded into its

@@ -216,10 +216,8 @@ public partial class GameOver : Control
         var path = $"{dir}/game-{SessionHost.Now:yyyyMMdd-HHmmss}.txt";
         using var f = FileAccess.Open(path, FileAccess.ModeFlags.Write);
         if (f == null) return $"Could not write {path}.";
-        f.StoreLine($"{r.Options.PlayerList?.Name ?? r.Options.PlayerDeck} against {r.Options.OtherDecksKey}, seed {r.Options.Seed}: {r.Ended.Outcome}");
-        if (r.Ended.FaultText is { } fault) f.StoreLine("Fault: " + fault);
-        if (r.SafetyNet is { } net) f.StoreLine("Loop safety net: " + net);
-        foreach (var e in r.Log) f.StoreLine($"[{e.Seq}] {e.Text}");
+        foreach (var line in GameLogExport.Lines(r.Options, r.Online, r.Ended, r.SafetyNet, r.Log))
+            f.StoreLine(line);
         return "Saved to " + ProjectSettings.GlobalizePath(path);
     }
 }

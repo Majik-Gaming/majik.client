@@ -412,8 +412,12 @@ public sealed class GameHost : IAsyncDisposable
     }
 
     /// <summary>A line for this computer's log: detail the seats of a shared game are not told.</summary>
-    internal void Diagnose(string line) =>
-        (_options.Diagnostics ?? Console.Error.WriteLine)($"[majik.client] game {_facade.GameId}: {line}");
+    internal void Diagnose(string line)
+    {
+        // Reporting must never prevent a refusal, a prompt or the final result from being delivered.
+        try { (_options.Diagnostics ?? Console.Error.WriteLine)($"[majik.client] game {_facade.GameId}: {line}"); }
+        catch (Exception) { /* The host's diagnostic sink is unavailable. */ }
+    }
 
     private void Fault(string text)
     {

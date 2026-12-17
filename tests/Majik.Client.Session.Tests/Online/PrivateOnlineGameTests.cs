@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Majik.Client.Presentation.Cards;
+using Majik.Client.Presentation.Match;
+using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session.Online;
 using Majik.Client.Session.Online.Transport;
 using Majik.Client.Session.Scripting;
@@ -36,7 +39,8 @@ public sealed class PrivateOnlineGameTests
         public required CuttableGuest Link { get; init; }
 
         public static async Task<Table2> OpenAsync(
-            Action? onEvent = null, Func<Func<GameSetup>, GameFacade>? createPrivate = null)
+            Action? onEvent = null, Func<Func<GameSetup>, GameFacade>? createPrivate = null,
+            IReadOnlyList<string>? hostCards = null)
         {
             var (loopback, newGuest) = LoopbackTransport.Create();
             var tap = new TappedHost(loopback);
@@ -49,7 +53,7 @@ public sealed class PrivateOnlineGameTests
                 {
                     facade = f;
                     f.SubscribeEnvelopes(_ => onEvent?.Invoke()); // a test's way to fail the engine
-                }, CreatePrivate: createPrivate),
+                }, DeckCards: Seat.Cards(hostCards), CreatePrivate: createPrivate),
             }, tap);
             var link = new CuttableGuest(newGuest());
             var guest = await OnlineGuest.JoinAsync(link, host.Code, "Sam", "Yawg").WaitAsync(Wait);
@@ -85,35 +89,6 @@ public sealed class PrivateOnlineGameTests
         throw new TimeoutException("No prompt.");
     }
 
-    /// <summary>Answers whatever is asked until every seat has been told the game ended.</summary>
-    private static async Task<IReadOnlyCollection<EndedMessage>> PlayUntilEndAsync(params IGameSession[] seats)
-    {
-        var ends = new Dictionary<IGameSession, EndedMessage>();
-        var until = DateTime.UtcNow + Wait;
-        while (ends.Count < seats.Length && DateTime.UtcNow < until)
-        {
-            foreach (var session in seats)
-                while (session.TryDequeue(out var message))
-                {
-                    if (message is PromptMessage p) await session.SubmitAsync(new SimplePromptAnswerer(AnswerPolicy.Passive).Answer(p.Prompt, session.GetState()!)); // refused once ended
-                    if (message is EndedMessage x) ends[session] = x;
-                }
-            await Task.Delay(2);
-        }
-        return ends.Count == seats.Length ? ends.Values : throw new TimeoutException("The game did not end.");
-    }
-
-    private static async Task<EndedMessage> EndOfAsync(IGameSession session)
-    {
-        var until = DateTime.UtcNow + Wait;
-        while (DateTime.UtcNow < until)
-        {
-            if (!session.TryDequeue(out var message)) { await Task.Delay(2); continue; }
-            if (message is EndedMessage x) return x;
-        }
-        throw new TimeoutException("No end.");
-    }
-
     private static async Task SubmitAsync(IGameSession session, GameCommand command)
     {
         var result = await session.SubmitAsync(command).WaitAsync(Wait);
@@ -146,21 +121,18 @@ public sealed class PrivateOnlineGameTests
 
         // A host that restarts restores from the save and the same setup factory: the same ids and
         // the same libraries, nothing drawn again. Sideboards are part of that setup.
-        var restored = await GameFacade.FromSnapshot(save,
+        using var restored = await GameFacade.FromSnapshot(save,
             () => GameHost.NewSetup(Table(), new SessionTestHooks()));
-        await using var _ = new Disposing(restored);
         PrivateGameProbe.Libraries(restored).Should().Equal(PrivateGameProbe.Libraries(t.Facade));
+        foreach (var (index, deck) in new[] { (Seat.Alice, "Burn"), (Seat.Bob, "Yawg") })
+        {
+            var original = t.Facade.SeatsAsSetUp[index].Zones.Sideboard.GetCards();
+            original.Select(c => c.Name).Should().NotBeEmpty().And.Equal(BuiltInDecks.GetSideboardNames(deck));
+            restored.SeatsAsSetUp[index].Zones.Sideboard.GetCards().Select(c => (c.InstanceId, c.Name))
+                .Should().Equal(original.Select(c => (c.InstanceId, c.Name)));
+        }
         restored.SeatsAsSetUp.Select(p => p.Id).Should().Equal(t.Facade.SeatsAsSetUp.Select(p => p.Id));
         PrivateGameProbe.Root(restored.SaveSnapshot()).Should().Be(PrivateGameProbe.Root(save), "a restore never reseeds");
-    }
-
-    private sealed class Disposing(IDisposable inner) : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync()
-        {
-            inner.Dispose();
-            return ValueTask.CompletedTask;
-        }
     }
 
     [Fact]
@@ -222,12 +194,65 @@ public sealed class PrivateOnlineGameTests
         await ResumeAsync(one);
         await ResumeAsync(two);
         SameCardsUnderOtherIds(GuestHand(one), GuestHand(two));
+        foreach (var (table, key) in new[] { (one, (byte)1), (two, (byte)2) })
+        {
+            var frames = string.Join('\n', table.Tap.Frames.Select(Encoding.UTF8.GetString));
+            AssertSecretAbsent(frames, Enumerable.Repeat(key, 32).ToArray());
+            AssertSecretAbsent(frames, Enumerable.Repeat((byte)7, 32).ToArray());
+        }
 
         // Both games go on, over the same hidden order.
         await AnswerNextAsync(one);
         await AnswerNextAsync(two);
         PrivateGameProbe.Libraries(one.Facade).Select(c => c.Name)
             .Should().Equal(PrivateGameProbe.Libraries(two.Facade).Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task AGuestAwayAtTheEnd_GetsOnlyItsOwnViewInTheBacklog()
+    {
+        const string hiddenName = "Grizzly Bears";
+        await using var t = await Table2.OpenAsync(hostCards: Enumerable.Repeat(hiddenName, 60).ToArray());
+        await NextPromptAsync(t.Game.HostSession, t.Guest);
+        await Eventually.True(() => t.Guest.GetState() != null);
+        var root = PrivateGameProbe.Root(t.Facade.SaveSnapshot())!;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        t.Link.ResumeGate = gate.Task;
+        await t.Link.CutCurrent();
+        var forwarder = t.Host.ForwarderForTest!;
+        try
+        {
+            await Eventually.True(() => forwarder.State == ConnectionState.Reconnecting);
+            await t.Game.HostSession.ConcedeAsync().WaitAsync(Wait);
+            await forwarder.Completion.WaitAsync(Wait);
+        }
+        finally { gate.TrySetResult(); }
+        await Eventually.True(() => t.Guest.State == ConnectionState.Ended);
+
+        var frames = t.Tap.Frames.Select(f => WireJson.Deserialize(f)).ToList();
+        var resumed = frames.OfType<Resumed>().Single();
+        var replay = frames.SkipWhile(f => f != resumed).OfType<Batch>().Single();
+        replay.Seq.Should().BeLessThan(resumed.NextSeq);
+        replay.Messages.OfType<WireEnded>().Single().Outcome.Should().Be(GameOutcome.Won);
+        replay.State.Should().NotBeNull();
+        foreach (var batch in frames.OfType<Batch>())
+        {
+            foreach (var prompt in batch.Messages.OfType<WirePrompt>())
+                prompt.Prompt.PlayerId.Should().Be(t.Guest.ViewerId);
+            if (batch.State is not { } state) continue;
+            var hidden = state.Players.SelectMany(p => p.Library.Cards)
+                .Concat(state.Players.Single(p => p.Id != t.Guest.ViewerId).Hand.Cards).ToArray();
+            hidden.Should().NotBeEmpty().And.OnlyContain(c => c.InstanceId == Guid.Empty && c.Name == "(hidden)");
+            // Identical placeholders within a zone reveal neither order nor card-dependent lengths.
+            foreach (var zone in hidden.GroupBy(c => (c.OwnerId, c.Zone)))
+                zone.Select(c => JsonSerializer.Serialize(c, WireJson.Options)).Distinct().Should().ContainSingle();
+        }
+        var wire = string.Join('\n', t.Tap.Frames.Select(Encoding.UTF8.GetString));
+        AssertSecretAbsent(wire, Convert.FromBase64String(root));
+        wire.Should().NotContain(hiddenName);
+        foreach (var id in PrivateGameProbe.Libraries(t.Facade).Select(c => c.Id)
+                     .Concat(t.Facade.SeatsAsSetUp[0].Zones.Hand.GetCards().Select(c => c.InstanceId)))
+            wire.Should().NotContain(id.ToString());
     }
 
     [Fact]
@@ -278,6 +303,7 @@ public sealed class PrivateOnlineGameTests
             if (Volatile.Read(ref fail)) throw new InvalidOperationException(marker);
         });
         var host = t.Game.HostSession;
+        await Eventually.True(() => t.Guest.GetState() != null, "the private game has started");
         var save = t.Facade.SaveSnapshot();
 
         // A wrong code and a stolen resume token are both refused.
@@ -289,14 +315,14 @@ public sealed class PrivateOnlineGameTests
             .Should().ThrowAsync<OnlineRefusedException>();
 
         // A refused answer: the engine's words stay on the host.
-        var refused = await t.Guest.SubmitAsync(new DeclareAttackersCommand([])).WaitAsync(Wait);
+        var refused = await t.Guest.SubmitAsync(new ChooseXCommand(1)).WaitAsync(Wait);
         refused.Accepted.Should().BeFalse();
         refused.RejectionReason.Should().Be(GuestText.Refused);
-        t.Diagnostics.Should().Contain(line => line.Contains(nameof(DeclareAttackersCommand))
+        t.Diagnostics.Should().Contain(line => line.Contains(nameof(ChooseXCommand))
             && (line.Contains("Engine expected") || line.Contains("pending prompt")), "the host keeps the engine's reason");
 
-        // Play. After the guest's first answer the link drops and the resume brings the backlog;
-        // then an engine failure ends the game for both seats.
+        // Play. After the guest's first answer the link drops and the guest resumes.
+        // An engine failure then ends the game for both seats.
         var alice = TwoSeatGame.PlaySeatAsync(host, new SimplePromptAnswerer(AnswerPolicy.Passive), silenceLimit: Wait);
         var bob = await TwoSeatGame.PlaySeatAsync(t.Guest, new SimplePromptAnswerer(AnswerPolicy.Passive), silenceLimit: Wait,
             afterAnswer: async n =>
@@ -305,6 +331,7 @@ public sealed class PrivateOnlineGameTests
                 await t.Link.CutCurrent();
                 await Eventually.True(() => t.Link.Opened >= 2 && t.Guest.State == ConnectionState.Connected, "the guest resumed");
                 await Eventually.True(() => Frames(t.Tap, "resumed").Any(), "the host answered the resume");
+                PrivateGameProbe.Root(t.Facade.SaveSnapshot()).Should().Be(PrivateGameProbe.Root(save));
                 Volatile.Write(ref fail, true);
             });
         bob.Ended!.FaultText.Should().Be(GuestText.Fault);
@@ -319,65 +346,133 @@ public sealed class PrivateOnlineGameTests
 
         var root = PrivateGameProbe.Root(save)!;
         var all = string.Join('\n', frames);
-        all.Should().NotContain(root).And.NotContain(Convert.ToHexString(Convert.FromBase64String(root)));
+        AssertSecretAbsent(all, Convert.FromBase64String(root));
         all.Should().NotContain(marker).And.NotContain("Engine expected").And.NotContain("pending prompt").And.NotContain("Exception").And.NotContain("   at ");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var frame in t.Tap.Frames) Collect(JsonDocument.Parse(frame).RootElement, names);
-        names.Should().NotContain(["seed", "root", "replay", "setup", "rng", "randomness", "maxTurns", "autoPass",
-            "botPolicy", "firstSeat", "engineBuildId", "log", "diagnostics"]);
+        names.Should().NotContain(["seed", "testSeed", "root", "idKey", "replay", "setup", "rng", "randomness", "maxTurns", "autoPass",
+            "botPolicy", "firstSeat", "engineBuildId", "log", "diagnostics", "hostOptions", "save", "snapshot"]);
     }
 
     [Fact]
-    public async Task AnEngineFault_ReachesBothSeatsInFixedWords_AndTheHostKeepsTheDetail()
+    public async Task AnOnlineExport_ContainsTheSeatsLogWithoutDiagnosticTextOrReplayInputs()
     {
-        const string marker = "marker-51be-internal-detail";
+        const string marker = "marker-51be-log-detail (CR 601.2).";
         var fail = false;
         await using var t = await Table2.OpenAsync(() =>
         {
             if (Volatile.Read(ref fail)) throw new InvalidOperationException(marker);
         });
+        await Eventually.True(() => t.Guest.GetState() != null);
+        var root = PrivateGameProbe.Root(t.Facade.SaveSnapshot())!;
+        var seats = new[] { t.Game.HostSession, t.Guest }
+            .Select(s => (Session: s, View: new MatchViewModel(s, CardInfoService.Shared))).ToArray();
+        var answerer = new SimplePromptAnswerer(AnswerPolicy.Passive);
         Volatile.Write(ref fail, true);
-        var ends = await PlayUntilEndAsync(t.Game.HostSession, t.Guest); // the next events fail
-
-        ends.Should().OnlyContain(end => end.FaultText == GuestText.Fault);
+        var until = DateTime.UtcNow + Wait;
+        while (seats.Any(s => s.View.Ended == null) && DateTime.UtcNow < until)
+        {
+            foreach (var (session, vm) in seats)
+            {
+                vm.Pump();
+                if (vm.CurrentPrompt is { } p && !vm.IsSubmitting)
+                    await vm.Submit(answerer.Answer(p.Raw, session.GetState()!)).WaitAsync(Wait);
+            }
+            await Task.Delay(2);
+        }
         t.Diagnostics.Should().Contain(line => line.Contains(marker));
         t.Tap.Frames.Select(Encoding.UTF8.GetString).Should().NotContain(f => f.Contains(marker));
+        var options = new LocalGameOptions("Host", "Burn", "Yawg", 847392);
+        foreach (var (_, vm) in seats)
+        {
+            vm.Ended.Should().NotBeNull();
+            vm.Ended!.FaultText.Should().Be(GuestText.Fault);
+            vm.Log.Should().NotBeEmpty();
+            var lines = GameLogExport.Lines(options, true, vm.Ended, vm.SafetyNetMessage, vm.Log).ToList();
+            lines.First().Should().Be("Online game: Faulted");
+            lines.Skip(1).Should().Equal(vm.Log.Select(e => $"[{e.Seq}] {e.Text}"));
+            var text = string.Join('\n', lines);
+            text.Should().NotContain(marker).And.NotContain("847392").And.NotContain("seed ").And.NotContain("Exception");
+            AssertSecretAbsent(text, Convert.FromBase64String(root));
+        }
+    }
+
+    [Fact]
+    public void OnlyLocalExports_IncludeTheSeedAndRawDiagnostics()
+    {
+        var options = new LocalGameOptions("Host", "Burn", "Yawg", 42);
+        var end = new EndedMessage(GameOutcome.Faulted, null, "private detail");
+        GameLogExport.Lines(options, false, end, "net detail", []).Should().Equal(
+            "Burn against Yawg, seed 42: Faulted", "Fault: private detail", "Loop safety net: net detail");
+        GameLogExport.Lines(options, true, end, "net detail", []).Should().Equal(
+            "Online game: Faulted", "The game stopped making progress.");
+    }
+
+    [Fact]
+    public async Task ARefusedGuestPayment_LeavesTheSamePromptOpenForACorrectedPayment()
+    {
+        await using var host = GameHost.Start(Table() with { Online = true, FirstSeat = Seat.Bob, AutoPass = false },
+            DeclarationReviewPosition.Hooks(Seat.Bob));
+        var (forwarder, guest, _) = TwoSeatGame.Remote(host, TimeProvider.System);
+        await using var relay = forwarder;
+        await using var session = guest;
+        var alice = TwoSeatGame.PlaySeatAsync(host.SessionFor(Seat.Alice), new SimplePromptAnswerer(AnswerPolicy.Passive));
+        var (attack, defender) = await DeclarationReviewTests.ReachReview(guest).WaitAsync(Wait);
+        await SubmitAsync(guest, Intents.Attack(attack.EligibleAttackerIds, defender));
+        Assert.IsType<YesNoPrompt>(await DeclarationReviewTests.NextPrompt(guest));
+        await SubmitAsync(guest, Intents.YesNo(true));
+        var vm = new MatchViewModel(guest, CardInfoService.Shared);
+        await Eventually.True(() => { vm.Pump(); return vm.CurrentPrompt is PayManaPrompt; });
+        var payment = vm.CurrentPrompt;
+        var lands = vm.View.You.Battlefield.Where(c => c.Name == "Wastes").Select(c => c.InstanceId).ToArray();
+        lands.Should().HaveCount(2);
+        await vm.Submit(new ChooseManaCommand([lands[0]])).WaitAsync(Wait);
+        vm.Pump();
+        vm.LastRejection.Should().Be(GuestText.PaymentRefused);
+        vm.CurrentPrompt.Should().BeSameAs(payment);
+        vm.IsSubmitting.Should().BeFalse();
+        await vm.Submit(new ChooseManaCommand(lands)).WaitAsync(Wait);
+        // Acceptance precedes the engine finishing the attack. Wait for its next decision
+        // before conceding so the concession cannot interrupt the declaration.
+        await Eventually.True(() => { vm.Pump(); return vm.CurrentPrompt is PriorityPrompt; });
+        vm.LastRejection.Should().BeNull();
+        vm.View.You.Battlefield.Where(c => c.Name == "Wastes").Should().OnlyContain(c => c.Tapped);
+        await guest.ConcedeAsync();
+        (await alice.WaitAsync(Wait)).Events.Should().Contain("CreatureAttacksEvent|Juggernaut");
     }
 
     [Theory]
-    [InlineData("That spell is not offered on this prompt (CR 601.3).")]
-    [InlineData("Goblin Guide must attack (CR 508.1d, 732.1). Declare again.")]
-    public void ARulesReversal_IsShownToTheGuestAsItIs(string notice) =>
-        GuestText.Notice(notice).Should().Be(notice);
-
-    [Theory]
+    [InlineData("Cannot cast Goblin Guide: no effect lets you cast it from the top of your library (CR 601.3e).")]
+    [InlineData("Goblin Guide does not have that ability (CR 113.6)")]
+    [InlineData("Private detail (CR 601.2).")]
+    [InlineData("Private detail\r(CR 601.2).")]
     [InlineData("Sequence contains no elements")]
     [InlineData("Object reference not set to an instance of an object.")]
     [InlineData("Boom (CR 601.2).\n   at Majik.Core.Game.TurnDriver")]
     [InlineData("System.InvalidOperationException: boom (CR 601.2)")]
-    public void AnyOtherReversalText_IsReplacedForTheGuest(string notice) =>
-        GuestText.Notice(notice).Should().Be(GuestText.Reversed);
+    public void EngineText_IsNeverForwarded_EvenWithARuleCitation(string text)
+    {
+        GuestText.Notice(new PromptDto(Guid.NewGuid(), Guid.NewGuid(), []) { Notice = text }).Should().Be(GuestText.Reversed);
+        GuestText.Rejection(new PassPriorityCommand(), text).Should().Be(GuestText.Refused);
+    }
 
-    [Theory]
-    [InlineData("Goblin Guide must attack if able (CR 508.1d).")]
-    [InlineData("This is not in the offered legal-target set (CR 601.2c / 608.2b).")]
-    public void ARulesRefusal_IsShownToTheGuestAsItIs(string reason) =>
-        GuestText.Rejection(reason).Should().Be(reason);
-
-    [Theory]
-    [InlineData("Sequence contains no elements")]
-    [InlineData("Boom (CR 601.2).\n   at Majik.Core.Game.TurnDriver")]
-    [InlineData("System.InvalidOperationException: boom (CR 601.2)")]
-    public void AnyOtherRefusalText_IsReplacedForTheGuest(string reason) =>
-        GuestText.Rejection(reason).Should().Be(GuestText.Refused);
+    [Fact]
+    public void Refusals_UseOnlyTheCommandForGuidance()
+    {
+        const string detail = "Private detail (CR 508.1d).";
+        GuestText.Rejection(new DeclareAttackersCommand([]), detail).Should().Be("Check your attackers and attack requirements (CR 508.1d).");
+        GuestText.Rejection(new DeclareBlockersCommand([]), detail).Should().Be("Check your blockers and block requirements (CR 509.1c).");
+        GuestText.Rejection(new ChooseTargetsCommand([]), detail).Should().Be("Choose from the targets offered for this effect (CR 601.2c).");
+        GuestText.Rejection(new PassPriorityCommand(), GuestText.GameEnded).Should().Be(GuestText.GameEnded);
+    }
 
     [Fact]
     public async Task AGuestsPromptNotice_PassesTheSameFilter()
     {
-        await using var host = GameHost.Start(Table(seed: 1) with { Online = true });
+        await using var host = GameHost.Start(Table(seed: 1) with { Online = true, Diagnostics = _ => throw new IOException() });
         var (forwarder, guest, _) = TwoSeatGame.Remote(host, TimeProvider.System);
         host.Seated(Seat.Bob).Enqueue(new PromptMessage(
-            new PromptDto(Guid.NewGuid(), guest.ViewerId, [nameof(MulliganCommand)]) { Notice = "Sequence contains no elements" }));
+            new PromptDto(Guid.NewGuid(), guest.ViewerId, [nameof(MulliganCommand)]) { Notice = "Private detail (CR 601.2)." }));
 
         PromptDto prompt;
         do (_, prompt) = await NextPromptAsync(guest);
@@ -385,6 +480,13 @@ public sealed class PrivateOnlineGameTests
         prompt.Notice.Should().Be(GuestText.Reversed);
         await guest.DisposeAsync();
         await forwarder.DisposeAsync();
+    }
+
+    private static void AssertSecretAbsent(string text, byte[] secret)
+    {
+        var encoded = Convert.ToBase64String(secret);
+        text.Should().NotContain(encoded).And.NotContain(JsonEncodedText.Encode(encoded).ToString())
+            .And.NotContainEquivalentOf(Convert.ToHexString(secret));
     }
 
     private static List<byte[]> Frames(TappedHost tap, string type) =>

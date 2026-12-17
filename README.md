@@ -44,10 +44,9 @@ its own seat of it, so the host's computer holds the whole game: play with peopl
 
 - **Both** need the same build. The handshake compares the client version and a fingerprint of the
   engine and card pool, and refuses a mismatch with a readable reason.
-- **Private shuffles:** the host's game draws its shuffles, starting player, random choices and
-  object ids from a secret that never leaves the host's computer. The **host** needs a build after
-  v0.2.0-alpha.6 for this; hosting with that release or an earlier one does not keep library order
-  private.
+- **Private shuffles** require a host build that includes [#342](https://github.com/Majik-Gaming/majik.client/pull/342).
+  The host's game draws its shuffles, starting player, random choices and object ids from a secret
+  that stays on the host's computer. The v0.2.0-alpha.6 release and earlier builds lack this protection.
 - **Play online** (main menu) > your name > pick a deck > the Play online screen: the public games
   of players on the same version (Join), Host a public game, Host a private game (shows an invite to
   copy, `majik://eos/...#CODE`), and Join with an invite (`majik://eos/...` only).

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Majik.Client.Session.Online;
@@ -17,20 +18,28 @@ internal static class PrivateGameProbe
     /// <summary>A private game with a fixed root and its own ID key, so two games differ only in
     /// their ids. The engine keeps this seam for its own tests (internal), so it is reached by
     /// reflection here and nowhere else.</summary>
-    public static Func<Func<GameSetup>, GameFacade> FixedKeys(byte root, byte idKey) => setup =>
+    public static Func<Func<GameSetup>, GameFacade> FixedKeys(byte root, byte idKey)
     {
+        // Resolve on the test thread. A missing engine member must fail here by name,
+        // before the host starts accepting peers on a background task.
         var core = typeof(GameSetup).Assembly;
-        var randomness = core.GetType("Majik.Core.Random.PrivateGameRandomness", throwOnError: true)!
-            .GetMethod("FromRoot", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .CreateDelegate<FromRoot>()(Enumerable.Repeat(root, 32).ToArray());
-        var ids = core.GetType("Majik.Core.Game.KeyedIdSource", throwOnError: true)!
-            .GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-            .Single().Invoke([Enumerable.Repeat(idKey, 32).ToArray(), false]);
-        var create = typeof(GameFacade)
-            .GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-            .Single(m => m.Name == "CreatePrivate");
-        return (GameFacade)create.Invoke(null, [setup, randomness, ids, null])!;
-    };
+        const BindingFlags factory = BindingFlags.Static | BindingFlags.NonPublic;
+        var type = core.GetType("Majik.Core.Random.PrivateGameRandomness", throwOnError: true)!;
+        var fromRoot = type.GetMethod("FromRoot", factory)
+            ?? throw new MissingMethodException(type.FullName, "FromRoot");
+        var makeRandomness = fromRoot.CreateDelegate<FromRoot>();
+        var idType = core.GetType("Majik.Core.Game.KeyedIdSource", throwOnError: true)!;
+        var makeIds = idType.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, [typeof(byte[]), typeof(bool)])
+            ?? throw new MissingMethodException(idType.FullName, ".ctor(byte[], bool)");
+        var create = typeof(GameFacade).GetMethod(nameof(GameFacade.CreatePrivate), factory)
+            ?? throw new MissingMethodException(typeof(GameFacade).FullName, nameof(GameFacade.CreatePrivate));
+        return setup =>
+        {
+            var randomness = makeRandomness(Enumerable.Repeat(root, 32).ToArray());
+            var ids = makeIds.Invoke([Enumerable.Repeat(idKey, 32).ToArray(), false]);
+            return (GameFacade)create.Invoke(null, [setup, randomness, ids, null])!;
+        };
+    }
 
     /// <summary>Every seat's library, top first, as the trusted host holds it.</summary>
     public static List<(Guid Id, string Name)> Libraries(GameFacade facade) =>
