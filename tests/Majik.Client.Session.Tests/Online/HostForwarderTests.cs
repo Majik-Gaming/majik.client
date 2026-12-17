@@ -43,7 +43,7 @@ public sealed class HostForwarderTests
         await Eventually.True(() => guest.GetState() != null);
         var result = await guest.SubmitAsync(new PassPriorityCommand { PlayerId = host.PlayerId(Seat.Alice) });
         result.Accepted.Should().BeFalse();
-        result.RejectionReason.Should().Contain("not the local player");
+        result.RejectionReason.Should().Be(GuestText.Refused);
         host.SessionFor(Seat.Alice).TryDequeue(out var m).Should().BeTrue();
         m.Should().NotBeOfType<EndedMessage>("Alice did not concede");
         await guest.DisposeAsync();

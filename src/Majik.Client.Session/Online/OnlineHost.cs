@@ -8,8 +8,20 @@ namespace Majik.Client.Session.Online;
 
 /// <summary>What the host chose: their name and their deck.</summary>
 /// <param name="Code">A fixed join code (a lobby publishes it before hosting starts); null makes a random one.</param>
-public sealed record HostSettings(string Name, string Deck, int? Seed = null, string? Code = null)
+public sealed record HostSettings(string Name, string Deck, string? Code = null)
 {
+    /// <summary>Tests only: a seeded, replayable game, for deterministic loopback tests. A real
+    /// hosted game has no seed (#340).</summary>
+    internal HostSettings(string Name, string Deck, int Seed, string? Code = null) : this(Name, Deck, Code) => TestSeed = Seed;
+
+    internal int? TestSeed { get; }
+
+    internal SessionTestHooks? Hooks { get; init; }
+
+    /// <summary>Where the host's own diagnostics go (engine refusals and failures, which the friend
+    /// is told of in fixed words); null = standard error.</summary>
+    public Action<string>? Diagnostics { get; init; }
+
     /// <summary>The game's format (#183): the host's deck and the guest's are checked against it.</summary>
     public MatchFormat Format { get; init; } = MatchFormat.Modern;
 
@@ -233,11 +245,13 @@ public sealed class OnlineHost : IAsyncDisposable
     private void StartGame(Hello hello)
     {
         var name = Handshake.CleanName(hello.Name)!;
-        var seed = _settings.Seed ?? RandomNumberGenerator.GetInt32(int.MaxValue);
-        // Both seats human; nobody chose who goes first, so the seeded coin flip decides (CR 103.1).
-        // Both decks passed the format's check (the host's at Start, the guest's with its hello).
-        _game = GameHost.Start(new GameHostOptions([new SeatOptions(_settings.Name, _settings.Deck), new SeatOptions(name, hello.Deck)], seed)
-            { Format = _settings.Format });
+        // No seed: a private game (#340). Both seats human; nobody chose who goes first, so the game
+        // draws it (CR 103.1). Both decks passed the format's check (the host's at Start, the guest's
+        // with its hello).
+        _game = GameHost.Start(new GameHostOptions([new SeatOptions(_settings.Name, _settings.Deck), new SeatOptions(name, hello.Deck)],
+                _settings.TestSeed)
+            { Format = _settings.Format, Online = true, Diagnostics = _settings.Diagnostics },
+            _settings.Hooks ?? new SessionTestHooks());
         _forwarder = new HostForwarder(_game, GuestSeat, name, _token, _time);
     }
 
