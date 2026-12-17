@@ -7,6 +7,7 @@ using Majik.Client.Session.Scripting;
 using Majik.Core.Api;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
+using Majik.Core.Game;
 
 namespace Majik.Client.Session.Tests.Online;
 
@@ -34,7 +35,8 @@ public sealed class PrivateOnlineGameTests
         public required ConcurrentQueue<string> Diagnostics { get; init; }
         public required CuttableGuest Link { get; init; }
 
-        public static async Task<Table2> OpenAsync(Action? onEvent = null)
+        public static async Task<Table2> OpenAsync(
+            Action? onEvent = null, Func<Func<GameSetup>, GameFacade>? createPrivate = null)
         {
             var (loopback, newGuest) = LoopbackTransport.Create();
             var tap = new TappedHost(loopback);
@@ -47,7 +49,7 @@ public sealed class PrivateOnlineGameTests
                 {
                     facade = f;
                     f.SubscribeEnvelopes(_ => onEvent?.Invoke()); // a test's way to fail the engine
-                }),
+                }, CreatePrivate: createPrivate),
             }, tap);
             var link = new CuttableGuest(newGuest());
             var guest = await OnlineGuest.JoinAsync(link, host.Code, "Sam", "Yawg").WaitAsync(Wait);
@@ -177,46 +179,55 @@ public sealed class PrivateOnlineGameTests
             .Should().NotIntersectWith(PrivateGameProbe.Libraries(second.Facade).Select(c => c.Id));
     }
 
+    // The engine does not save a game built with a test ID key, so "resume" here is the guest's.
     [Fact]
     public async Task GamesThatDifferOnlyInTheIdKey_DealTheSameCards_UnderDifferentIds()
     {
-        (GameHost Host, GameFacade Facade) Start(byte idKey)
-        {
-            GameFacade? facade = null;
-            var host = GameHost.Start(Table(), new SessionTestHooks(
-                ConfigureFacade: f => facade = f, CreatePrivate: PrivateGameProbe.FixedKeys(root: 7, idKey)));
-            return (host, facade!);
-        }
+        await using var one = await Table2.OpenAsync(createPrivate: PrivateGameProbe.FixedKeys(root: 7, idKey: 1));
+        await using var two = await Table2.OpenAsync(createPrivate: PrivateGameProbe.FixedKeys(root: 7, idKey: 2));
 
-        var (one, oneFacade) = Start(1);
-        var (two, twoFacade) = Start(2);
-        await using var _ = one;
-        await using var __ = two;
-
-        async Task<(int Seat, List<string> Cards, List<Guid> Ids)> AnswerNextAsync(GameHost host)
+        static async Task<(Guid Viewer, List<CardSnapshotDto> Hand)> AnswerNextAsync(Table2 t)
         {
-            var (session, prompt) = await NextPromptAsync(host.SessionFor(Seat.Alice), host.SessionFor(Seat.Bob));
-            var seat = session.ViewerId == host.PlayerId(Seat.Alice) ? Seat.Alice : Seat.Bob;
-            var hand = session.GetState()!.Players.Single(p => p.Id == session.ViewerId).Hand.Cards;
+            var (session, prompt) = await NextPromptAsync(t.Game.HostSession, t.Guest);
+            var hand = session.GetState()!.Players.Single(p => p.Id == session.ViewerId).Hand.Cards.ToList();
             await AnswerAsync(session, prompt);
-            return (seat, hand.Select(c => c.Name).ToList(), hand.Select(c => c.InstanceId).ToList());
+            return (session.ViewerId, hand);
         }
 
-        // Each seat keeps its hand: a legal answer in both games, which then go on.
+        static void SameCardsUnderOtherIds(IReadOnlyList<CardSnapshotDto> a, IReadOnlyList<CardSnapshotDto> b)
+        {
+            a.Select(c => c.Name).Should().HaveCountGreaterThanOrEqualTo(7).And.Equal(b.Select(c => c.Name));
+            a.Select(c => c.InstanceId).Should().NotIntersectWith(b.Select(c => c.InstanceId));
+        }
+
+        static async Task ResumeAsync(Table2 t)
+        {
+            await t.Link.CutCurrent();
+            await Eventually.True(() => t.Link.Opened >= 2 && t.Guest.State == ConnectionState.Connected, "the guest resumed");
+            await Eventually.True(() => Frames(t.Tap, "resumed").Any(), "the host answered the resume");
+        }
+
+        static List<CardSnapshotDto> GuestHand(Table2 t) =>
+            t.Guest.GetState()!.Players.Single(p => p.Id == t.Guest.ViewerId).Hand.Cards.ToList();
+
+        // Each seat keeps its hand: the same seat is asked, and answers, in both games.
         for (var i = 0; i < 2; i++)
         {
             var a = await AnswerNextAsync(one);
             var b = await AnswerNextAsync(two);
-            a.Seat.Should().Be(b.Seat);
-            a.Cards.Should().HaveCount(7).And.Equal(b.Cards);
-            a.Ids.Should().NotIntersectWith(b.Ids);
+            (a.Viewer == one.Guest.ViewerId).Should().Be(b.Viewer == two.Guest.ViewerId);
+            SameCardsUnderOtherIds(a.Hand, b.Hand);
         }
 
-        // Both games go on: the starter is asked next in each, over the same hidden order.
+        await ResumeAsync(one);
+        await ResumeAsync(two);
+        SameCardsUnderOtherIds(GuestHand(one), GuestHand(two));
+
+        // Both games go on, over the same hidden order.
         await AnswerNextAsync(one);
         await AnswerNextAsync(two);
-        PrivateGameProbe.Libraries(oneFacade).Select(c => c.Name)
-            .Should().Equal(PrivateGameProbe.Libraries(twoFacade).Select(c => c.Name));
+        PrivateGameProbe.Libraries(one.Facade).Select(c => c.Name)
+            .Should().Equal(PrivateGameProbe.Libraries(two.Facade).Select(c => c.Name));
     }
 
     [Fact]
