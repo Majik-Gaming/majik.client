@@ -1386,6 +1386,19 @@ public static class DemoBoards
                 LegalActions = new LegalActionsDto([], [], [new AbilityRefDto(ballista.InstanceId, ballistaPing, "Activated")], [],
                     [new UnavailableAbilityDto(ballista.InstanceId, ballistaPump, "Activated", "Not enough mana")]),
             });
+        // #344: Command Tower with no commander colours makes no mana (CR 106.5): a click opens the menu,
+        // whose one row says so.
+        var emptyTower = C("Command Tower", "", ["Land"]) with
+        {
+            Abilities = [.. Enumerable.Range(0, 6).Select(_ => new AbilityDto("ManaAbility", "ManaAbility"))],
+        };
+        // The land to play keeps the window: one with mana abilities only is passed for you.
+        var toPlay = Land("Mountain", "R");
+        Clicks["58g-ability-menu-no-mana"] = emptyTower.InstanceId;
+        yield return ("58g-ability-menu-no-mana", State(myHand: [toPlay], myField: [swiftspear, emptyTower, .. myLands]), P(me, "PassPriorityCommand") with
+        {
+            LegalActions = new LegalActionsDto([toPlay.InstanceId], [], [new AbilityRefDto(emptyTower.InstanceId, Guid.Empty, "Mana")], []),
+        });
         // #267: what an effect added is blue, with a plus and the granting card's name. Hovering the Angel lists
         // its added lines under the card; the Bears, which also has some, shows the plus mark on the board.
         var boots = C("Swiftfoot Boots", "{2}", ["Artifact", "Equipment"]);

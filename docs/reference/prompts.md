@@ -71,7 +71,12 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   picked, with the engine's reason (`PriorityPrompt.Unavailable`, engine `LegalActionsDto.UnavailableAbilities`,
   Majik-Gaming/majik#4362; "Can't activate now" when it gives none; an older engine with no list shows only
   offered rows). Identical rows get "(copy N)". One offered row and nothing greyed, or a single mana row,
-  acts on the click (`AbilityMenu.ActsAtOnce`); greyed rows alone still open the menu. The menu sits on the
+  acts on the click (`AbilityMenu.ActsAtOnce`); greyed rows alone still open the menu.
+  A permanent offered a mana ability with no produced colour (a set that is empty now, CR 106.5) has
+  the row "Tap for no mana" and never acts on the click (#344). A lone mana row of a permanent with
+  several mana abilities names its ability in the command (the colour, or "0" for none), else sends "".
+  There is no "Tap for no mana" row beside other mana colours: the snapshot does not say when that
+  ability is usable. The menu sits on the
   modal layer beside the card as drawn (right side first, else left, moved up and clamped on screen),
   never at the mouse; number keys 1-9, Enter / Space, a click; Esc or a click outside closes it. Tab goes
   round the enabled rows. Rows keep the tags `ability:<id>|<colour>` (greyed: `ability-off:<id>`). Gallery

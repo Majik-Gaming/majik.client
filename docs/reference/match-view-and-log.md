@@ -49,7 +49,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   mana ability / attack / activation and targets folded into the cast line become minor;
   consecutive mana abilities of one payment are one line ("You tap Steam Vents and Mountain
   for {U}{R}"); the payment right before a cast goes on the cast line ("Bot casts Goblin Guide
-  for {R}"); a permanent spell's resolve and enter are one line; a counter names its source or
+  for {R}"); a tap that adds no mana (CR 106.5) reads "… for no mana" on its own line and joins
+  neither; a permanent spell's resolve and enter are one line; a counter names its source or
   says the targets are gone; masked or unknown names read "a card" / "a permanent", never an
   id. "Enters the battlefield tapped" comes from `CardMoved.tapped`; damage names its source
   (`sourceName`); a creature going battlefield → graveyard "dies"; a cancelled cast (hand →
