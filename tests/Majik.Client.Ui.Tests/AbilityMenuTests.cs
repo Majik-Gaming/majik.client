@@ -125,6 +125,59 @@ public sealed class AbilityMenuTests
     }
 
     [Fact]
+    public void AManaSourceThatMakesNoMana_SaysSo_AndOneClickOpensTheMenuInsteadOfTapping()
+    {
+        // CR 106.5, 605.2 (#344): a set that is empty now (Command Tower with no commander colours).
+        // The permanent lists one mana ability per colour and one that adds nothing.
+        var id = Guid.NewGuid();
+        var mana = new AbilityRefDto(id, Guid.Empty, "Mana");
+        var tower = Make.Card("Command Tower", id: id) with { ProducedManaColors = "", Abilities = ManaAbilities(6) };
+
+        var rows = AbilityMenu.For(Prompt([mana], []), tower, "{T}: Add one mana of any color in your commander's color identity.");
+
+        var row = rows.Should().ContainSingle().Which;
+        row.Text.Should().Be("Tap for no mana");
+        row.Enabled.Should().BeTrue();
+        row.Command.Should().Be(new ActivateManaAbilityCommand(id, "0"), "\"0\" names the ability that adds no mana");
+        row.Tag.Should().Be($"ability:{Guid.Empty}|0");
+        AbilityMenu.ActsAtOnce(rows).Should().BeFalse("one click never taps a permanent for nothing");
+        AbilityMenu.Opens(rows).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ALoneManaAbilityThatMakesNoManaNow_NeedsNoName_AndStillDoesNotActAtOnce()
+    {
+        // Gaea's Cradle with no creatures: one ability, so "" names it.
+        var id = Guid.NewGuid();
+        var cradle = Make.Card("Gaea's Cradle", id: id) with { Abilities = ManaAbilities(1) };
+
+        var rows = AbilityMenu.For(Prompt([new AbilityRefDto(id, Guid.Empty, "Mana")], []), cradle, null);
+
+        rows.Should().ContainSingle().Which.Command.Should().Be(new ActivateManaAbilityCommand(id, ""));
+        AbilityMenu.ActsAtOnce(rows).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AOneColourSourceWithSeveralManaAbilities_NamesItsColour()
+    {
+        // Command Tower under Urborg with no commander colours: {B}, beside the ability that adds no
+        // mana, so the engine refuses "" there. Still one click: only mana would be made.
+        var id = Guid.NewGuid();
+        var tower = Make.Card("Command Tower", id: id) with { ProducedManaColors = "B", Abilities = ManaAbilities(6) };
+
+        var rows = AbilityMenu.For(Prompt([new AbilityRefDto(id, Guid.Empty, "Mana")], []), tower, null);
+
+        var row = rows.Should().ContainSingle().Which;
+        row.Text.Should().Be("Add {B}");
+        row.Command.Should().Be(new ActivateManaAbilityCommand(id, "B"));
+        row.Tag.Should().Be($"ability:{Guid.Empty}|B");
+        AbilityMenu.ActsAtOnce(rows).Should().BeTrue();
+    }
+
+    private static AbilityDto[] ManaAbilities(int count) =>
+        [.. Enumerable.Range(0, count).Select(_ => new AbilityDto("ManaAbility", "ManaAbility"))];
+
+    [Fact]
     public void ManaOnlyPermanent_TapsOnOneClick_AndNoMenuOpens()
     {
         var id = Guid.NewGuid();

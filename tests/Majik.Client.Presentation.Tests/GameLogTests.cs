@@ -140,6 +140,21 @@ public class GameLogTests
     }
 
     [Fact]
+    public void ATapThatAddsNoMana_SaysSo_AndIsNoPartOfAnyPayment()
+    {
+        // #344, CR 106.5, 106.12a: a set that is empty now. The engine sends the mana as {0}.
+        var tower = Guid.NewGuid();
+        var mountain = Guid.NewGuid();
+        Visible(
+            ("ManaAbilityActivatedEvent", new { playerId = Me, sourceId = mountain, sourceName = "Mountain", mana = "{R}" }),
+            ("PermanentTappedEvent", new { permanentId = tower, permanentName = "Command Tower", controllerId = Me, causedById = Me }),
+            ("ManaAbilityActivatedEvent", new { playerId = Me, sourceId = tower, sourceName = "Command Tower", mana = "{0}" }),
+            ("ManaAbilityActivatedEvent", new { playerId = Me, sourceId = Guid.NewGuid(), sourceName = "Steam Vents", mana = "{U}" }),
+            ("SpellCastEvent", new { stackId = Guid.NewGuid(), controllerId = Me, kind = "Spell", description = "Opt", cardName = "Opt" }))
+            .Should().Equal("You activate Mountain for {R}", "You tap Command Tower for no mana", "You cast Opt for {U}");
+    }
+
+    [Fact]
     public void ACastAndItsPayment_AreOneLine()
     {
         var mountain = Guid.NewGuid();

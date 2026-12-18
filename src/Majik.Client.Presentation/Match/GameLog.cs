@@ -167,7 +167,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         var index = _entries.Count;
         if (type == "PermanentTurnedFaceUp" && Id(p, "cardId") is Guid up && string.IsNullOrEmpty(nameOf(up)))
             _unnamedTurnUps[up] = index;
-        if (type == "ManaAbilityActivatedEvent" && MergeMana(p, e))
+        if (type == "ManaAbilityActivatedEvent" && !AddedNoMana(p) && MergeMana(p, e))
         {
             Fold(type, p, _entries.Count - 1);
             return;
@@ -248,7 +248,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         if (!minor && type != "PermanentTappedEvent") _mana = null;
         Push(new LogEntry(e.Seq, e.Type, text, minor,
             type == "TriggeredAbilityTriggeredEvent" ? Id(p, "abilityId") : null), p);
-        if (type == "ManaAbilityActivatedEvent") _mana = new ManaLine(index, Id(p, "playerId"), [ManaSource(p)], [ManaOf(p)], ManaVerb(p));
+        if (type == "ManaAbilityActivatedEvent" && !AddedNoMana(p)) _mana = new ManaLine(index, Id(p, "playerId"), [ManaSource(p)], [ManaOf(p)], ManaVerb(p));
         Fold(type, p, index);
     }
 
@@ -410,8 +410,13 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         }
     }
 
+    // CR 106.5 (#344): a tap that added nothing comes as {0}. It is no payment (CR 106.12a), so it
+    // keeps its own line and joins no other mana or cast line.
+    private static bool AddedNoMana(JsonElement p) => Str(p, "mana") == "{0}";
+
     // Mana in cost notation; every mana string on the wire is braced (CR 107.4).
-    private static string ManaOf(JsonElement p) => Str(p, "mana") is { Length: > 0 } m ? m : "mana";
+    private static string ManaOf(JsonElement p) =>
+        AddedNoMana(p) ? "no mana" : Str(p, "mana") is { Length: > 0 } m ? m : "mana";
 
     private string ManaVerb(JsonElement p) => Id(p, "sourceId") is Guid s && _openTaps.ContainsKey(s) ? "tap" : "activate";
 

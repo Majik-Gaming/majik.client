@@ -23,9 +23,11 @@ namespace Majik.Client.Ui.Interaction;
 /// <param name="Key">The number key (1-9) that picks it; enabled rows only, in order.</param>
 /// <param name="IsTurnUp">The row turns the face-down permanent face up (CR 116.2b): a special action, not an
 /// ability. Its <paramref name="Cost"/> is the engine's price in braces; <c>Tag</c> is <c>turnup:&lt;option id&gt;</c>.</param>
+/// <param name="AddsNoMana">A mana row whose permanent makes no mana now (CR 106.5): clicking the permanent
+/// never takes it at once.</param>
 public sealed record AbilityMenuRow(string Cost, string Text, string? From, bool Enabled, string? Reason, string Tag,
     GameCommand? Command, int? Key = null, bool IsLoyalty = false, bool IsMana = false, bool Added = false, string? AddedBy = null,
-    bool IsTurnUp = false)
+    bool IsTurnUp = false, bool AddsNoMana = false)
 {
     /// <summary>The row's added-ness as the shared line (#267): "+ ... from Agatha's Soul Cauldron"; null for a native row.</summary>
     public AddedLine? AddedNote => Added ? new AddedLine("Added", AddedBy) : null;
@@ -34,8 +36,9 @@ public sealed record AbilityMenuRow(string Cost, string Text, string? From, bool
 /// <summary>
 /// The menu shown when you click one of your permanents at priority (#114, owner decision
 /// 2026-12-04): one row per action, mana first (as the old menu: one row per colour the engine
-/// offers), then every activated and loyalty ability in printed order, then the abilities lent by
-/// other cards (Agatha's Soul Cauldron), each with its cost, its text and, when lent, its source.
+/// offers, or "Tap for no mana" when it offers a mana ability and no colour, #344), then every
+/// activated and loyalty ability in printed order, then the abilities lent by other cards (Agatha's
+/// Soul Cauldron), each with its cost, its text and, when lent, its source.
 /// Abilities the engine does not offer now are listed greyed with the engine's reason
 /// (<see cref="PriorityPrompt.Unavailable"/>, engine Majik-Gaming-LLC/majik#4362). Legality is only the
 /// engine's: a row is enabled exactly when the prompt lists its ability. Display only.
@@ -44,6 +47,9 @@ public static partial class AbilityMenu
 {
     /// <summary>The reason shown when the engine gives none.</summary>
     public const string CantNow = "Can't activate now";
+
+    /// <summary>The mana row of a permanent that makes no mana now (#344, CR 106.5, 605.2).</summary>
+    public const string NoMana = "Tap for no mana";
 
     public static IReadOnlyList<AbilityMenuRow> For(PriorityPrompt prompt, CardView card, string? oracleText)
     {
@@ -54,19 +60,22 @@ public static partial class AbilityMenu
         var rows = new List<AbilityMenuRow>();
 
         // Mana (CR 605): as the old menu, one row per colour the permanent makes.
+        var colours = card.ProducedManaColors;
+        // The command names an ability by what it makes, "" only when that is not needed. A permanent
+        // with several mana abilities may have one that adds no mana beside one that does (CR 106.5),
+        // so its lone row says which: the colour, or "0" for none.
+        var several = card.Abilities.Count(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)) > 1;
         foreach (var mana in offered.Where(a => a.Kind == "Mana"))
         {
-            if (card.ProducedManaColors.Length > 1)
+            if (colours.Length > 1)
             {
-                foreach (var colour in card.ProducedManaColors)
-                    rows.Add(new AbilityMenuRow("", $"Add {{{colour}}}", null, true, null, $"ability:{mana.AbilityId}|{colour}",
-                        Intents.Activate(mana, colour.ToString()), IsMana: true));
+                foreach (var colour in colours)
+                    rows.Add(ManaRow(mana, $"Add {{{colour}}}", colour.ToString()));
             }
+            else if (colours.Length == 1)
+                rows.Add(ManaRow(mana, $"Add {{{colours}}}", several ? colours : ""));
             else
-            {
-                rows.Add(new AbilityMenuRow("", $"Add {{{card.ProducedManaColors}}}", null, true, null, $"ability:{mana.AbilityId}|",
-                    Intents.Activate(mana), IsMana: true));
-            }
+                rows.Add(ManaRow(mana, NoMana, several ? "0" : "") with { AddsNoMana = true });
         }
 
         // Turning a face-down permanent face up (CR 116.2b, 708.7): its own row, its price from the engine.
@@ -100,6 +109,9 @@ public static partial class AbilityMenu
         return Number(TellApart(rows));
     }
 
+    private static AbilityMenuRow ManaRow(AbilityRefDto mana, string text, string colour) =>
+        new("", text, null, true, null, $"ability:{mana.AbilityId}|{colour}", Intents.Activate(mana, colour), IsMana: true);
+
     private static AbilityMenuRow Row(bool loyalty, string cost, string text, string? from, AbilityRefDto? on,
         UnavailableAbilityDto? off, Guid id) =>
         on != null
@@ -110,14 +122,15 @@ public static partial class AbilityMenu
     /// <summary>The click happens at once, no menu: a permanent with only mana abilities and one enabled
     /// mana row (tapping a land for mana stays one click), or one enabled row that is its only row.
     /// A permanent with any other activated ability, offered or greyed, opens the menu so you see
-    /// every ability and why a greyed one can't be used (#135).</summary>
+    /// every ability and why a greyed one can't be used (#135). A row that adds no mana is never
+    /// taken at once: one click would tap the permanent for nothing (#344).</summary>
     public static bool ActsAtOnce(IReadOnlyList<AbilityMenuRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         // Turning a permanent up spends mana: the menu shows the price first, never a click that pays at once.
         if (rows.Any(r => r.IsTurnUp)) return false;
         var enabled = rows.Where(r => r.Enabled).ToList();
-        return enabled.Count == 1 && (rows.Count == 1 || rows.All(r => r.IsMana));
+        return enabled.Count == 1 && !enabled[0].AddsNoMana && (rows.Count == 1 || rows.All(r => r.IsMana));
     }
 
     /// <summary>The click opens the menu: there are rows and they do not act at once (greyed rows

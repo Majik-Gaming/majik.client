@@ -154,6 +154,26 @@ public sealed class EngineAdoptionScenarios(ClientProcess client, ITestOutputHel
     }
 
     [UiScenarioFact]
+    public void ATapForNoMana_IsNeverOneClick_TheMenuSaysSoFirst()
+    {
+        // #344, CR 106.5: Command Tower with no commander colours.
+        using var app = Launch(On(Boards.NoManaAbility));
+        app.Prompt.Should().BePriority();
+        var row = $"ability:{Guid.Empty}|0";
+        app.Board.Card("Command Tower").Click();
+        app.State.Commands.Should().BeEmpty("one click never taps a permanent for nothing");
+        app.Modal.Row(row).Should().BeEnabled();
+        app.Layout.ShouldBeClean();
+        app.Keyboard.Escape();
+        app.Modal.Row(row).Should().NotExist();
+        app.State.Commands.Should().BeEmpty();
+
+        app.Board.Card("Command Tower").Click();
+        app.Modal.Row(row).Click();
+        app.State.Commands.Should().ContainSingle(c => Is(c, "ActivateManaAbility") && c.Contains("Color = 0", StringComparison.Ordinal));
+    }
+
+    [UiScenarioFact]
     public void GraveyardAbility_FromThePile_ByMouseAndKeyboard()
     {
         // Engine #3716: Seasoned Pyromancer's ability works from the graveyard (CR 113.6).
