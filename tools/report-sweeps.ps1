@@ -1,63 +1,74 @@
 <#
 .SYNOPSIS
-  Reports a failed whole-game sweep run in one tracking issue (.github/workflows/whole-game-sweeps.yml).
+  Summarizes a failed whole-game sweep run in GitHub Actions.
 .DESCRIPTION
-  Reads the .trx files under -Results and opens the tracking issue, or rewrites it in place (reopening
-  it if it was closed). At most two API calls. The issue is found by a hidden marker among the issues
-  the Actions bot created. -DryRun prints the body and calls nothing.
+  Reads TRX files under -Results and appends the failure counts to the run summary.
+  -DryRun prints the summary without modifying the summary file.
 #>
 param(
     [Parameter(Mandatory)] [string] $Results,
-    [string] $Repo = $env:GITHUB_REPOSITORY,
     [string] $RunUrl = '',
     [string] $EngineSha = '',
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
-$marker = '<!-- whole-game-sweeps -->'
-$title = 'The whole-game sweeps fail against engine main'
 $shown = 20
 
-$files = @(if (Test-Path $Results) { Get-ChildItem $Results -Recurse -Filter *.trx })
+$files = @(if (Test-Path -LiteralPath $Results) { Get-ChildItem -LiteralPath $Results -Recurse -File -Filter *.trx })
+$unreadable = 0
 $failed = @(foreach ($file in $files) {
-    ([xml](Get-Content -LiteralPath $file.FullName -Raw)).TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed'
+    try {
+        $trx = [xml](Get-Content -LiteralPath $file.FullName -Raw)
+        if ($trx.DocumentElement.LocalName -ne 'TestRun') { throw 'Expected a TRX test run.' }
+        $methods = @{}
+        foreach ($definition in $trx.TestRun.TestDefinitions.UnitTest) {
+            $id = [guid]::Empty
+            if (-not [guid]::TryParseExact($definition.GetAttribute('id'), 'D', [ref]$id)) { continue }
+            $method = $definition.TestMethod
+            if ($methods.ContainsKey($id) -or $method -isnot [Xml.XmlElement]) {
+                $methods[$id] = 'Unidentified test'
+                continue
+            }
+            $className = $method.GetAttribute('className')
+            $methodName = $method.GetAttribute('name')
+            $name = "$className.$methodName"
+            $validClass = $className -cmatch '\A[A-Za-z_][A-Za-z0-9_]*(?:[.+][A-Za-z_][A-Za-z0-9_]*)*\z'
+            $validMethod = $methodName -cmatch '\A[A-Za-z_][A-Za-z0-9_]*\z'
+            if ($name.Length -le 220 -and $validClass -and $validMethod) {
+                $methods[$id] = $name
+            } else {
+                $methods[$id] = 'Unidentified test'
+            }
+        }
+        foreach ($case in $trx.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed') {
+            $id = [guid]::Empty
+            if ([guid]::TryParseExact($case.GetAttribute('testId'), 'D', [ref]$id) -and $methods.ContainsKey($id)) {
+                $methods[$id]
+            } else {
+                'Unidentified test'
+            }
+        }
+    } catch {
+        $unreadable++
+    }
 })
 
-# Everything from the tests goes in a code block, so nothing in it is read as Markdown or a mention.
-function Format-Line([string] $text, [int] $max) {
-    $line = ($text -replace '\s+', ' ' -replace '```', "'''").Trim()
-    if ($line.Length -gt $max) { $line.Substring(0, $max) + '…' } else { $line }
-}
-
-$body = @($marker, "The last failed run: $RunUrl ($([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC, engine ``$EngineSha``).", '')
+$body = @('## Whole-game sweep failures', '', "Engine revision: ``$EngineSha``.", '')
+if ($RunUrl) { $body += "[Actions run and TRX artifact]($RunUrl)", '' }
+if ($unreadable) { $body += "$unreadable result file(s) could not be read.", '' }
 if ($failed.Count -eq 0) {
-    $body += 'No failing test was recorded: the restore or build failed, the test host crashed, the run timed out or no test ran. See the run log.'
+    $body += 'No failed test was recorded. See the run log for restore, build, timeout, or test host errors.'
 } else {
-    $body += "$($failed.Count) failing test(s). By test:", '```'
-    $body += $failed | Group-Object { $_.testName -replace '\(.*', '' } | Sort-Object Name |
-        ForEach-Object { "$($_.Count)  $(Format-Line $_.Name 220)" }
-    $body += '```', '', "First $([Math]::Min($shown, $failed.Count)):", '```'
-    $body += $failed | Select-Object -First $shown | ForEach-Object {
-        Format-Line $_.testName 220
-        '    ' + (Format-Line $_.Output.ErrorInfo.Message 300)
-    }
+    $body += "$($failed.Count) failing test case(s). Counts for the first $shown test names:", '```'
+    $body += $failed | Group-Object | Sort-Object Name |
+        Select-Object -First $shown | ForEach-Object { "$($_.Count)  $($_.Name)" }
     $body += '```'
 }
-$body += '', 'Acceptance: the sweeps pass, or each failure has its own filed item. Priority: P1.',
-    'This body is rewritten by each failed run. Close the issue when fixed; the next failure reopens it.'
+$body += '', 'Track follow-up in the [Majik Project](https://github.com/users/bg9m9r/projects/4).'
 $text = $body -join "`n"
 
-if ($DryRun) { $text; return }
-
-$mine = gh api "repos/$Repo/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" | ConvertFrom-Json
-if ($LASTEXITCODE) { throw 'Could not list issues.' }
-$issue = $mine | Where-Object { -not $_.pull_request -and "$($_.body)".Contains($marker) } | Select-Object -First 1
-
-$payload = @{ title = $title; body = $text }
-if ($issue) {
-    $payload.state = 'open'
-    $payload | ConvertTo-Json | gh api -X PATCH "repos/$Repo/issues/$($issue.number)" --input - --jq .html_url
+if ($DryRun -or -not $env:GITHUB_STEP_SUMMARY) {
+    $text
 } else {
-    $payload | ConvertTo-Json | gh api -X POST "repos/$Repo/issues" --input - --jq .html_url
+    Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $text -Encoding utf8
 }
-if ($LASTEXITCODE) { throw 'Could not write the tracking issue.' }
