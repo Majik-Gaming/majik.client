@@ -247,8 +247,8 @@ public sealed record BlockersPrompt(PromptDto Raw, IReadOnlyList<Guid> AttackerI
     /// may legally block. A client draws blocks only from these. Null from an older engine.</summary>
     public IReadOnlyList<BlockOptionDto>? Options => Raw.BlockOptions;
 
-    /// <summary>Per attacker: the fewest blockers it needs if blocked, and whether all creatures able
-    /// to block it must (CR 509.1b-c). Empty when the engine sends none.</summary>
+    /// <summary>Per attacker: the minimum, any maximum, and whether all creatures able to block it
+    /// must (CR 509.1b-c). Empty when the engine sends no attacker rules.</summary>
     public IReadOnlyList<AttackerBlockRuleDto> Rules => Raw.AttackerBlockRules ?? [];
 
     /// <summary>CR 509.1c: the minimum requirement score a legal declaration must reach.</summary>

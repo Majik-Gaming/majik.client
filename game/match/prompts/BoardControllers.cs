@@ -496,6 +496,8 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
 
     private string BlockHint(Guid blocker)
     {
+        if (_plan.AvailableSlots(blocker) > 0 && !_plan.Attackers.Any(_plan.CanAssign))
+            return $"No attacker can take another block from {NameOf(blocker)}.";
         if (prompt.Capacity(blocker) == 1) return $"Now click the attacker {NameOf(blocker)} should block.";
         var slots = SlotsLeft(blocker);
         if (_plan.AvailableSlots(blocker) == 0) return $"{NameOf(blocker)} has {slots}. Click a glowing attacker to remove that block.";
@@ -557,9 +559,9 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
         if (prompt.Capacity(blocker) > 1) return (SlotsLeft(blocker), assigned ? CardGlow.Blocking : CardGlow.Playable);
         if (assigned) return ("Blocking", CardGlow.Blocking);
         if (!prompt.AttackerIds.Contains(card.InstanceId)) return (null, CardGlow.None);
-        // CR 509.1b-c: an attacker that needs several blockers or must be blocked says so.
+        // CR 509.1b-c: display the attacker's offered blocker counts or requirement.
         var rule = prompt.RuleFor(card.InstanceId);
-        return (CombatCopy.BlockRuleTag(rule?.MinBlockers ?? 1, rule?.MustBeBlockedByAllAble == true) ?? "Attacking", CardGlow.Attacking);
+        return (CombatCopy.BlockRuleTag(rule?.MinBlockers ?? 1, rule?.MustBeBlockedByAllAble == true, rule?.MaxBlockers) ?? "Attacking", CardGlow.Attacking);
     }
 
     public override IEnumerable<Arrow> Arrows()

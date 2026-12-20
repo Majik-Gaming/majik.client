@@ -242,6 +242,74 @@ public class EngineAdoptionTests
     }
 
     [Fact]
+    public void MaximumBlockers_PreventsAnAdditionalBlockButLetsPlayersRemoveOne()
+    {
+        var attacker = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var prompt = Block([attacker], 0, [new(first, [attacker], false), new(second, [attacker], false)],
+            new AttackerBlockRuleDto(attacker, 1, false) { MaxBlockers = 1 });
+        var plan = new BlockPlan(prompt);
+
+        plan.Click(first).Should().BeTrue();
+        plan.Click(attacker).Should().BeTrue();
+        plan.Click(second).Should().BeTrue();
+        plan.CanAssign(attacker).Should().BeFalse();
+        plan.Click(attacker).Should().BeFalse();
+        plan.Blocks.Should().Equal((first, attacker));
+        plan.Problem.Should().BeNull();
+
+        plan.Click(first).Should().BeTrue();
+        plan.Click(second).Should().BeTrue();
+        plan.CanAssign(attacker).Should().BeTrue();
+        plan.Click(attacker).Should().BeTrue();
+        plan.Blocks.Should().Equal((second, attacker));
+        var proposal = Assert.IsType<BlockersPrompt>(PromptClassifier.Classify(prompt.Raw with
+        {
+            ProposedBlockers = [new(first, attacker), new(second, attacker)],
+        }));
+        var restored = new BlockPlan(proposal);
+        restored.Problem.Should().Be(new CombatProblem(CombatProblemKind.TooManyBlockers, attacker, 1));
+        CombatCopy.Reason(restored.Problem!, _ => "Challenger Troll")
+            .Should().Be("Challenger Troll can be blocked by at most 1 creature.");
+        restored.Click(first).Should().BeTrue();
+        restored.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public void MaximumBlockers_MultiBlockerCanRemoveAPairEvenAtBothCaps()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var blocker = Guid.NewGuid();
+        var prompt = Block([first, second], 0, [new(blocker, [first, second], false, MaxAttackers: 2)],
+            new AttackerBlockRuleDto(first, 1, false) { MaxBlockers = 1 });
+        var plan = new BlockPlan(prompt);
+
+        plan.Click(blocker).Should().BeTrue();
+        plan.Click(first).Should().BeTrue();
+        plan.Click(second).Should().BeTrue();
+        plan.AvailableSlots(blocker).Should().Be(0);
+        plan.CanAssign(first).Should().BeTrue();
+        plan.Click(first).Should().BeTrue();
+        plan.Blocks.Should().Equal((blocker, second));
+        plan.Problem.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(1, 1, "1 blocker max")]
+    [InlineData(2, 3, "2–3 blockers")]
+    [InlineData(2, 2, "2 blockers")]
+    [InlineData(1, 3, "3 blockers max")]
+    [InlineData(2, 1, "Can't be blocked")]
+    public void MaximumBlockerTags_KeepTheAttackerInTheCombatLine(int minimum, int maximum, string expected)
+    {
+        var tag = CombatCopy.BlockRuleTag(minimum, true, maximum);
+        tag.Should().Be(expected);
+        CombatCopy.MarksAttacker(tag).Should().BeTrue();
+    }
+
+    [Fact]
     public void MustBeBlockedByAll_CountsTheRequirement()
     {
         var breaker = Guid.NewGuid();

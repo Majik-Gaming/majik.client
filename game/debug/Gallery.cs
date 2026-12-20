@@ -1302,6 +1302,20 @@ public static class DemoBoards
             AttackerBlockRules = [new AttackerBlockRuleDto(breaker.InstanceId, 1, true)],
             RequirementsToObey = 2,
         });
+        if (forScenario)
+        {
+            var troll = C("Challenger Troll", "{4}{G}", ["Creature"], 6, 5, tapped: true);
+            var capped = State(myField: [bears, swiftspear, .. myLands], shownField: [troll, .. shownLands]) with
+                { ActivePlayerId = bot, Phase = "DeclareBlockers" };
+            yield return ("blocker-maximum", capped, P(me, "DeclareBlockersCommand") with
+            {
+                AttackerIds = [troll.InstanceId],
+                EligibleBlockerIds = [bears.InstanceId, swiftspear.InstanceId],
+                BlockOptions = [new(bears.InstanceId, [troll.InstanceId], false), new(swiftspear.InstanceId, [troll.InstanceId], false)],
+                AttackerBlockRules = [new AttackerBlockRuleDto(troll.InstanceId, 1, false) { MaxBlockers = 1 }],
+                RequirementsToObey = 0,
+            });
+        }
 
         // Abilities from the hand and the graveyard (engine #3716). Censor: cast it or cycle it (the
         // sheet is open); Street Wraith: only cycling (one click cycles); Seasoned Pyromancer in the

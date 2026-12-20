@@ -19,18 +19,27 @@ public static class CombatCopy
             CombatProblemKind.DuplicateBlock => $"{name} can't block the same attacker twice.",
             CombatProblemKind.TooManyBlocks => $"{name} can block at most {problem.Count} {(problem.Count == 1 ? "attacker" : "attackers")}.",
             CombatProblemKind.TooFewBlockers => $"{name} can't be blocked except by {problem.Count} or more creatures.",
+            CombatProblemKind.TooManyBlockers => $"{name} can be blocked by at most {problem.Count} {(problem.Count == 1 ? "creature" : "creatures")}.",
             CombatProblemKind.MustBeBlocked => $"Every creature able to block {name} must block it.",
             CombatProblemKind.NotOffered => $"{name} can't be declared that way.",
             _ => "This declaration breaks a combat requirement.",
         };
     }
 
-    /// <summary>The tag on an attacker that needs more than one blocker ("Menace" style), or null.</summary>
-    public static string? BlockRuleTag(int minBlockers, bool mustBeBlocked) =>
-        mustBeBlocked ? "Must be blocked" : minBlockers > 1 ? $"{minBlockers}+ blockers" : null;
+    /// <summary>The tag describing an attacker's restriction or requirement, or null.</summary>
+    public static string? BlockRuleTag(int minBlockers, bool mustBeBlocked, int? maxBlockers = null)
+    {
+        if (maxBlockers is not { } maximum)
+            return mustBeBlocked ? "Must be blocked" : minBlockers > 1 ? $"{minBlockers}+ blockers" : null;
+        if (maximum < minBlockers) return "Can't be blocked";
+        if (minBlockers > 1) return minBlockers == maximum ? $"{maximum} blockers" : $"{minBlockers}–{maximum} blockers";
+        return maximum == 1 ? "1 blocker max" : $"{maximum} blockers max";
+    }
 
     /// <summary>Whether a card's tag marks it as an attacking creature ("Attacking", or an
     /// attacker's block rule): the board steps it toward the combat line.</summary>
     public static bool MarksAttacker(string? tag) =>
-        tag is "Attacking" or "Must be blocked" || tag?.EndsWith("+ blockers", StringComparison.Ordinal) == true;
+        tag is "Attacking" or "Must be blocked" or "Can't be blocked" or "1 blocker max"
+        || tag?.EndsWith(" blockers", StringComparison.Ordinal) == true
+        || tag?.EndsWith(" blockers max", StringComparison.Ordinal) == true;
 }
