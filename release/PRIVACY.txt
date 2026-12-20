@@ -26,8 +26,8 @@ How to reset
   in builds with online play). Majik deletes the id from this computer
   (Epic's record of the old id is no longer linked to this computer) and deletes its online cache
   folder. A new id is created next time you go online.
-- To ask about data held by Epic for an id, or about anything in this notice, open an issue at
-  https://github.com/Majik-Gaming/majik.client/issues (do not post your id or IP address there; say
-  that you would like to be contacted and a private way will be arranged).
+- For questions about data held by Epic for an id or this notice, ask the maintainers for a private
+  contact channel through https://github.com/Majik-Gaming/majik/discussions. Keep the public request
+  general. Share your id, IP address and other personal data only through the private channel.
 
 This notice may change with new versions of Majik.
