@@ -12,8 +12,9 @@ such a card uses `[ProvedCardFact("name", "issue")]`, skipped until the engine p
 (not run by CI) is only for tests whose subject is whole games, each with a
 `[Trait("WholeBotGames", "why")]` on the next line. Guard: `WholeBotGameGuardTests`.
 `.github/workflows/whole-game-sweeps.yml` runs them every night (and on manual dispatch) against
-engine `main` (#249). A failed run on `main` opens one tracking issue, or rewrites and reopens it
-(`tools/report-sweeps.ps1`; `-DryRun` prints the body). Add that issue to the board.
+engine `main` (#249). A failed run lists affected tests in the Actions summary
+(`tools/report-sweeps.ps1`; `-DryRun` prints it locally). The sweep artifact contains the TRX details.
+Track follow-up in the [Majik Project](https://github.com/users/bg9m9r/projects/4).
 
 Tests never listen on a public interface (#124), and the shipped game has no TCP play at all (#143):
 the TCP transports (`TcpHostTransport`, `TcpGuestTransport`, the address `Invite`) live only in
