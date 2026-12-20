@@ -36,6 +36,7 @@ public static class Boards
     public const string AttackRequirements = "56b-attack-requirements";
     public const string BlockMenace = "57-block-options-menace";
     public const string BlockMustBeBlocked = "57b-block-must-be-blocked";
+    public const string BlockMaximum = "blocker-maximum";
     public const string HandAbility = "58-hand-ability-cast-or-cycle";
     public const string NoManaAbility = "58g-ability-menu-no-mana";
     public const string GraveyardAbility = "58b-graveyard-ability-pile";

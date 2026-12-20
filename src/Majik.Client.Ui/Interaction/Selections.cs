@@ -232,7 +232,9 @@ public sealed class BlockPlan
 
     /// <summary>Whether the armed blocker can add or remove this pair.</summary>
     public bool CanAssign(Guid attacker) => Armed is Guid blocker &&
-        (HasPair(blocker, attacker) || (Attackers.Contains(attacker) && AvailableSlots(blocker) > 0 && _prompt.CanBlock(blocker, attacker)));
+        (HasPair(blocker, attacker) || Attackers.Contains(attacker) && AvailableSlots(blocker) > 0
+            && _prompt.CanBlock(blocker, attacker)
+            && (_prompt.RuleFor(attacker)?.MaxBlockers is not { } maximum || BlockersOn(attacker) < maximum));
 
     public bool HasPair(Guid blocker, Guid attacker) => _blocks.Contains(new BlockerDeclarationDto(blocker, attacker));
     public int AssignedCount(Guid blocker) => _blocks.Count(p => p.BlockerInstanceId == blocker);

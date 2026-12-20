@@ -124,6 +124,37 @@ public sealed class EngineAdoptionScenarios(ClientProcess client, ITestOutputHel
     }
 
     [UiScenarioFact]
+    public void Block_AtTheAttackersMaximum_AnotherBlockerNeedsTheFirstRemoved()
+    {
+        using var app = Launch(On(Boards.BlockMaximum));
+        var troll = app.OpponentBoard.Card("Challenger Troll");
+        var bears = app.Board.Card("Grizzly Bears");
+        var swiftspear = app.Board.Card("Monastery Swiftspear");
+        var trollId = troll.Node.Id;
+        var bearsId = bears.Node.Id;
+        var swiftspearId = swiftspear.Node.Id;
+        app.Prompt.Should().BeBlockers();
+        bears.Click();
+        troll.Should().Glow(Glow.Target);
+        troll.Click();
+        swiftspear.Click();
+        troll.Should().Glow(Glow.Attacking);
+        app.State.Hint.Should().Be("No attacker can take another block from Monastery Swiftspear.");
+        app.Layout.ShouldBeClean();
+        troll.Click();
+        app.Prompt.Should().WithPrimary("Block with 1");
+
+        bears.Click();
+        swiftspear.Click();
+        troll.Should().Glow(Glow.Target);
+        troll.Click();
+        app.Primary.Click();
+        app.State.Commands.Should().ContainSingle(c => Is(c, "DeclareBlockers")
+            && c.Contains($"{swiftspearId}>{trollId}", StringComparison.Ordinal)
+            && !c.Contains($"{bearsId}>", StringComparison.Ordinal));
+    }
+
+    [UiScenarioFact]
     public void HandAbility_CastOrCycle_AndAnAbilityOnlyCardActsAtOnce()
     {
         // Engine #3716: cycling (CR 702.29) from the hand shares the "How do you cast it?" sheet.

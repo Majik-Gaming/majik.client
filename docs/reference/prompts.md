@@ -120,10 +120,13 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `BlockPlan`, words in `CombatCopy`): attacks and blocks come only from `AttackOptions` / `BlockOptions`.
   An attacker that may attack a planeswalker (`DefenderIds`, CR 508.1b) is armed when sent in: click the
   planeswalker (cyan) or the plate; it attacks the player by default. Must-attack creatures are tagged
-  "Must attack", attackers by their block rule ("2+ blockers", "Must be blocked"). The primary stays
+  "Must attack". Attackers show their offered block rule, such as "2+ blockers" or "1 blocker max".
+  When an attacker's `MaxBlockers` is reached, it stops glowing as a target for an additional blocker.
+  Players can still remove an existing pair. A restored proposal above the cap shows the reason and
+  disables confirmation until corrected (CR 509.1b). The primary stays
   disabled, with the reason first in the info lines, until the declaration obeys every restriction and
-  `RequirementsToObey` (CR 508.1d, 509.1c). The scripted player declares the nearest legal attack and block
-  (`CombatChecks.LegalAttack` / `LegalBlock`). An older engine without the fields checks nothing.
+  `RequirementsToObey` (CR 508.1d, 509.1c). The scripted player uses `CombatChecks.LegalAttack` for
+  attacks and the engine's proposed or default declaration for blocks. An older engine without the fields checks nothing.
   Gallery 56, 56b, 57, 57b.
 - Target counts (#116, engine #4356 `PromptDto.TargetsView`): `TargetsPrompt.MinTargets` / `MaxTargets` /
   `Step`; `TargetPick` confirms at any count from the minimum to the maximum (capped at the candidates

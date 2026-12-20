@@ -32,11 +32,13 @@ public enum CombatProblemKind
     Requirements,
     DuplicateBlock,
     TooManyBlocks,
+
+    /// <summary>CR 509.1b: a blocked attacker has more blockers than its maximum.</summary>
+    TooManyBlockers,
 }
 
-/// <param name="Subject">The creature the problem is about (the attacker for <see cref="CombatProblemKind.TooFewBlockers"/>
-/// and <see cref="CombatProblemKind.MustBeBlocked"/>).</param>
-/// <param name="Count">The minimum number of blockers or the maximum attackers per blocker.</param>
+/// <param name="Subject">The creature the problem is about.</param>
+/// <param name="Count">The minimum or maximum blockers for an attacker, or the maximum attackers per blocker.</param>
 public sealed record CombatProblem(CombatProblemKind Kind, Guid Subject, int Count = 0);
 
 /// <summary>Checks a declaration against the prompt's combat fields, as the engine documents them on
@@ -96,8 +98,14 @@ public static class CombatChecks
 
         // Each pair is unique, so a group for one attacker counts distinct blockers.
         foreach (var group in declared.GroupBy(d => d.AttackerInstanceId))
-            if (rule.TryGetValue(group.Key, out var r) && group.Count() < r.MinBlockers)
+        {
+            if (!rule.TryGetValue(group.Key, out var r)) continue;
+            var count = group.Count();
+            if (count < r.MinBlockers)
                 return new CombatProblem(CombatProblemKind.TooFewBlockers, group.Key, r.MinBlockers);
+            if (r.MaxBlockers is { } maximum && count > maximum)
+                return new CombatProblem(CombatProblemKind.TooManyBlockers, group.Key, maximum);
+        }
         if (counts.Count == 1 && byId[declared[0].BlockerInstanceId].Option.CantBlockAlone)
             return new CombatProblem(CombatProblemKind.CantBlockAlone, declared[0].BlockerInstanceId);
         if (obeyed >= (requirements ?? 0)) return null;
