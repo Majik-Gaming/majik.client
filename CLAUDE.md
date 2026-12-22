@@ -5,7 +5,7 @@ engine in-process. This file holds only what you must do or must not do. Referen
 is in `docs/reference/` and is read on demand. **A feature pull request edits its topic document,
 not this file**; change this file only to change a rule.
 
-Board, agents, merging, budget and the umbrella rules: [`../CLAUDE.md`](../CLAUDE.md). Engine
+Board, agents, merging and the umbrella rules: [`../CLAUDE.md`](../CLAUDE.md). Engine
 rules: [`../majik.core/CLAUDE.md`](../majik.core/CLAUDE.md). Design:
 `../docs/superpowers/specs/2026-11-27-godot-desktop-client-design.md`; plan (the "Shared
 interfaces" block is authoritative): `../docs/superpowers/plans/2026-11-27-godot-desktop-client-m1.md`.

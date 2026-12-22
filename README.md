@@ -18,20 +18,22 @@ anywhere (nothing is installed) and run `Majik.exe`. The build is not signed, so
 - **Play against the bot**: pick one of the built-in decks, or import your own list, then the bot's
   deck. The bot uses the heuristic policy. Every prompt the engine raises has a screen.
 - **Play online**: see below.
-- **Decks**: the built-in decks (23 archetypes, for example Burn, Prowess, Yawgmoth, Boros
-  Energy, Affinity, Azorius Control), and **Import a deck list** on the deck screen: paste an MTGO,
-  Moxfield or Archidekt text export. A list plays only when the engine accepts every card of its
+- **Decks**: the engine's bot decks (for example Burn, Prowess, Yawgmoth, Affinity), and **Import a
+  deck list** on the deck screen: paste an MTGO, Moxfield, Archidekt or Arena text export. A deck
+  holding a card that is not fully proved yet is listed as not available, with what it waits on. A list plays only when the engine accepts every card of its
   main deck and sideboard; the rest are listed with what they wait on. An imported deck plays against
   the bot and is kept until you close the game. There is no deck builder yet.
 - **Format**: Modern unless you change it with **Format** on the deck screen (Standard, Pioneer,
   Legacy, Vintage, Pauper, Commander). A deck the format does not allow is marked with the reason and
   starts no game. Online, the choice applies to a game you host; a joined game uses the host's format.
+  Commander is not offered online.
 - **Commander decks**: import a list with a Commander section (Moxfield, Archidekt) or a Magic Online
   list with the commander in its sideboard; otherwise choose Commander and click the legendary card
   that is the commander (two make a pair). The deck is checked as you go, and each problem names its
-  card. Commander games cannot be started yet.
-- **Settings** (main menu): reduce motion, mute all sound, pay mana automatically, download card images, clear the
-  image cache. Window mode, full control, phase stops and your online name are
+  card. Commander games are played against bots, with 2 to 5 players.
+- **Settings** (main menu): sound cues (volume and mute per channel, mute when the window loses
+  focus), reduce motion, pay mana automatically, download card images, clear the image cache, and in
+  builds with online play, forget your online id. Window mode, full control, phase stops and your online name are
   kept as well. They live in `settings.cfg` in the Godot user folder.
 - **Keys**: Space is the big button (pass, attack, confirm), Esc cancels or closes, L hides or
   shows the log. Tab or an arrow key moves focus between cards you can act on, Enter acts on the
@@ -50,7 +52,7 @@ its own seat of it, so the host's computer holds the whole game: play with peopl
 - **Play online** (main menu) > your name > pick a deck > the Play online screen: the public games
   of players on the same version (Join), Host a public game, Host a private game (shows an invite to
   copy, `majik://eos/...#CODE`), and Join with an invite (`majik://eos/...` only).
-  Online play needs a build made with Epic's SDK (`EOS_SDK_DIR`, see CLAUDE.md); other
+  Online play needs a build made with Epic's SDK ([online play](docs/reference/online-play.md)); other
   builds say online play is not available. Games always go through Epic's relay servers, so the
   other player never sees your IP address.
 - **Drops:** a lost link waits 90 seconds for the player to reconnect (a banner counts down); after
@@ -83,8 +85,12 @@ src/Majik.Client.Ui/              Godot-free UI logic: layouts, card faces, sele
 src/Majik.Client.Presentation/    view model, prompt models, intents, card text, Scryfall image cache (no Godot)
 src/Majik.Client.Session/         IGameSession; GameHost (engine on a background task); LocalGameSession;
                                   Online/ (host, guest, invite, handshake, wire protocol)
+src/Majik.Client.Online.Eos/      Epic lobbies (needs Epic's SDK; not in the solution)
 tests/                            xUnit tests per library, UiScenarios, golden images
-tools/                            get-godot, run, export-windows, visual-check, online-smoke, release/
+docs/reference/                   how each area works
+release/                          Epic terms and privacy notice shipped with online builds
+tools/                            get-godot, run, export-windows, click-games, visual-check, online-smoke,
+                                  release/ and helpers
 ```
 
 The Godot project renders view state and raises intents on the main thread. The engine
@@ -106,8 +112,8 @@ dotnet test    Majik.Client.sln --no-build --filter "Category!=FullGame"   # ski
 ```
 
 The `FullGame` category (`FullGameTests`) plays a scripted-human game for every ordered pair of
-built-in decks with seeds 1, 2 and 3, under an active and a passive policy (3,174 games, about 80 s
-on a 16-thread machine). `DeckPromptCensusTests` plays the Yawgmoth and Burn decks, main deck and
+available built-in decks with seeds 1, 2 and 3, under an active and a passive policy (the game
+count grows with the decks). `DeckPromptCensusTests` plays the Yawgmoth and Burn decks, main deck and
 sideboard, until every card has been cast or played, and checks that every prompt the engine raises
 has a screen (never `UnknownPrompt`). CI leaves the category out; the "Whole-game sweeps" workflow
 runs it every night against engine `main` and reports failures in the Actions summary. The UI scenario tests
@@ -134,7 +140,7 @@ Command-line switches (after `--`):
 | `--autoplay [--seed=N] [--deck=Burn] [--bot=Yawg] [--policy=active\|passive] [--games=N] [--delay-ms=40] [--timeout-s=90] [--shots=dir]` | Smoke run: walks menu, deck select, match and game over, answering every prompt with `SimplePromptAnswerer` through the real view model and scenes. Exit 0 on success; 1 exception, 2 unanswerable prompt, 3 engine fault, 4 no progress, 5 refused answers, 8 `--deck` / `--bot` names a deck that is not available (#205; with neither, deck select's own choice of available decks plays). |
 | `--autoplay --online=public\|private --host` / `--join[=invite]` `[--invite-file=path] [--fake-lobbies=N\|unavailable] [--reach] [--eos-fresh-device]` | Online through the Play online screen, every online control pressed by an injected click and the invite typed as keys. Public: the guest joins the oldest listed game. Private: the host writes its copied invite to `--invite-file` (never printed: it names a lobby id), which the guest reads. `--fake-lobbies` uses an in-memory lobby service with N games by others (or one that cannot be reached); `--reach` exits 0 once the clicked control reached the lobby screen. `--eos-fresh-device` signs in as a new Epic user with its own cache, for a second client on one PC. |
 | `--gallery --shots=dir [--only=name]` | Scripted boards for every modal and a stress board, captured as PNGs. |
-| `--autoplay --format=<id>` | Chooses the format (`modern`, `standard`, `pioneer`, `legacy`, `vintage`, `pauper`) on deck select by clicking the format button and its row; exit 8 when the decks are refused in it (#183). |
+| `--autoplay --format=<id>` | Chooses the format (`modern`, `standard`, `pioneer`, `legacy`, `vintage`, `pauper`, `commander`; `--seats=N` the number of players in Commander) on deck select by clicking the format button and its row; exit 8 when the decks are refused in it (#183). |
 | `--autoplay --live[=dir] --turns=N` | Renders a scripted game for N turns and saves the first screen of each prompt kind (not staged) into `docs/screenshots/live/` (never commit them: they show card art). |
 | `--freeze-cues` | Holds every event cue (countered flash, trigger pulse, casting glow) at its peak, for screenshots. |
 | `--image-dir=path` | Use another image cache folder (debug). |
@@ -242,7 +248,7 @@ What each layer catches, and what it does not:
 
 **Updating goldens.** Look at the diff images in `artifacts/visual-check/golden/diff/` (or the
 review pack). If every change is intended, run `tools/visual-check.ps1 -UpdateGolden` and commit
-`tests/golden/`. Baselines are about 685 PNGs (about 390 MB) under `tests/golden/<size>/` and `tests/golden/scenarios/`.
+`tests/golden/`. Baselines are PNGs under `tests/golden/<size>/` and `tests/golden/scenarios/`.
 
 **Adding an allowed overlap.** Overlaps the design intends are listed in
 `LayoutAuditRules.AllowedOverlaps` (`src/Majik.Client.Ui/Audit/LayoutAuditRules.cs`), each with
