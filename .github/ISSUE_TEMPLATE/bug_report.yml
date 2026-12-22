@@ -1,0 +1,85 @@
+name: Bug report
+description: Something in the game did not work, or a card or rule behaved wrongly.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. This issue is public. Please write only what you are happy for anyone to read,
+        and do not attach screenshots that show card images.
+        Report a security problem [privately](https://github.com/Majik-Gaming/majik.client/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded. It is in the name of the zip file and on the releases page. If you built the game yourself, give the commit.
+      placeholder: v0.2.0-alpha.6
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      options:
+        - Modern
+        - Standard
+        - Pioneer
+        - Legacy
+        - Vintage
+        - Pauper
+        - Commander
+        - Not in a game
+    validations:
+      required: true
+  - type: dropdown
+    id: players
+    attributes:
+      label: Number of players
+      options:
+        - "2"
+        - "3"
+        - "4"
+        - "5"
+        - Not in a game
+    validations:
+      required: true
+  - type: textarea
+    id: cards
+    attributes:
+      label: Cards involved
+      description: The names of the cards, one per line.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What was on the table and what you did, in order.
+      placeholder: |
+        1. Play against the bot with ...
+        2. Cast ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        On Windows, paste `%APPDATA%\Majik\logs` into the Explorer address bar, then drag files into this box:
+        `godot.log` (the newest run; starting the game again moves it to a file with a date in its name),
+        `game-<date>.txt` (written by "Save the log to a file", offered on the game-over screen when the game
+        failed or stopped making progress) and `prompt-defect-<date>.json` (written when a question could not be answered).
+        After any other game, you can copy the text from "Review the game log" on the game-over screen.
+        **Read a log before you attach it: it can hold the cards in your deck, your deck's name, your online name,
+        the other players' names and your Windows user name (in file paths).**

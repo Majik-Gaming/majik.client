@@ -13,6 +13,12 @@ Windows builds are on the [releases page](https://github.com/Majik-Gaming/majik.
 anywhere (nothing is installed) and run `Majik.exe`. The build is not signed, so Windows may show
 "Windows protected your PC": choose "More info", then "Run anyway".
 
+## Report a bug
+
+Use the [bug report form](https://github.com/Majik-Gaming/majik.client/issues/new?template=bug_report.yml). It asks for
+the version, the format, the cards involved, the steps and the log, and says where the log is. Report
+a security problem [privately](https://github.com/Majik-Gaming/majik.client/security/advisories/new).
+
 ## Playing
 
 - **Play against the bot**: pick one of the built-in decks, or import your own list, then the bot's
