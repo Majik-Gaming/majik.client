@@ -97,6 +97,18 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (Space elsewhere pays), and the info line lists what each chosen source can make against the
   engine's cost (`Ui.Interaction.ManaPick`: "Chosen 2: Forest {G}, Treasure {W}/{U}/{B}/{R}/{G} ·
   cost {1}{G}"; no client judgement of what pays; gallery 43e).
+- Which floating mana pays (CR 601.2h, engine #6868): a prompt with `ManaPayment.FloatingChoice`
+  always stops, also with "Pay mana automatically" on, and is answered in its own window
+  (`Ui.Interaction.FloatingManaPick`, surface `ManaUnits`): "Which mana do you spend?", the cost,
+  one stepper for each kind of floating mana that can pay (kinds are equal in type, Treasure, snow,
+  restriction, rider and how long they last; words say which, not colour alone), what is left in the
+  pool, "Pay" (Space) and "Cancel cast" (Esc). The engine's proposal is filled in, so Pay without a
+  change sends the empty command; a change sends `Intents.PayFloating`, the units matched to the
+  symbols of one entry of `FloatingChoice.Costs`. Plus spends one more of a kind in place of
+  another; minus does the reverse; a button that can change nothing is disabled. No permanent is lit
+  and `ManaController` is never made for this prompt. The client matches units to the listed
+  symbols and judges nothing else. Position: `Session.Scripting.FloatingManaPosition`; gallery 43g,
+  43h.
 - Phyrexian mana (CR 107.4f, engine #4042): auto-pay never spends life. A mana prompt with
   `ManaPayment.PhyrexianPips` always stops (even with AutoPayMana) and shows one toggle per pip
   (`Ui.Interaction.PhyrexianChoice`: "Black: 2 life" / "Black: mana", starting on life when the

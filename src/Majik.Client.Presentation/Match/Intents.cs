@@ -75,6 +75,11 @@ public static class Intents
 
     public static GameCommand PayMana(IEnumerable<Guid> sourceInstanceIds, IReadOnlyList<int>? lifePips = null) => new ChooseManaCommand(sourceInstanceIds.ToList(), lifePips);
 
+    /// <summary>Pay from the floating mana with the units named (CR 601.2h), at a prompt with a
+    /// <see cref="PayManaPrompt.FloatingChoice"/>; no source is activated.</summary>
+    public static GameCommand PayFloating(IReadOnlyList<UnitAssignmentDto> assignments) =>
+        new ChooseManaCommand([], Plan: new PaymentPlanDto([], assignments));
+
     /// <summary>Back out of a cast at the payment step (only when <see cref="PayManaPrompt.CanCancel"/>).</summary>
     public static GameCommand CancelCast() => new CancelCastCommand();
 

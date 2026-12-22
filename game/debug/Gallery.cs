@@ -626,6 +626,22 @@ public static class DemoBoards
 
     private static PromptDto P(Guid me, string kind) => new(Game, me, [kind]);
 
+    private static ManaUnitDto Unit(string key, string mana, int floating, bool treasure = false,
+        string? restriction = null, string? lasts = null) =>
+        new(key, mana, null, floating, restriction, null) { Treasure = treasure, Lasts = lasts };
+
+    private static PromptDto Floating(Guid me, CardSnapshotDto spell, string total, IReadOnlyList<ManaUnitDto> units,
+        IReadOnlyList<IReadOnlyList<string>> costs, (string Unit, string Pays)[] proposal) =>
+        P(me, "ChooseManaCommand") with
+        {
+            ExpectedKinds = ["ChooseManaCommand", "CancelCastCommand"],
+            ManaPayment = new ManaPaymentViewDto(null, spell.InstanceId, spell.Name, total, "{0}", AutoPayAvailable: true,
+                Units: units, Proposal: new PaymentPlanDto([], proposal.Select(p => new UnitAssignmentDto(p.Unit, p.Pays)).ToList()))
+            {
+                FloatingChoice = new FloatingManaChoiceDto(units.Select(u => u.Key).ToList(), costs),
+            },
+        };
+
     /// <summary>Scenes captured after an answer the session refuses: scene name, the answer, the reason.</summary>
     public static Dictionary<string, (GameCommand Command, string Reason)> Refusals { get; } = new();
 
@@ -1480,6 +1496,21 @@ public static class DemoBoards
                 ManaPayment = new ManaPaymentViewDto(null, dismember.InstanceId, "Dismember", "{1}{B/P}{B/P}", "{1}{B/P}{B/P}", AutoPayAvailable: false,
                     PhyrexianPips: ["{B/P}", "{B/P}"], LifeTotal: 17),
             });
+        // Which floating mana pays (CR 601.2h): Treasure mana and other mana, and a surplus. The
+        // engine's proposal is filled in.
+        var bearCub = C("Grizzly Bears", "{1}{G}", ["Creature"], 2, 2);
+        yield return ("43g-pay-floating-treasure", State(myField: [swiftspear, .. myLands]) with { PriorityPlayerId = null },
+            Floating(me, bearCub, "{1}{G}",
+                [Unit("u0", "{G}", 2), Unit("u1", "{G}", 1, treasure: true)],
+                [["{G}", "{1}"]], [("u0", "{G}"), ("u0", "{1}")]));
+        // Every colour, Treasure and ordinary, and one restricted: the rows scroll. {5}: any mana.
+        var colours = new[] { "{W}", "{U}", "{B}", "{R}", "{G}", "{C}" };
+        var many = colours.SelectMany((c, i) => new[] { Unit($"o{i}", c, 1), Unit($"t{i}", c, 1, treasure: true) })
+            .Prepend(Unit("res", "{W}", 1, restriction: "Can be spent only to cast creature spells", lasts: "Turn")).ToList();
+        yield return ("43h-pay-floating-many", State(myField: [swiftspear, .. myLands]) with { PriorityPlayerId = null },
+            Floating(me, bearCub, "{5}", many, [["{1}", "{1}", "{1}", "{1}", "{1}"]],
+                [("o0", "{1}"), ("o1", "{1}"), ("o2", "{1}"), ("o3", "{1}"), ("o4", "{1}")]));
+
         // #92, #153: an ability's only legal target is a card in the bot's graveyard (Agatha's Soul
         // Cauldron, "exile target card from a graveyard"). The pile is lit cyan with the count and
         // opens in the zone fan by itself; the legal card rises. No cancel: the engine offers none at

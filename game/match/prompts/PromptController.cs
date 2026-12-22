@@ -47,6 +47,7 @@ public abstract class PromptController : IBoardOverlay
             PromptSurface.Fan when prompt is ChoicePrompt z => new ZoneChoiceController(screen, z),
             PromptSurface.ModalPiles => new PilesController(screen, prompt),
             PromptSurface.ModalList => new ListController(screen, prompt),
+            PromptSurface.ManaUnits when prompt is PayManaPrompt f => new FloatingManaController(screen, f),
             PromptSurface.Number => new NumberController(screen, prompt),
             PromptSurface.Question => new QuestionController(screen, prompt),
             _ => new UnknownController(screen, prompt),

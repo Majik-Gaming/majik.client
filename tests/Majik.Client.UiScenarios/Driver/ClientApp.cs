@@ -76,6 +76,9 @@ public sealed record ScenarioOptions
 
     /// <summary>Pay mana automatically (the player setting; on by default, as for a new player).</summary>
     public bool AutoPayMana { get; init; } = true;
+
+    /// <summary>Stop at every priority window (the player setting; off by default).</summary>
+    public bool FullControl { get; init; }
 }
 
 /// <summary>A scenario step that did not work; artifacts are written before it is thrown.</summary>
@@ -114,6 +117,7 @@ public sealed class ClientApp : IDisposable
         process.EnsureStarted(options.Size, options.Headless);
         var app = new ClientApp(process, test);
         app.Call("setting", new JsonObject { ["name"] = "autoPayMana", ["value"] = options.AutoPayMana });
+        app.Call("setting", new JsonObject { ["name"] = "fullControl", ["value"] = options.FullControl });
         if (options.DeckSelect)
             app.Call("decks", new JsonObject { ["seed"] = options.Seed }, TimeSpan.FromSeconds(90));
         else if (options.Board != null)
@@ -381,6 +385,8 @@ public sealed class PlayerState(JsonObject o)
 {
     public Guid Id => Guid.TryParse((string?)o["id"], out var g) ? g : Guid.Empty;
     public int Life => (int?)o["life"] ?? 0;
+    /// <summary>The floating mana, as counts in W, U, B, R, G, C order.</summary>
+    public IReadOnlyList<int> Pool => (o["pool"]?.AsArray() ?? []).Select(n => (int)n!).ToList();
     public int HandCount => (int?)o["handCount"] ?? 0;
     public IReadOnlyList<CardState> Hand => Cards(o["hand"]);
     public IReadOnlyList<CardState> Command => Cards(o["command"]);

@@ -163,6 +163,14 @@ public abstract class ModalController : PromptController
             }
     }
 
+    /// <summary>A "-" or "+" of a stepper, tagged for the debug UI driver.</summary>
+    protected static Button StepButton(string text, string tip, Action pressed, string tag)
+    {
+        var button = Button(text, V.NumberStep, pressed, Tokens.NumberStepHeight)
+            .MinSize(Tokens.NumberStepWidth, Tokens.NumberStepHeight).Tip(tip);
+        return Tagged(button, tag);
+    }
+
     protected CardTile Tile(CardSnapshotDto card, Action? onClick) =>
         Tagged(new CardTile(CardFace.FromName(card.Name, Cards, card.Power, card.Toughness), TileSize, onClick), card.InstanceId.ToString());
 
@@ -485,13 +493,6 @@ public sealed class NumberController : ModalController
         if (prompt is DamageDivisionPrompt d) _split = new DamageSplit(d);
     }
 
-    private static Button StepButton(string text, string tip, Action pressed, string tag)
-    {
-        var button = Button(text, V.NumberStep, pressed, Tokens.NumberStepHeight)
-            .MinSize(Tokens.NumberStepWidth, Tokens.NumberStepHeight).Tip(tip);
-        return Tagged(button, tag);
-    }
-
     protected override void Build(ModalShell shell)
     {
         shell.PanelWidth = Tokens.NumberModalWidth;
@@ -587,6 +588,76 @@ public sealed class NumberController : ModalController
             confirm.Disabled = !CanSubmit();
         }
     }
+}
+
+/// <summary>Which floating mana pays (CR 601.2h): one stepper for each kind of mana, the engine's
+/// own choice filled in, so "Pay" (Space) pays what auto-pay would. The words and the matching are
+/// <see cref="FloatingManaPick"/>'s; the engine judges the answer.</summary>
+public sealed class FloatingManaController(MatchScreen screen, PayManaPrompt prompt) : ModalController(screen, prompt)
+{
+    private readonly FloatingManaPick _pick = new(prompt);
+    private ScrollContainer? _scroll;
+
+    protected override void Build(ModalShell shell)
+    {
+        shell.PanelWidth = Tokens.ManaPickModalWidth;
+        shell.Set(_pick.Eyebrow, _pick.Title);
+        shell.Body.AddChild(PipLine(_pick.CostLine));
+        var rows = VBox(Tokens.DamageRowGap).Expand();
+        var editors = new List<(Label Value, Button Minus, Button Plus)>();
+        var left = PipLine(_pick.LeftLine);
+        for (var i = 0; i < _pick.Rows.Count; i++)
+        {
+            var index = i;
+            var row = _pick.Rows[i];
+            var words = VBox(Tokens.DamageMinimumGap, Label(row.Name, V.Heading, wrap: true)).Expand();
+            if (row.Detail != null) words.AddChild(Label(row.Detail, V.Muted, wrap: true));
+            var value = Tagged(Label("", V.Heading, HorizontalAlignment.Center).MinSize(Tokens.NumberValueWidth, 0), $"value:{i}");
+            var minus = StepButton("-", "One less", () => Step(index, _pick.Minus), $"minus:{i}");
+            var plus = StepButton("+", "One more", () => Step(index, _pick.Plus), $"plus:{i}");
+            var symbol = PipLine(row.Mana, Tokens.ManaPickPip);
+            symbol.CustomMinimumSize = new Vector2(Tokens.ManaPickSymbolWidth, 0);
+            symbol.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            editors.Add((value, minus, plus));
+            rows.AddChild(Panel(V.Info, HBox(Tokens.DamageRowGap, symbol, words, HBox(Tokens.NumberStepGap, minus, value, plus))));
+        }
+        var previousScroll = _scroll?.ScrollVertical ?? 0;
+        shell.Body.AddChild(left);
+        UpdateRows();
+        _scroll = shell.SetScrollableBody(rows, footerGap: 0, maxHeight: Tokens.DamageRowsScrollHeight);
+        // The rows sit between the cost and what is left.
+        shell.Body.MoveChild(_scroll.GetParent(), 1);
+        _scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, previousScroll);
+        shell.AddButton("Pay  ·  Space", V.Primary, () => Submit(_pick.Command()));
+
+        void Step(int index, Func<int, bool> press)
+        {
+            if (press(index)) UpdateRows();
+        }
+
+        void UpdateRows()
+        {
+            for (var i = 0; i < editors.Count; i++)
+            {
+                editors[i].Value.Text = $"{_pick.Spent(i)} of {_pick.Rows[i].Total}";
+                editors[i].Minus.Disabled = !_pick.CanMinus(i);
+                editors[i].Plus.Disabled = !_pick.CanPlus(i);
+            }
+            left.Text = Centred(_pick.LeftLine);
+        }
+    }
+
+    private static string Centred(string text, int pip = Tokens.LogPip) => $"[center]{ManaBbcode.Pips(text.Replace("[", "[lb]"), pip)}[/center]";
+
+    /// <summary>A line of words and mana symbols.</summary>
+    private static RichTextLabel PipLine(string text, int pip = Tokens.LogPip) => new()
+    {
+        BbcodeEnabled = true,
+        FitContent = true,
+        ScrollActive = false,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        Text = Centred(text, pip),
+    };
 }
 
 /// <summary>A yes/no question. Each answer says what it does ("Sacrifice a creature" / "Don't

@@ -48,6 +48,10 @@ public class IntentsTests
         Intents.ChooseX(3).Should().Be(new ChooseXCommand(3));
         Intents.ChooseMode(new ModeOptionDto(2, "third")).Should().Be(new ChooseModeCommand(2));
         Intents.AutoPayMana().Should().BeOfType<ChooseManaCommand>().Which.SourceInstanceIds.Should().BeEmpty();
+        var plan = Intents.PayFloating([new UnitAssignmentDto("u1", "{G}")]).Should().BeOfType<ChooseManaCommand>().Subject;
+        plan.SourceInstanceIds.Should().BeEmpty();
+        plan.Plan!.Activations.Should().BeEmpty();
+        plan.Plan.Assignments.Should().Equal(new UnitAssignmentDto("u1", "{G}"));
         Intents.PayMana([A]).Should().BeOfType<ChooseManaCommand>().Which.SourceInstanceIds.Should().Equal(A);
         Intents.CancelCast().Should().Be(new CancelCastCommand());
         Intents.OrderTriggers([B, A]).Should().BeOfType<OrderTriggersCommand>().Which.StackObjectIdsInOrder.Should().Equal(B, A);
