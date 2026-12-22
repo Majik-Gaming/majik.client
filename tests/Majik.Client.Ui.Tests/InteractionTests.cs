@@ -20,6 +20,7 @@ public class InteractionTests
         { "attackers", PromptSurface.Board },
         { "blockers", PromptSurface.Board },
         { "mana", PromptSurface.Board },
+        { "mana-floating", PromptSurface.ManaUnits },
         { "mulligan", PromptSurface.ModalRow },
         { "bottom", PromptSurface.ModalRow },
         { "library", PromptSurface.Fan },
@@ -59,6 +60,13 @@ public class InteractionTests
             "attackers" => d(nameof(DeclareAttackersCommand)) with { EligibleAttackerIds = [card.InstanceId] },
             "blockers" => d(nameof(DeclareBlockersCommand)) with { AttackerIds = [Guid.NewGuid()], EligibleBlockerIds = [card.InstanceId] },
             "mana" => Make.Dto(nameof(ChooseManaCommand), nameof(CancelCastCommand)),
+            "mana-floating" => Make.Dto(nameof(ChooseManaCommand), nameof(CancelCastCommand)) with
+            {
+                ManaPayment = new ManaPaymentViewDto(null, card.InstanceId, "Grizzly Bears", "{1}{G}", "{0}", true)
+                {
+                    FloatingChoice = new FloatingManaChoiceDto(["u0"], [["{G}", "{1}"]]),
+                },
+            },
             "mulligan" => d(nameof(MulliganCommand)),
             "bottom" => d(nameof(ChooseCardsToBottomCommand)) with { BottomCount = 1 },
             "library" => d(nameof(ChooseLibraryPickCommand)) with { Candidates = [card] },

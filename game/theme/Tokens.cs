@@ -468,6 +468,7 @@ public static class Tokens
     public const int NumberValueWidth = 90, DamageAmountWidth = 136;
     public const int DamageRowGap = 12, DamageMinimumGap = 4;
     public const float DamageRowsScrollHeight = 420;
+    public const int ManaPickModalWidth = 720, ManaPickSymbolWidth = 40, ManaPickPip = 28;
 
     /// <summary>Card move between zones (seconds).</summary>
     public const double MoveSeconds = 0.2;

@@ -24,6 +24,9 @@ public enum PromptSurface
     /// picks, non-card choices).</summary>
     ModalList,
 
+    /// <summary>Which floating mana pays (CR 601.2h): a window with a stepper for each kind.</summary>
+    ManaUnits,
+
     /// <summary>Number entry: X, or damage divided among targets.</summary>
     Number,
 
@@ -45,6 +48,7 @@ public static class PromptSurfaces
         if (prompt.IsEmptyRequired && prompt is not TargetsPrompt) return PromptSurface.Unknown;
         return prompt switch
         {
+            PayManaPrompt { FloatingChoice: not null } => PromptSurface.ManaUnits,
             PriorityPrompt or TargetsPrompt or AttackersPrompt or BlockersPrompt or PayManaPrompt => PromptSurface.Board,
             LibraryPickPrompt => PromptSurface.Fan,
             MulliganPrompt or BottomCardsPrompt or RevealPrompt => PromptSurface.ModalRow,

@@ -205,6 +205,10 @@ public sealed record PayManaPrompt(PromptDto Raw, bool CanCancel) : PromptModel(
     /// <summary>The payer's life total, sent with Phyrexian pips (CR 119.4).</summary>
     public int? LifeTotal => Payment?.LifeTotal;
 
+    /// <summary>CR 601.2h: set when which floating mana pays changes how much of it came from a
+    /// Treasure, so the player chooses; null at every other payment.</summary>
+    public FloatingManaChoiceDto? FloatingChoice => Payment?.FloatingChoice;
+
     /// <summary>What is being paid for: the stack entry it will have, and its card.</summary>
     public (Guid? StackEntryId, Guid SourceCardId)? PaysFor => Payment is { } p ? (p.StackEntryId, p.SourceCardId) : null;
 }

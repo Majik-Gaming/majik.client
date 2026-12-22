@@ -5,6 +5,7 @@ using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Ui.Interaction;
 using Majik.Core.Api.Commands;
+using Majik.Core.Api.Dtos;
 using MatchScreen = Majik.Client.Game.Scenes.Match;
 
 namespace Majik.Client.Game.Debug;
@@ -249,6 +250,13 @@ public partial class UiDriver : Node
             case ChooseModeCommand m:
                 yield return Tagged($"mode:{m.ModeIndex}", $"mode {m.ModeIndex}");
                 break;
+            // The floating-mana window (CR 601.2h): step its rows to the plan's counts, then Pay. An
+            // empty answer pays what it opens with.
+            case ChooseManaCommand floating when prompt is PayManaPrompt { FloatingChoice: not null } choice:
+                if (floating.Plan?.Assignments is { } assignments)
+                    foreach (var s in StepRows(choice, assignments)) yield return s;
+                yield return modalPrimary;
+                break;
             case ChooseManaCommand { SourceInstanceIds.Count: 0 }:
                 yield return primary;
                 break;
@@ -356,6 +364,22 @@ public partial class UiDriver : Node
             {
                 if (ByTag("value" + tag) is not Label l || !int.TryParse(l.Text, out var v) || v == target) return Skip;
                 return ByTag((v < target ? "plus" : "minus") + tag);
+            });
+    }
+
+    /// <summary>Plus and minus on the floating-mana rows until each row spends what the plan does,
+    /// one press at a time, from the counts on screen.</summary>
+    private IEnumerable<Step> StepRows(PayManaPrompt prompt, IReadOnlyList<UnitAssignmentDto> plan)
+    {
+        var want = new FloatingManaPick(prompt).Rows.Select(row => plan.Count(a => row.Keys.Contains(a.Unit))).ToList();
+        int Shown(int row) => ByTag($"value:{row}") is Label l && int.TryParse(l.Text.Split(' ')[0], out var v) ? v : want[row];
+        for (var i = 0; i < 40; i++)
+            yield return new Step("the floating-mana steppers", () =>
+            {
+                var rows = Enumerable.Range(0, want.Count).ToList();
+                if (rows.FirstOrDefault(r => Shown(r) < want[r], -1) is var below and >= 0
+                    && ByTag($"plus:{below}") is BaseButton { Disabled: false } plus) return plus;
+                return rows.FirstOrDefault(r => Shown(r) > want[r], -1) is var above and >= 0 ? ByTag($"minus:{above}") : Skip;
             });
     }
 
@@ -756,7 +780,8 @@ public partial class UiDriver : Node
         ChooseTargetsCommand t => $"Targets[{string.Join(",", t.TargetInstanceIds.Order())}]",
         DeclareAttackersCommand a => $"Attack[{string.Join(",", a.Attackers.Select(x => $"{x.AttackerInstanceId}>{x.DefenderId}").Order())}]",
         DeclareBlockersCommand b => $"Block[{string.Join(",", b.Blockers.Select(x => $"{x.BlockerInstanceId}>{x.AttackerInstanceId}"))}]",
-        ChooseManaCommand m => $"Mana[{string.Join(",", m.SourceInstanceIds.Order())}]",
+        ChooseManaCommand m => $"Mana[{string.Join(",", m.SourceInstanceIds.Order())}" +
+            $"{string.Concat(m.Plan?.Assignments?.OrderBy(a => a.Unit).Select(a => $";{a.Unit}={a.Pays}") ?? [])}]",
         ChooseCardsToBottomCommand b => $"Bottom[{string.Join(",", b.CardInstanceIds.Order())}]",
         ChooseScryCommand s => $"Scry[{string.Join(",", s.ToBottomInstanceIds.Order())}]",
         ChooseSurveilCommand s => $"Surveil[{string.Join(",", s.ToGraveyardInstanceIds.Order())}]",

@@ -140,7 +140,8 @@ public static class MatchViewBuilder
             DamageDivisionPrompt d => None with { Selectable = d.Targets.Select(t => t.TargetId).ToHashSet() },
             // CR 103.4 — the bottom prompt asks for cards from the viewer's own hand.
             BottomCardsPrompt => None with { HandSelectable = true },
-            PayManaPrompt => None with { ManaSources = true },
+            // With a choice of floating mana no permanent can be chosen: nothing is lit.
+            PayManaPrompt m => None with { ManaSources = m.FloatingChoice is null },
             _ => None,
         };
     }

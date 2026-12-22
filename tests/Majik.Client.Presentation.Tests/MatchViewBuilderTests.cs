@@ -251,6 +251,29 @@ public class MatchViewBuilderTests
         prompt.CanCancel.Should().BeTrue();
     }
 
+    // CR 601.2h: with a choice of floating mana the prompt is answered in its own window, so no
+    // permanent on the board is lit to be picked.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PayMana_LightsSources_OnlyWithoutAChoiceOfFloatingMana(bool choice)
+    {
+        var prompt = Classify(Prompt(nameof(ChooseManaCommand)) with
+        {
+            ManaPayment = new ManaPaymentViewDto(null, Guid.NewGuid(), "Grizzly Bears", "{1}{G}", "{0}", true)
+            {
+                FloatingChoice = choice ? new FloatingManaChoiceDto(["u0"], [["{G}", "{1}"]]) : null,
+            },
+        }).Should().BeOfType<PayManaPrompt>().Subject;
+
+        var forest = Land("Forest") with { ProducedManaColors = "G" };
+        var state = State(Me, Player(Me, "Me", battlefield: Zone(forest)), Player(Bot, "Bot"));
+
+        (prompt.FloatingChoice != null).Should().Be(choice);
+        MatchViewBuilder.Build(state, Me, prompt).You.Battlefield.Single().Highlight
+            .Should().Be(choice ? CardHighlight.None : CardHighlight.Selectable);
+    }
+
     [Fact]
     public void PayMana_NothingPaidYet_OrNoView()
     {

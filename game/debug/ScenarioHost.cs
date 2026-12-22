@@ -14,6 +14,7 @@ using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session;
 using Majik.Client.Session.Scripting;
 using Majik.Client.Ui.Board;
+using Majik.Client.Ui.Interaction;
 using Majik.Client.Ui.Layout;
 using Majik.Client.Ui.Scenario;
 using Majik.Core.Api.Commands;
@@ -211,6 +212,7 @@ public partial class ScenarioHost : Node
         "drive-damage-division" => DriveDamageDivision(op),
         "drive-turn-up" => DriveTurnUp(op),
         "drive-declaration-review" => DriveDeclarationReview(op),
+        "drive-floating-mana" => DriveFloatingMana(op),
         "texts" => Ok(Texts()),
         "refuse-next" => RefuseNext(op),
         "search-again" => SearchAgain(),
@@ -328,10 +330,11 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block")
+        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana")
         {
             var (session, options) = position switch
             {
+                "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
                 "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
                 _ => DeclarationReviewPosition.Start(seed),
@@ -385,6 +388,7 @@ public partial class ScenarioHost : Node
         switch (name)
         {
             case "autoPayMana": s.AutoPayMana = value; break;
+            case "fullControl": s.FullControl = value; break;
             default: return Fail($"unknown setting '{name}' (known: autoPayMana)");
         }
         Remember(_actions, $"setting {name} = {value}");
@@ -482,6 +486,19 @@ public partial class ScenarioHost : Node
             return null;
         }
         return FinishDriver(op.Driver);
+    }
+
+    // The click-driven games' driver on the floating-mana window: another choice than it opens with,
+    // made by presses on its rows and on Pay.
+    private JsonObject? DriveFloatingMana(Op op)
+    {
+        if (op.Driver != null) return FinishDriver(op.Driver);
+        if (Match is not { } match || match.Vm.CurrentPrompt is not PayManaPrompt { FloatingChoice: not null } prompt)
+            return Fail("no floating-mana prompt");
+        var pick = new FloatingManaPick(prompt);
+        if (!Enumerable.Range(0, pick.Rows.Count).Any(pick.Plus)) return Fail("the floating-mana prompt has one choice");
+        StartDriver(op, match, prompt, pick.Command());
+        return null;
     }
 
     private void StartDriver(Op op, MatchScreen match, PromptModel prompt, GameCommand command)
@@ -585,6 +602,8 @@ public partial class ScenarioHost : Node
             ["id"] = p.Id.ToString(),
             ["name"] = p.Name,
             ["life"] = p.Life,
+            // The floating mana, as counts in W, U, B, R, G, C order.
+            ["pool"] = new JsonArray(p.Mana.White, p.Mana.Blue, p.Mana.Black, p.Mana.Red, p.Mana.Green, p.Mana.Colorless + p.Mana.Generic),
             ["handCount"] = p.HandCount,
             ["hand"] = you ? Cards(p.Hand) : new JsonArray(),
             ["battlefield"] = Cards(p.Lands.Concat(p.NonLands)),
