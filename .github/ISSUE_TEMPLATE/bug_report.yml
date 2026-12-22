@@ -81,5 +81,5 @@ body:
         `game-<date>.txt` (written by "Save the log to a file", offered on the game-over screen when the game
         failed or stopped making progress) and `prompt-defect-<date>.json` (written when a question could not be answered).
         After any other game, you can copy the text from "Review the game log" on the game-over screen.
-        **Read a log before you attach it: it can hold the cards in your deck, your deck's name, your online name
-        and the other players' names.**
+        **Read a log before you attach it: it can hold the cards in your deck, your deck's name, your online name,
+        the other players' names and your Windows user name (in file paths).**
