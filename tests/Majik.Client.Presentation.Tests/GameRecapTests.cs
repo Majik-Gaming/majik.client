@@ -169,6 +169,169 @@ public class GameRecapTests
         (r.SpellsCast, r.CardsDrawn, r.Turns).Should().Be((1, 1, 9));
     }
 
+    // The engine may announce all the damage of a step, then one life change for each player: the
+    // tests below name the losses in that order.
+    private void Priority() => _session.Event("PriorityReceivedEvent", new { playerId = Me });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void DamageToBothPlayers_ThenBothLosses_NamesTheLosersAttacker(bool botLoses, bool botsLossFirst)
+    {
+        Damage(Me, 2, "Goblin Guide");
+        Damage(Bot, 4, "Monastery Swiftspear");
+        var (mine, bots) = botLoses ? (5, 0) : (0, 5);
+        if (botsLossFirst) Life(Bot, bots + 4, bots);
+        Life(Me, mine + 2, mine);
+        if (!botsLossFirst) Life(Bot, bots + 4, bots);
+        Board(mine, bots);
+
+        var r = End(botLoses ? GameOutcome.Won : GameOutcome.Lost);
+
+        r.Ending.Should().Be(EndingKind.Damage);
+        r.FinalBlow!.SourceName.Should().Be(botLoses ? "Monastery Swiftspear" : "Goblin Guide");
+    }
+
+    [Fact]
+    public void TwoHits_ThenOneLossOfTheTotal_NamesTheLastHit_AndLogsOneLifeLine()
+    {
+        Damage(Bot, 3, "Goblin Guide");
+        Damage(Bot, 4, "Monastery Swiftspear");
+        Life(Bot, 7, 0);
+        Board(20, 0);
+
+        var r = End(GameOutcome.Won);
+
+        r.Ending.Should().Be(EndingKind.Damage);
+        r.Line.Should().Be("Monastery Swiftspear attacked for 4.");
+        r.DamageDealt.Should().Be(7);
+        r.BiggestHit!.Amount.Should().Be(4);
+        _vm.Log.Select(l => l.Text).Where(t => t.Contains("damage") || t.Contains("life")).Should().Equal(
+            "Goblin Guide deals 3 damage to Bot",
+            "Monastery Swiftspear deals 4 damage to Bot",
+            "Bot's life: 7 → 0");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALifeGain_BetweenTheDamageAndTheLoss_DoesNotHideTheDamage(bool gainIsTheLosers)
+    {
+        Damage(Bot, 7, "Monastery Swiftspear");
+        if (gainIsTheLosers) Life(Bot, 4, 6);
+        else Life(Me, 10, 17);
+        Life(Bot, gainIsTheLosers ? 6 : 4, 0);
+        Board(17, 0);
+
+        End(GameOutcome.Won).Ending.Should().Be(EndingKind.Damage);
+    }
+
+    // Infect (CR 702.90b): damage to a player that takes no life. The player's later loss is what it is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DamageThatTookNoLife_DoesNotMakeALaterLossDamage(bool paid)
+    {
+        Damage(Bot, 2, "Blighted Agent");
+        Priority();
+        if (paid) _session.Event("LifePaidEvent", new { playerId = Bot, amount = 2 });
+        Life(Bot, 2, 0);
+        Board(20, 0);
+
+        var r = End(GameOutcome.Won);
+
+        r.Ending.Should().Be(EndingKind.LifeLoss);
+        r.FinalBlow.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("PriorityReceivedEvent")]
+    [InlineData("StepStartedEvent")]
+    [InlineData("TurnStartedEvent")]
+    public void DamageWaitsForItsLifeChange_OnlyUntilPlayGoesOn(string next)
+    {
+        Damage(Bot, 2, "Blighted Agent");
+        _session.Event(next, new { playerId = Me, step = "EndCombat", turn = 7 });
+        Life(Bot, 2, 0);
+        Board(20, 0);
+
+        End(GameOutcome.Won).Ending.Should().Be(EndingKind.LifeLoss);
+    }
+
+    private static readonly Guid Second = Guid.NewGuid();
+    private static readonly Guid Third = Guid.NewGuid();
+
+    private void Table(int mine, int bot, int second, int third, params Majik.Core.Api.Dtos.CommanderDamageDto[] onBot) =>
+        _session.State = State(Me, Player(Me, "You", mine, library: Library),
+            Player(Bot, "Bot — Burn", bot, library: Library) with { CommanderDamage = onBot }, turn: 7) with
+        {
+            Players =
+            [
+                Player(Me, "You", mine, library: Library) with
+                {
+                    Commanders = [new(Akroma, "Akroma, Angel of Wrath", [], 0, "{0}")],
+                },
+                Player(Bot, "Bot — Burn", bot, library: Library) with { CommanderDamage = onBot },
+                Player(Second, "Sam — Elves", second, library: Library),
+                Player(Third, "Kim — Goblins", third, library: Library),
+            ],
+            LethalCommanderDamage = 21,
+        };
+
+    private static readonly Guid Akroma = Guid.NewGuid();
+
+    private void Lost(Guid player) => _session.Event("PlayerLostEvent", new { playerId = player });
+
+    // Four seats, everyone attacked in one step and all three others lose at once; the recap tells of
+    // whoever the engine named last.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FourSeats_SimultaneousLosses_NameTheLastLosersAttacker(bool reversed)
+    {
+        Damage(Bot, 3, "Goblin Guide");
+        Damage(Second, 4, "Monastery Swiftspear");
+        Damage(Third, 5, "Serra Angel");
+        Damage(Me, 1, "Llanowar Elves");
+        Guid[] order = reversed ? [Third, Second, Bot] : [Bot, Second, Third];
+        foreach (var p in order) Life(p, p == Bot ? 3 : p == Second ? 4 : 5, 0);
+        Life(Me, 20, 19);
+        foreach (var p in order) Lost(p);
+        Table(19, 0, 0, 0);
+
+        var r = End(GameOutcome.Won);
+
+        r.Ending.Should().Be(EndingKind.Damage);
+        r.FinalBlow!.SourceName.Should().Be(reversed ? "Goblin Guide" : "Serra Angel");
+    }
+
+    [Fact]
+    public void FourSeats_CommanderDamage_AfterOneLifeChangeForSeveralHits_NamesTheCommander()
+    {
+        Damage(Bot, 3, "Akroma, Angel of Wrath");
+        Damage(Bot, 2, "Goblin Guide");
+        Damage(Second, 2, "Goblin Guide");
+        Life(Second, 2, 0);
+        Life(Bot, 30, 25);
+        Lost(Second);
+        Lost(Bot);
+        Table(20, 25, 0, 20, new Majik.Core.Api.Dtos.CommanderDamageDto(Akroma, 21));
+
+        var r = End(GameOutcome.Won);
+
+        r.Ending.Should().Be(EndingKind.CommanderDamage);
+        r.FinalBlow!.SourceName.Should().Be("Akroma, Angel of Wrath");
+    }
+
+    [Fact]
+    public void FourSeats_ADraw_DoesNotSayBoth()
+    {
+        Table(0, 0, 0, 0);
+        End(GameOutcome.Draw).Line.Should().Be("The last players lost at the same time.");
+    }
+
     [Fact]
     public void NoRecap_BeforeTheGameEnds() => _vm.Recap(200).Should().BeNull();
 }

@@ -114,3 +114,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   counters from `CounterAddedEvent`), an empty library, a concession (`MatchViewModel.YouConceded`)
   or an unexplained loss say so in the line under the word, never a guessed card. Gallery 70-73
   (`DemoGames` event streams).
+  A life loss counts as damage when that player was damaged and has not yet lost or paid life for it.
+  Each player waits separately, because the engine may announce the damage to everyone before any life
+  change, and one change may cover several hits. A life gain does not end the wait; the next priority,
+  step or turn does (damage that took no life, such as infect).
