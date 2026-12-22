@@ -7,8 +7,8 @@ not this file**; change this file only to change a rule.
 
 Board, agents, merging and the umbrella rules: [`../CLAUDE.md`](../CLAUDE.md). Engine
 rules: [`../majik.core/CLAUDE.md`](../majik.core/CLAUDE.md). Design:
-`../docs/superpowers/specs/2026-11-27-godot-desktop-client-design.md`; plan (the "Shared
-interfaces" block is authoritative): `../docs/superpowers/plans/2026-11-27-godot-desktop-client-m1.md`.
+`../docs/superpowers/specs/2026-11-27-godot-desktop-client-design.md`; plan:
+`../docs/superpowers/plans/2026-11-27-godot-desktop-client-m1.md`. The code decides; the plan is history.
 
 ## Build and test ([testing](docs/reference/testing.md))
 
