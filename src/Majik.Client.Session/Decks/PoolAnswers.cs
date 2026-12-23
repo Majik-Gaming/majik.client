@@ -116,13 +116,15 @@ public sealed class PoolAnswers
 
     /// <summary>The cards a Commander deck with this commander may not hold, each with the engine's
     /// reason: one deck check of the whole pool, one copy each, the commander marked. Null for no
-    /// commander yet. Asked once for each commander.</summary>
+    /// commander yet. That answer and the newest commander's are kept; one is some 25,000 messages
+    /// (7 to 9 MB), too much to keep for every commander looked at.</summary>
     public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(string? commander)
     {
         var key = commander ?? "";
         lock (_gate)
         {
             if (_notAllowed.TryGetValue(key, out var known) && !known.IsFaulted) return known;
+            foreach (var older in _notAllowed.Keys.Where(k => k.Length > 0).ToList()) _notAllowed.Remove(older);
             return _notAllowed[key] = Below(() => NotAllowed(commander));
         }
     }

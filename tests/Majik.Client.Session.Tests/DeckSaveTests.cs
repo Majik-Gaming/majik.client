@@ -172,9 +172,25 @@ public sealed class DeckSaveTests : IDisposable
 
         library.Invoking(l => l.Save(New("G", new DeckListLine(DeckListParser.MaxCards + 1, "Forest")), null)).Should().Throw<IOException>();
         library.Invoking(l => l.Save(New("G", new DeckListLine(0, "Forest")), null)).Should().Throw<IOException>();
+        library.Invoking(l => l.Save(New("G") with { FormatId = "nosuch" }, null)).Should().Throw<IOException>();
+        library.Invoking(l => l.Save(New("G") with { Commanders = [" "] }, null)).Should().Throw<IOException>();
         library.Invoking(l => l.Save(New("   "), null)).Should().Throw<ArgumentException>();
 
         (Directory.Exists(_folder) ? Directory.GetFiles(_folder) : []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ANewDeck_NeverTakesTheFileOfAnother_WhateverIdItCarries()
+    {
+        var library = new DeckLibrary(_folder);
+        var held = library.Save(New("G", new DeckListLine(1, "Forest")), null);
+
+        var copy = library.Save(held with { Main = [] }, null);
+        var nameless = library.Save(held with { Id = "" }, null);
+
+        new[] { held.Id, copy.Id, nameless.Id }.Should().OnlyHaveUniqueItems();
+        Read(held.Id).Main.Should().Equal(new DeckListLine(1, "Forest"));
+        library.Decks.Select(d => d.Name).Should().Equal("G", "G 2", "G 3");
     }
 
     [Fact]

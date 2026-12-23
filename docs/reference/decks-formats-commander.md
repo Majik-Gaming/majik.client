@@ -99,13 +99,15 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - `CardBrowser` (`Shared` is a task: built once, off the main thread): names, type lines and the
     rules text of every face, folded by `CardNames.Fold`. `Search(CardQuery)` reads only the index
     and is run off the main thread. Every word typed is in name, type or text, a quoted run is one
-    phrase; a name that starts with what was typed comes first, then a word of it, then holding it.
+    phrase; a name that starts with what was typed comes first, then a word of it, then a name holding it or
+    every word typed.
   - `PoolAnswers.Shared`, the engine's answers for the whole pool, on below-normal threads.
     `Playable(seats)` never waits: the cards no name-only rule refuses
     (`CardImplementation.RefusalOf`), then confirmed 200 at a time as a game builds them
     (`DeckSupport`, whose cache they fill). `NotAllowedWith(commander)` is one
     `DeckValidator.Check` with the whole pool as the deck; a card named by a colour identity, ban,
-    legality or not-a-deck-card problem is not allowed, with that message.
+    legality or not-a-deck-card problem is not allowed, with that message. Kept for no commander and
+    for the newest one only (7 to 9 MB each).
   - `DeckEdit`: each edit is a new `SavedDeck`; the commander is a line of the main deck
     (CR 903.5a), and removing the line removes the mark.
   - `DeckVerdict` runs `DeckImport.Check(SavedDeck, ...)` off the main thread: one running, one

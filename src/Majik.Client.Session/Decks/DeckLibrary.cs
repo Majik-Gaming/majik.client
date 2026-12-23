@@ -115,7 +115,8 @@ public sealed class DeckLibrary
     /// <paramref name="was"/>, or is gone or unreadable, the edit is kept as a new deck with a
     /// number after its name. The returned deck (its id and name may be new) is the
     /// <paramref name="was"/> of the next save.</summary>
-    /// <param name="was">The deck as this run last read or saved it; null for a new one.</param>
+    /// <param name="was">The deck as this run last read or saved it; null for a new one, which
+    /// always gets a file of its own, whatever id it carries.</param>
     /// <exception cref="ArgumentException">The name is empty.</exception>
     /// <exception cref="IOException">It could not be written, or the next start could not read it.</exception>
     /// <exception cref="UnauthorizedAccessException">It could not be written.</exception>
@@ -124,18 +125,15 @@ public sealed class DeckLibrary
         ArgumentNullException.ThrowIfNull(deck);
         var name = DeckName.Clean(deck.Name);
         if (name.Length == 0) throw new ArgumentException("A deck needs a name.", nameof(deck));
-        if (!Sound(deck.Main) || !Sound(deck.Sideboard)) throw new IOException("This deck is too large to be saved.");
-        deck = deck with { Name = name };
-        if (was == null) return Write(deck with { Name = Free(name, deck.Id) });
+        if (!Sound(deck.FormatId, deck.Commanders, deck.Main, deck.Sideboard))
+            throw new IOException("This deck holds something a saved deck can't, so it was not saved.");
+        var id = Guid.NewGuid().ToString("N");
+        if (was == null) return Write(deck with { Id = id, Name = Free(name, id) });
 
         SavedDeck? held;
         try { held = Current(was.Id); }
         catch (IOException) { held = null; }
-        if (held == null || !SameCards(held, was))
-        {
-            var id = Guid.NewGuid().ToString("N");
-            return Write(deck with { Id = id, Name = Numbered(name, id) });
-        }
+        if (held == null || !SameCards(held, was)) return Write(deck with { Id = id, Name = Numbered(name, id) });
         // A name given by another run stands unless this edit gave one.
         var wanted = name == was.Name ? held.Name : name;
         return Write(deck with { Id = held.Id, Name = Free(wanted, held.Id) });
@@ -212,9 +210,8 @@ public sealed class DeckLibrary
             }
             var read = JsonSerializer.Deserialize<DeckFile>(text, Json);
             var name = DeckName.Clean(read?.Name);
-            if (read is not { Version: Version } || name.Length == 0 || MatchFormat.Find(read.Format ?? "") == null
-                || !Sound(read.Main) || !Sound(read.Sideboard ?? [])
-                || (read.Commanders ?? []).Any(string.IsNullOrWhiteSpace))
+            if (read is not { Version: Version } || name.Length == 0
+                || !Sound(read.Format, read.Commanders ?? [], read.Main, read.Sideboard ?? []))
             {
                 _problems[id] = new(file, unreadable);
                 return;
@@ -228,6 +225,11 @@ public sealed class DeckLibrary
             _problems[id] = new(file, unreadable);
         }
     }
+
+    // What a file may hold; read and written by the same rule, so nothing saved is unreadable later.
+    private static bool Sound(string? format, IReadOnlyList<string> commanders, IReadOnlyList<DeckListLine>? main,
+        IReadOnlyList<DeckListLine>? sideboard) =>
+        MatchFormat.Find(format) != null && !commanders.Any(string.IsNullOrWhiteSpace) && Sound(main) && Sound(sideboard);
 
     private static bool Sound(IReadOnlyList<DeckListLine>? lines) =>
         lines != null && lines.All(l => l is { Count: > 0 and <= DeckListParser.MaxCards } && !string.IsNullOrWhiteSpace(l.Name))

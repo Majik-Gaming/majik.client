@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Majik.Core.CardData;
 using Majik.Core.Rules;
@@ -51,14 +50,14 @@ public sealed partial class CardBrowser
     public IndexedCard? Find(string name) => _cards.GetValueOrDefault(name);
 
     /// <summary>The names of the cards that match: first those whose name starts with what was
-    /// typed, then those with a word of the name that does, then those whose name holds it, then
-    /// the rest; by name within each.</summary>
+    /// typed, then those with a word of the name that does, then those whose name holds it or every
+    /// word of it, then the rest; by name within each.</summary>
     /// <exception cref="OperationCanceledException">A newer search replaces this one.</exception>
     public IReadOnlyList<string> Search(CardQuery query, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         cancel.ThrowIfCancellationRequested();
-        var words = Words().Matches(CardNames.Fold(Sound(query.Text ?? "")))
+        var words = Words().Matches(CardNames.Fold(query.Text ?? ""))
             .Select(m => m.Groups["phrase"].Success ? m.Groups["phrase"].Value.Trim() : m.Value)
             .Where(w => w.Length > 0)
             .ToArray();
@@ -77,30 +76,24 @@ public sealed partial class CardBrowser
             if (query.Among != null && !query.Among.Contains(card.Name)) continue;
             if (query.Except != null && query.Except.ContainsKey(card.Name)) continue;
             if (!HasAll(entry.Text, words)) continue;
-            ranks[Rank(entry.Text.AsSpan(0, entry.NameLength), typed)].Add(card.Name);
+            ranks[Rank(entry.Text.AsSpan(0, entry.NameLength), typed, words)].Add(card.Name);
         }
         return ranks.SelectMany(r => r).ToList();
     }
 
-    // Half a surrogate pair (a paste can end in one) is no text to fold.
-    private static string Sound(string typed)
-    {
-        var sound = new StringBuilder(typed.Length);
-        foreach (var rune in typed.EnumerateRunes()) sound.Append(rune.ToString());
-        return sound.ToString();
-    }
-
-    private static bool HasAll(string text, string[] words)
+    private static bool HasAll(ReadOnlySpan<char> text, string[] words)
     {
         foreach (var word in words)
             if (!text.Contains(word, StringComparison.Ordinal)) return false;
         return true;
     }
 
-    private static int Rank(ReadOnlySpan<char> name, string typed)
+    private static int Rank(ReadOnlySpan<char> name, string typed, string[] words)
     {
         var at = name.IndexOf(typed, StringComparison.Ordinal);
-        if (at <= 0) return at == 0 ? 0 : 3;
+        if (at == 0) return 0;
+        // "fire ice" is the name of Fire // Ice, though not letter for letter.
+        if (at < 0) return HasAll(name, words) ? 2 : 3;
         while (at > 0)
         {
             if (!char.IsLetterOrDigit(name[at - 1])) return 1;

@@ -93,8 +93,8 @@ public class PoolAnswersTests
         DeckSupport.Unsupported(names.Take(50), 4).Should().BeEmpty();
     }
 
-    // #4817: a card can be proved for two players and not for more. No card of the pool that is
-    // otherwise playable is today, so the engine's answer is scripted (as in DeckLibraryTests).
+    // #4817: a card can be proved for two players and not for more. Which cards are changes with
+    // the engine, down to none, so the engine's answer is scripted (as in DeckLibraryTests).
     [Fact]
     public async Task ACardRefusedAtFourSeats_IsOfferedForTwo_AndNotForFour_AndTheDecksVerdictChanges()
     {
@@ -193,9 +193,17 @@ public class PoolAnswersTests
     }
 
     [Fact]
-    public void TheAnswerForACommander_IsAskedOnce()
+    public void TheAnswers_ForNoCommander_AndForTheNewest_AreKept_AndNoOthers()
     {
-        PoolAnswers.Shared.NotAllowedWith("Ghalta, Primal Hunger")
-            .Should().BeSameAs(PoolAnswers.Shared.NotAllowedWith("Ghalta, Primal Hunger"));
+        var answers = new PoolAnswers(() => ["Forest"], _ => false, (_, _) => []);
+        var none = answers.NotAllowedWith(null);
+        var first = answers.NotAllowedWith("Ghalta, Primal Hunger");
+        answers.NotAllowedWith("ghalta, primal hunger").Should().BeSameAs(first);
+
+        var second = answers.NotAllowedWith("Isamaru, Hound of Konda");
+
+        answers.NotAllowedWith("Isamaru, Hound of Konda").Should().BeSameAs(second);
+        answers.NotAllowedWith(null).Should().BeSameAs(none);
+        answers.NotAllowedWith("Ghalta, Primal Hunger").Should().NotBeSameAs(first, "each holds thousands of messages");
     }
 }

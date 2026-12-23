@@ -50,18 +50,33 @@ internal static partial class CardNames
         return index;
     }
 
-    /// <summary>Lower case with accents off and "ae" for the ligature: how a name is looked up,
-    /// and how the deck builder's search reads names, types and rules text.</summary>
+    /// <summary>Lower case with accents off, "ae" for the ligature and a straight apostrophe for a
+    /// curly one: how a name is looked up, and how the deck builder's search reads names, types and
+    /// rules text. Takes any text: a paste may hold characters that are none.</summary>
     internal static string Fold(string name)
     {
         var folded = new StringBuilder(name.Length);
-        foreach (var c in name.Normalize(NormalizationForm.FormD))
+        foreach (var c in Decomposed(name))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
             if (c is 'Æ' or 'æ') folded.Append("ae");
+            else if (c is '\u2018' or '\u2019') folded.Append('\'');
             else folded.Append(char.ToLowerInvariant(c));
         }
         return folded.ToString();
+    }
+
+    private static string Decomposed(string text)
+    {
+        try { return text.Normalize(NormalizationForm.FormD); }
+        // Half a surrogate pair (a paste cut inside one) or a code point that is no character.
+        catch (ArgumentException)
+        {
+            var sound = new StringBuilder(text.Length);
+            foreach (var rune in text.EnumerateRunes())
+                if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.OtherNotAssigned) sound.Append(rune.ToString());
+            return sound.ToString().Normalize(NormalizationForm.FormD);
+        }
     }
 
     [GeneratedRegex(@"\s*/+\s*")]

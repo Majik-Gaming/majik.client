@@ -20,6 +20,7 @@ public class CardBrowserTests
     [InlineData("aether vial", "Aether Vial")]
     [InlineData("AETHER VIAL", "Aether Vial")]
     [InlineData("fire ice", "Fire // Ice")]
+    [InlineData("urza\u2019s tower", "Urza's Tower")]
     [InlineData("Fire // Ice", "Fire // Ice")]
     [InlineData("insectile aberration", "Delver of Secrets // Insectile Aberration")]
     public void AName_IsFound_HoweverItIsTyped(string typed, string card) => Find(typed).Should().Contain(card);
@@ -34,14 +35,13 @@ public class CardBrowserTests
         var phrase = Find("\"draw a card\"");
         phrase.Should().NotBeEmpty().And.OnlyContain(n => Has(n, "draw a card"));
         phrase.Count.Should().BeLessThan(Find("draw a card").Count);
-
     }
 
     private static bool Has(string name, string word)
-        {
-            var row = Row(name);
-            return string.Join('\n', new[] { row.Name, row.TypeLine, row.OracleText }.Concat(row.Faces.Select(f => f.OracleText)))
-                .Contains(word, StringComparison.OrdinalIgnoreCase);
+    {
+        var row = Row(name);
+        return string.Join('\n', new[] { row.Name, row.TypeLine, row.OracleText }.Concat(row.Faces.Select(f => f.OracleText)))
+            .Contains(word, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -61,6 +61,8 @@ public class CardBrowserTests
     [InlineData("\"draw")]
     [InlineData("[")]
     [InlineData("bolt\uD83D")]
+    [InlineData("bolt\uFFFE")]
+    [InlineData("\0")]
     public void StrayCharacters_DoNotThrow(string typed) => FluentActions.Invoking(() => Find(typed)).Should().NotThrow();
 
     [Fact]
@@ -78,6 +80,9 @@ public class CardBrowserTests
         var inNames = found.TakeWhile(n => n.Contains("bolt", StringComparison.OrdinalIgnoreCase)).Count();
         found.Skip(inNames).Should().NotBeEmpty().And.OnlyContain(n => !n.Contains("bolt", StringComparison.OrdinalIgnoreCase));
         At("Bolt Bend").Should().BeLessThan(At("Bolt of Keranos"), "within a group, by name");
+        Find("fire ice").TakeWhile(n => n != "Fire // Ice").Should()
+            .OnlyContain(n => n.Contains("fire", StringComparison.OrdinalIgnoreCase) && n.Contains("ice", StringComparison.OrdinalIgnoreCase),
+                "a name with every word comes before a card that only has them in its text");
     }
 
     // The pool keeps no rules text of its own for a card of several faces.
