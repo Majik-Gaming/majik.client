@@ -213,6 +213,9 @@ public partial class PreviewPanel : Control
     /// card rising on hover is never covered); null when nothing is shown.</summary>
     public Func<Control, Rect2>? AnchorRect { get; set; }
 
+    /// <summary>The card the preview stands beside.</summary>
+    public Control? Beside => _anchor;
+
     /// <summary>What the preview shows changed (its text may have moved).</summary>
     public event Action? Changed;
 

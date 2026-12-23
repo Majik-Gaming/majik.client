@@ -79,6 +79,11 @@ public abstract class PromptController : IBoardOverlay
 
     public virtual bool PlayerChosen(Guid playerId) => false;
 
+    /// <summary>Whether this prompt has picked <paramref name="permanentId"/>: the board draws the picked
+    /// members of a pile apart, so the next one can be clicked (<c>Ui.Board.LandGroups</c>). Every
+    /// controller says, so a new multi-pick cannot leave permanents under a pile.</summary>
+    public abstract bool Picked(Guid permanentId);
+
     /// <summary>A status line for a player plate (e.g. "Taking up to 3"), or null.</summary>
     public virtual string? PlateStatus(Guid playerId) => null;
 
@@ -164,6 +169,8 @@ public abstract class PromptController : IBoardOverlay
 /// <summary>No prompt for you: the engine or the bot is acting.</summary>
 public sealed class WaitingController(MatchScreen screen) : PromptController(screen)
 {
+    public override bool Picked(Guid permanentId) => false;
+
     public override void Enter()
     {
         var v = View;

@@ -29,8 +29,17 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   height: every row first gets its minimum (`Tokens.FrontRowMin`, `CompactRowMin`, `LandRowMin`, or
   `LandRowMinShared` beside a half row), then the spare goes to the creature rows up to `FrontRowMax`,
   then the half rows up to `CompactRowMax`, then the lands (the shorter side catching up first, so the
-  combat line stays centred). Identical permanents pile with a count (`LandGroups`, keyed by name,
-  highlight and tapped: tapped and untapped piles are separate). A crowded opponent land row may tighten
+  combat line stays centred). Identical permanents pile with a count (`LandGroups`): the key is
+  everything that tells two apart (name, highlight, tapped, a creature's summoning sickness, P/T,
+  keywords, abilities, owner and chosen words, and the stack objects targeting it), and one with
+  counters or attachments never piles.
+- Picking from a pile (#354192704): what the active prompt has picked (`IBoardOverlay.Picked`, which
+  every `PromptController` must state) leaves the pile for a pile of its own, right of the rest,
+  drawn chosen with "3 of 7". So a click or Enter on the rest takes the next member (keyboard focus
+  stays on the rest), and one on the picked pile gives one back. A pile draws its top card and the
+  sliver behind it; the others are identical and come up as these leave. The hover preview of a split
+  pile stands beside both halves and clear of your plate. There is no way to open a pile: members
+  that differ are never in one. Guards: `PromptReach` (under a pile), `PileScenarios`. A crowded opponent land row may tighten
   the hidden hand (`HiddenHandLayout` `tight`, `TightStep`) when that shows more of each land. Quiet
   markers show where the planeswalker spot (dashed outline) and the half row (a faint rail) are
   (`BoardView.Markers`, `Tokens.SpotMarker`, `Rail*`). Audit rule `badge-apart` (hard, #38): a board

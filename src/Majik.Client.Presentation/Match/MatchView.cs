@@ -260,6 +260,11 @@ public sealed record CardView(
     bool IsCommander = false,
     IReadOnlyList<KeywordDto>? KeywordDetails = null)
 {
+    /// <summary>What else the snapshot says about this permanent that sets it apart from another of
+    /// the same name (owner, chosen name or creature type, super- and subtypes): identical
+    /// permanents only pile when it matches.</summary>
+    public string Facts { get; init; } = "";
+
     /// <summary>The engine refuses this card (#52): it is never offered to cast or play, whatever
     /// the mana or the timing. Not the same as a card that can't be cast right now.</summary>
     public bool IsRefused => NotPlayable != null;

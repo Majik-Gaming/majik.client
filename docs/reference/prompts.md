@@ -96,7 +96,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   or Cancel / Esc (gallery 43d). While picking, Enter or Space on a focused lit source picks it
   (Space elsewhere pays), and the info line lists what each chosen source can make against the
   engine's cost (`Ui.Interaction.ManaPick`: "Chosen 2: Forest {G}, Treasure {W}/{U}/{B}/{R}/{G} ·
-  cost {1}{G}"; no client judgement of what pays; gallery 43e).
+  cost {1}{G}"; no client judgement of what pays; gallery 43e). Identical picks are counted
+  ("5× Treasure {W}/{U}/{B}/{R}/{G}"). Picking several identical permanents: see the pile rules in
+  [table-layout](table-layout.md).
 - Which floating mana pays (CR 601.2h, engine #6868): a prompt with `ManaPayment.FloatingChoice`
   always stops, also with "Pay mana automatically" on, and is answered in its own window
   (`Ui.Interaction.FloatingManaPick`, surface `ManaUnits`): "Which mana do you spend?", the cost,

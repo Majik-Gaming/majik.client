@@ -330,11 +330,12 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana")
+        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "treasure-pile")
         {
             var (session, options) = position switch
             {
                 "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
+                "treasure-pile" => Majik.Client.Session.Scripting.TreasurePilePosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
                 "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
                 _ => DeclarationReviewPosition.Start(seed),
@@ -673,6 +674,7 @@ public partial class ScenarioHost : Node
                     GlowColour = n.GlowColourName,
                     Dim = n.IsDim,
                     Tapped = n.Card?.Tapped ?? false,
+                    Pile = n.PileLabel,
                 });
             Add(m.YourPlate.LifeRing, ScreenNodeKind.Plate, "You", s => s with { Owner = "you" });
             Add(m.ShownPlate.LifeRing, ScreenNodeKind.Plate, vm == null ? "Opponent" : m.Shown.ShortName, s => s with { Owner = "opponent" });

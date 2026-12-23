@@ -508,6 +508,8 @@ public class EngineAdoptionTests
         ManaPick.ChosenLine([("Forest", "G"), ("Treasure", "WUBRG")], "{1}{G}")
             .Should().Be("Chosen 2: Forest {G}, Treasure {W}/{U}/{B}/{R}/{G}  ·  cost {1}{G}");
         ManaPick.ChosenLine([("Forest", "G")], null).Should().Be("Chosen 1: Forest {G}");
+        ManaPick.ChosenLine([("Treasure", "WU"), ("Forest", "G"), ("Treasure", "WU")], null)
+            .Should().Be("Chosen 3: 2× Treasure {W}/{U}, Forest {G}");
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Majik.Client.Presentation.Match;
+using Majik.Client.Ui.Board;
 using Majik.Client.Presentation.Prompts;
 using Majik.Core.Api.Dtos;
 
@@ -24,7 +25,8 @@ public sealed record Unreachable(string PromptKind, string? Card, string Choice,
 /// Presentation / Ui model the match screen draws (<see cref="PromptSurfaces"/>,
 /// <see cref="PickHomes"/>, <see cref="HandPick"/>). Two rules: every legal choice the prompt
 /// identifies (target, card choice, option, revealed or searched card, priority action) has a
-/// clickable home (board, hand, stack, a lit pile and the fan it opens into, the zone fan, or the prompt's panel), and there
+/// clickable home (board, hand, stack, a lit pile and the fan it opens into, the zone fan, or the prompt's panel;
+/// a permanent in a pile of identical ones comes up as the ones above it are picked), and there
 /// is always at least one available action (a choice, pass, done, decline, "No target" or cancel). Choices the
 /// prompt carries without ids (modes, X, piles, trigger order) live in the prompt's own panel,
 /// which every surface but <see cref="PromptSurface.Unknown"/> draws. Godot-free, so the
@@ -36,7 +38,9 @@ public static class PromptReach
 
     /// <summary>The problems at <paramref name="prompt"/>; empty when a person can answer it.</summary>
     /// <param name="state">The snapshot the view was built from, to say where an unreachable choice is.</param>
-    public static IReadOnlyList<Unreachable> Check(PromptModel prompt, MatchView view, GameStateDto? state = null)
+    /// <param name="piles">How the board piles a row (tests of this guard); null: <see cref="LandGroups.Group"/>.</param>
+    public static IReadOnlyList<Unreachable> Check(PromptModel prompt, MatchView view, GameStateDto? state = null,
+        Func<IReadOnlyList<CardView>, Func<Guid, bool>, IReadOnlyList<LandGroup>>? piles = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(view);
@@ -51,8 +55,37 @@ public static class PromptReach
         foreach (var id in Choices(prompt))
             if (PickHomes.HomeOf(id, prompt, view).Kind == PickHomeKind.None)
                 problems.Add(new Unreachable(kind, card, NameOf(id, prompt, view, state), ZoneOf(id, state)));
+        problems.AddRange(UnderPiles(prompt, view, piles ?? ((row, chosen) => LandGroups.Group(row, chosen, LandGroups.Targeted(view))))
+            .Select(x => new Unreachable(kind, card, x.Card.Name, $"under a pile on the Battlefield of {x.Owner}")));
         if (!HasAction(prompt, view)) problems.Add(new Unreachable(kind, card, NoAction, ""));
         return problems;
+    }
+
+    /// <summary>The permanents a board pick offers that never get a control of their own: piled as the
+    /// board piles them, picking each drawn one in turn must bring every one up (a payment or a pick
+    /// of several may need any of them). A pile draws only <see cref="LandGroup.Drawn"/>.</summary>
+    private static IEnumerable<(CardView Card, string Owner)> UnderPiles(PromptModel prompt, MatchView view,
+        Func<IReadOnlyList<CardView>, Func<Guid, bool>, IReadOnlyList<LandGroup>> piles)
+    {
+        var offered = prompt switch
+        {
+            // The lit sources (the payment prompt lists none).
+            PayManaPrompt { FloatingChoice: null } => view.You.Battlefield.Where(c => c.Highlight == CardHighlight.Selectable)
+                .Select(c => c.InstanceId),
+            TargetsPrompt or ChoicePrompt => PickHomes.Candidates(prompt).Where(id => PickHomes.HomeOf(id, prompt, view).Kind == PickHomeKind.Board),
+            _ => [],
+        };
+        var want = offered.ToHashSet();
+        foreach (var player in view.Players)
+            foreach (var row in LandGroups.PiledRows(player))
+            {
+                var picked = new HashSet<Guid>();
+                while (piles(row, picked.Contains).Where(g => !g.Chosen).SelectMany(g => g.Drawn)
+                    .FirstOrDefault(c => want.Contains(c.InstanceId) && !picked.Contains(c.InstanceId)) is { } next)
+                    picked.Add(next.InstanceId);
+                foreach (var c in row.Where(c => want.Contains(c.InstanceId) && !picked.Contains(c.InstanceId)))
+                    yield return (c, player.Name);
+            }
     }
 
     /// <summary>A prompt that opens a pile in the fan also offers something outside it (a permanent,

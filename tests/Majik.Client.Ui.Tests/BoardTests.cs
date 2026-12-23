@@ -85,6 +85,37 @@ public class BoardTests
     }
 
     [Fact]
+    public void Picked_LeaveTheirPile_ForOneOfTheirOwn_RightOfTheRest()
+    {
+        var treasures = Enumerable.Range(0, 7).Select(_ => Make.Card("Treasure") with { IsToken = true }).ToList();
+        var picked = new HashSet<Guid> { treasures[0].InstanceId, treasures[3].InstanceId, treasures[6].InstanceId };
+
+        var groups = LandGroups.Group([.. treasures, Make.Card("Forest")], picked.Contains);
+
+        groups.Select(g => (g.Top.Name, g.Chosen, g.Label)).Should().Equal(
+            ("Treasure", false, "×4"), ("Treasure", true, "3 of 7"), ("Forest", false, ""));
+        // The top of the rest is the next one not picked: a click takes it.
+        groups[0].Top.InstanceId.Should().Be(treasures[1].InstanceId);
+    }
+
+    [Fact]
+    public void PermanentsThatDiffer_DoNotShareAPile()
+    {
+        var clue = Make.Card("Clue") with { IsToken = true };
+        CardView Another() => clue with { InstanceId = Guid.NewGuid() };
+        var targeted = Another();
+
+        LandGroups.Group(
+        [
+            clue, Another() with { Tapped = true }, Another() with { Counters = new Dictionary<string, int> { ["Charge"] = 1 } },
+            Another() with { Attached = [Make.Card("Splicer's Skill")] }, Another() with { Keywords = ["Hexproof"] },
+            Another() with { Facts = "someone else's" }, targeted, Another(),
+        ], mark: id => id == targeted.InstanceId ? "a spell" : null).Select(g => g.Count).Should().Equal(2, 1, 1, 1, 1, 1, 1);
+        LandGroups.Group([Make.Card("Ox", land: false) with { SummoningSick = true }, Make.Card("Ox", land: false)])
+            .Should().HaveCount(2, "a creature that came in this turn differs (CR 302.6)");
+    }
+
+    [Fact]
     public void Lands_DifferentHighlight_OrCounters_DoNotStack()
     {
         var groups = LandGroups.Group([

@@ -18,6 +18,9 @@ public interface IBoardOverlay
     (string? Text, CardGlow Colour) Tag(CardView card, BoardZone zone) => (null, CardGlow.None);
 
     CardLook StackLook(StackItemView item, CardLook fallback) => fallback;
+
+    /// <summary>The prompt has picked this permanent (it leaves its pile).</summary>
+    bool Picked(Guid permanentId) => false;
 }
 
 /// <summary>No additions.</summary>
@@ -239,7 +242,7 @@ public partial class BoardView : Control
     }
 
     private readonly record struct Want(Guid Key, CardView? Card, StackItemView? Item, BoardZone Zone,
-        Placement Place, int Z, bool Visible, int Pile, bool Compact = false);
+        Placement Place, int Z, bool Visible, string Pile, bool Compact = false);
 
     // Quiet markers (#34, round 8): the planeswalker spot gets a faint dashed outline and a hairline
     // between it and the creatures; the half row a faint rail under its tiles. Drawn under the cards,
@@ -369,12 +372,19 @@ public partial class BoardView : Control
         var yourTagged = view.You.Creatures.Concat(view.You.Attackables).Any(c => TagOf(c, BoardZone.Battlefield).Text != null);
         _pileOf.Clear();
         _regionOf.Clear();
+        // The pile the keyboard focus is on, to keep it there when its top member is picked.
+        var focused = GetViewport().GuiGetFocusOwner() is CardNode f && _nodes.ContainsValue(f) ? f : null;
+        var targeted = LandGroups.Targeted(view);
+        var piled = new List<LandGroup>();
 
         void Row(IReadOnlyList<CardView> cards, Control region, Vector2 size, float gap, RowAlign align, int zBase, Box? at = null)
         {
             var compact = region == ShownOthers || region == YourOthers;
             // Identical lands, and identical tokens or other permanents in the half row, pile up with a count.
-            var piles = LandOrSingle(cards, region == ShownLands || region == YourLands || compact);
+            var piles = region == ShownLands || region == YourLands || compact
+                ? LandGroups.Group(cards, _overlay.Picked, targeted)
+                : cards.Select(c => new LandGroup([c])).ToList();
+            piled.AddRange(piles.Where(p => p.Total > 1));
             var slots = piles.Select(p => new RowSlot(p.Top.Tapped && !compact, p.Count)).ToArray();
             var box = at ?? BoxOf(region);
             // With no creatures, a land row also takes the empty creature row (larger lands, and
@@ -392,7 +402,7 @@ public partial class BoardView : Control
             // creature row's tags (badge-apart, #38).
             // A pile count under a tagged creature ("Blocking") needs a little more (badge-apart, #41).
             var pileClear = Tokens.PileCountClear + (yourTagged ? Tokens.PileTagClear : 0);
-            if (region == YourLands && piles.Any(p => p.Count > 1)) box = box with { Y = box.Y + pileClear, Height = Math.Max(0, box.Height - pileClear) };
+            if (region == YourLands && piles.Any(p => p.Label.Length > 0)) box = box with { Y = box.Y + pileClear, Height = Math.Max(0, box.Height - pileClear) };
             // While a creature of yours shows a tag, the half row steps down by the tag's height so the
             // tag never covers a tile's name (#41); otherwise only the plaque hangs into it.
             var tagGap = yourTagged ? Tokens.CompactTagClear : Tokens.CompactTagGap;
@@ -443,7 +453,7 @@ public partial class BoardView : Control
                     _pileOf[pile.Members[m].InstanceId] = row.Overlapping ? $"row:{zBase}" : pile.Count > 1 ? $"pile:{pile.Top.InstanceId}" : null;
                     _regionOf[pile.Members[m].InstanceId] = box;
                     wants.Add(new Want(pile.Members[m].InstanceId, pile.Members[m], null, BoardZone.Battlefield,
-                        new Placement(rect, slot.RotationDegrees, 0), zBase + i * 4 + (m == 0 ? 2 : 1), m <= 1, m == 0 ? pile.Count : 0, compact));
+                        new Placement(rect, slot.RotationDegrees, 0), zBase + i * 4 + (m == 0 ? 2 : 1), m <= 1, m == 0 ? pile.Label : "", compact));
                 }
             }
         }
@@ -461,7 +471,7 @@ public partial class BoardView : Control
                 var b = r.Backs[i];
                 var rect = new Box(row.X + b.X, row.Y + b.Y, b.Width, b.Height);
                 _regionOf[card.InstanceId] = rect;
-                wants.Add(new Want(card.InstanceId, card, null, BoardZone.ShownHand, new Placement(rect, 0, 0), 500 + i, true, 0));
+                wants.Add(new Want(card.InstanceId, card, null, BoardZone.ShownHand, new Placement(rect, 0, 0), 500 + i, true, ""));
             }
         }
 
@@ -509,7 +519,7 @@ public partial class BoardView : Control
             {
                 _regionOf[cards[i].InstanceId] = box;
                 wants.Add(new Want(cards[i].InstanceId, cards[i], null, BoardZone.Command,
-                    new Placement(new Box(x + i * w, box.Y + 1, w, h), 0, 0), commandZ++, true, 0));
+                    new Placement(new Box(x + i * w, box.Y + 1, w, h), 0, 0), commandZ++, true, ""));
             }
         }
 
@@ -526,7 +536,7 @@ public partial class BoardView : Control
         for (var i = 0; i < hand.Count; i++)
             _regionOf[hand[i].InstanceId] = new Box(band.X, band.Y - Tokens.CardHand.Y, band.Width, band.Height + 2 * Tokens.CardHand.Y);
         for (var i = 0; i < hand.Count; i++)
-            wants.Add(new Want(hand[i].InstanceId, hand[i], null, BoardZone.Hand, fan[i], 6000 + fan[i].Z, true, 0));
+            wants.Add(new Want(hand[i].InstanceId, hand[i], null, BoardZone.Hand, fan[i], 6000 + fan[i].Z, true, ""));
         // How much of each covered hand card's left edge stays in view (canonical pixels).
         var strips = new Dictionary<Guid, float>();
         var costCovered = new HashSet<Guid>();
@@ -550,7 +560,7 @@ public partial class BoardView : Control
         for (var i = 0; i < view.Stack.Count; i++)
             _regionOf[view.Stack[i].Id] = BoxOf(StackColumn);
         for (var i = 0; i < view.Stack.Count; i++)
-            wants.Add(new Want(view.Stack[i].Id, null, view.Stack[i], BoardZone.Stack, stack[i], 5000 + stack[i].Z, true, 0));
+            wants.Add(new Want(view.Stack[i].Id, null, view.Stack[i], BoardZone.Stack, stack[i], 5000 + stack[i].Z, true, ""));
 
         Markers(wants);
         FollowTurnedUp(view, wants);
@@ -673,6 +683,7 @@ public partial class BoardView : Control
         for (var i = 0; i < order.Count; i++)
             if (order[i].GetIndex() != i) MoveChild(order[i], i);
         LinkFocus(wants.Select(w => _nodes[w.Key]));
+        KeepFocusOnPile(focused, piled);
         _laidOut = view;
         LaidOut?.Invoke();
     }
@@ -742,8 +753,34 @@ public partial class BoardView : Control
         if (node.Card is { Tapped: false } && w.Card is { Tapped: true }) Debug.MotionTrace.Mark("tap", node, name);
     }
 
-    private static IReadOnlyList<LandGroup> LandOrSingle(IReadOnlyList<CardView> cards, bool group) =>
-        group ? LandGroups.Group(cards) : cards.Select(c => new LandGroup([c])).ToList();
+    // Every piled permanent's pile, as last laid out.
+    private Dictionary<Guid, LandGroup> _piles = new();
+
+    /// <summary>Keys alone (#94): picking the focused top of a pile moves that card to the picked pile;
+    /// the focus stays on the pile and goes to its next member, so Enter takes one after another.</summary>
+    private void KeepFocusOnPile(CardNode? focused, IReadOnlyList<LandGroup> piles)
+    {
+        var before = _piles;
+        _piles = piles.SelectMany(p => p.Members.Select(m => (m.InstanceId, p))).ToDictionary(x => x.InstanceId, x => x.p);
+        if (focused == null || !before.TryGetValue(focused.Key, out var was)
+            || !_piles.TryGetValue(focused.Key, out var now) || was.Chosen == now.Chosen) return;
+        var next = was.Members.FirstOrDefault(m => m.InstanceId != focused.Key
+            && _piles.TryGetValue(m.InstanceId, out var p) && p.Chosen == was.Chosen);
+        if (next != null && NodeOf(next.InstanceId) is { } node) node.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>The top card of the unpicked pile of permanents identical to <paramref name="id"/>: what
+    /// a player clicks to take one more of them (the click-driven games). Null: not in a pile.</summary>
+    public CardNode? NextOfPile(Guid id) =>
+        _piles.TryGetValue(id, out var mine) && _piles.Values.FirstOrDefault(p => !p.Chosen && p.Key == mine.Key) is { } rest
+            ? NodeOf(rest.Top.InstanceId)
+            : null;
+
+    /// <summary>The top cards of both halves (picked and not) of the pile <paramref name="id"/> is in.</summary>
+    public IEnumerable<CardNode> PileHalves(Guid id) =>
+        _piles.TryGetValue(id, out var mine)
+            ? _piles.Values.Where(p => p.Key == mine.Key).Distinct().Select(p => NodeOf(p.Top.InstanceId)).OfType<CardNode>()
+            : [];
 
     private void Style(CardNode node, Want w)
     {
@@ -757,7 +794,7 @@ public partial class BoardView : Control
             node.SetCasting(item.IsBeingCast);
             node.WasBeingCast = item.IsBeingCast;
             node.SourceCardId = item.SourceCardId;
-            node.SetBadges(item.IsBeingCast ? "Casting…" : null, CardGlow.Attacking, 0);
+            node.SetBadges(item.IsBeingCast ? "Casting…" : null, CardGlow.Attacking, "");
             return;
         }
         var card = w.Card!;
