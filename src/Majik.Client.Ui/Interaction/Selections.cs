@@ -85,22 +85,27 @@ public sealed class AttackPlan
     private readonly List<Guid> _attackers = new();
     private readonly AttackersPrompt _prompt;
 
-    /// <param name="defendingPlayerId">The player under attack unless a creature is redirected.</param>
+    /// <param name="defendingPlayerId">The defender the first creature goes at.</param>
     public AttackPlan(AttackersPrompt prompt, Guid defendingPlayerId = default)
     {
         _prompt = prompt ?? throw new ArgumentNullException(nameof(prompt));
         Eligible = prompt.EligibleAttackerIds;
         DefendingPlayerId = defendingPlayerId;
+        Next = defendingPlayerId;
         if (prompt.Proposal != null) RestoreProposal();
     }
 
     public IReadOnlyList<Guid> Eligible { get; }
 
+    /// <summary>Stands in for the defenders of an older engine that lists none.</summary>
     public Guid DefendingPlayerId { get; }
+
+    /// <summary>The defender the next creature sent in goes at (CR 508.1b).</summary>
+    public Guid Next { get; private set; }
 
     public IReadOnlyList<Guid> Attackers => _attackers;
 
-    /// <summary>The attacker waiting for its defender (only when it has a choice), if any.</summary>
+    /// <summary>The attacker whose defender is being changed, if any.</summary>
     public Guid? Armed { get; private set; }
 
     public bool IsAttacking(Guid id) => _attackers.Contains(id);
@@ -118,17 +123,24 @@ public sealed class AttackPlan
     /// <summary>Every defender some eligible attacker may attack.</summary>
     public IReadOnlySet<Guid> Defenders => Eligible.SelectMany(DefendersFor).ToHashSet();
 
+    /// <summary>There is more than one, so the screen offers the choice.</summary>
+    public bool HasDefenderChoice => Defenders.Count > 1;
+
     /// <summary>Whether a click on <paramref name="defender"/> would aim the armed attacker at it.</summary>
     public bool CanAim(Guid defender) => Armed is Guid a && DefendersFor(a).Contains(defender);
 
+    /// <summary>Whether a click on <paramref name="defender"/> does anything now.</summary>
+    public bool CanPick(Guid defender) => Armed != null ? CanAim(defender) : HasDefenderChoice && Defenders.Contains(defender);
+
     private bool HasChoice(Guid attacker) => DefendersFor(attacker).Count > 1;
 
+    // Requirements come first (goad, CR 701.15b): the chosen defender only among those obeying the most.
     private Guid DefaultFor(Guid attacker) => _prompt.OptionFor(attacker) is { } o
-        ? Majik.Client.Session.Prompts.CombatChecks.DefaultDefender(o, DefendingPlayerId)
-        : DefendingPlayerId;
+        ? Majik.Client.Session.Prompts.CombatChecks.DefaultDefender(o, Next)
+        : Next;
 
-    /// <summary>A click on one of your creatures: send it in, arm it (to choose its defender), or
-    /// pull it back. False when it is not an eligible attacker.</summary>
+    /// <summary>A click on one of your creatures: send it at <see cref="Next"/>; an attacker with a
+    /// choice is armed (to change its defender), then pulled back. False when it is not eligible.</summary>
     public bool Toggle(Guid id)
     {
         if (!Eligible.Contains(id)) return false;
@@ -136,7 +148,7 @@ public sealed class AttackPlan
         {
             _attackers.Add(id);
             _at[id] = DefaultFor(id);
-            Armed = HasChoice(id) ? id : null;
+            Armed = null;
             return true;
         }
         if (HasChoice(id) && Armed != id)
@@ -150,8 +162,17 @@ public sealed class AttackPlan
         return true;
     }
 
-    /// <summary>A click on a player or planeswalker: aim the armed attacker at it. False when
-    /// nothing is armed or the armed creature may not attack it.</summary>
+    /// <summary>A defender chosen (button, key, life total, planeswalker): the armed attacker's, else
+    /// the one the next creature goes at. False when it does nothing.</summary>
+    public bool Pick(Guid defender)
+    {
+        if (Armed != null) return Aim(defender);
+        if (!CanPick(defender)) return false;
+        Next = defender;
+        return true;
+    }
+
+    /// <summary>Aim the armed attacker. False when nothing is armed or it may not attack that.</summary>
     public bool Aim(Guid defender)
     {
         if (!CanAim(defender)) return false;
@@ -160,11 +181,15 @@ public sealed class AttackPlan
         return true;
     }
 
+    /// <summary>Every eligible creature at <see cref="Next"/>, those already sent in too. One that may
+    /// not attack it keeps its defender, or goes at its default.</summary>
     public void All()
     {
-        foreach (var id in Eligible.Where(e => !_attackers.Contains(e)))
+        foreach (var id in Eligible)
         {
-            _attackers.Add(id);
+            var sent = _attackers.Contains(id);
+            if (sent && !DefendersFor(id).Contains(Next)) continue;
+            if (!sent) _attackers.Add(id);
             _at[id] = DefaultFor(id);
         }
         Armed = null;

@@ -121,8 +121,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   focuses the first actionable card, then Tab / Shift+Tab / arrows move focus (pale ring, the
   card is enlarged) and Enter acts on the focused card. Focusable: hand cards, glowing cards,
   clickable modal tiles.
+  At a table of more than two, P pins the shown board; while declaring attacks 1-9 choose the defender.
 - Keyboard: `Match.LinkTabRing` links one explicit Tab ring (cards in layout order, a selectable
-  plate, a lit pile of either player, the big button, secondary buttons, phase stops); an open `ModalShell`
+  plate, a lit pile of either player, the plates' "Show board" and pin buttons, the defender buttons,
+  the big button, secondary buttons, phase stops); an open `ModalShell`
   keeps focus (`KeepFocusInModal`). Do not rely on tree order for Tab: the board reorders
   children by z. Focus resting outside the ring (a button disabled under it, #29) is linked into
   the ring every frame, a control leaving the ring loses its links, and `ActionCluster.SetSecondary`

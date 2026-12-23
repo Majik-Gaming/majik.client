@@ -286,13 +286,11 @@ public partial class UiDriver : Node
                 }
                 foreach (var d in a.Attackers)
                 {
-                    yield return CardOrTile(d.AttackerInstanceId);
-                    // A defender other than the default (CR 508.1b: a planeswalker, another player):
-                    // click it while its attacker waits.
+                    // CR 508.1b: with more than one defender, choose it (its button) before the
+                    // creature is sent in; a creature already at another is clicked again and moved.
                     var defender = d.DefenderId;
-                    yield return ShowBoardOf(defender);
-                    if (defender != _match!.Shown.Id)
-                        yield return new Step($"defender {NameOf(defender)}", () => Player(defender) ?? Card(defender));
+                    yield return new Step($"defender {NameOf(defender)}", () => DefenderButton(defender) is { } b && b.ThemeTypeVariation != Theme.NightglassTheme.V.DefenderChosen ? b : Skip);
+                    yield return CardOrTile(d.AttackerInstanceId);
                 }
                 yield return primary;
                 break;
@@ -452,6 +450,9 @@ public partial class UiDriver : Node
     private Control? ByTagPrefix(string prefix, string suffix) => All(ModalLayer).OfType<Control>()
         .FirstOrDefault(c => c.IsVisibleInTree() && c.HasMeta(ModalController.AnswerMeta)
             && ((string)c.GetMeta(ModalController.AnswerMeta)) is var s && s.StartsWith(prefix, StringComparison.Ordinal) && s.EndsWith(suffix, StringComparison.Ordinal));
+
+    private Button? DefenderButton(Guid id) => _match!.Cluster.Defenders
+        .FirstOrDefault(b => b.GetMeta(Table.ActionCluster.DefenderMeta).AsString() == id.ToString());
 
     private Control? Player(Guid id)
     {

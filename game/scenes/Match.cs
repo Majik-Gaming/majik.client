@@ -69,12 +69,13 @@ public partial class Match : Control
     private readonly List<PlayerPlate> _otherPlates = new();
     private VBoxContainer _otherColumn = null!, _leftColumn = null!;
     private Control _leftFoot = null!;
-    private Guid? _pinned;
+    private readonly BoardFocus _focus = new();
+    private bool _focusHeld;
     private bool _platesChanged;
 
     /// <summary>The other player whose side of the table is drawn across from yours
-    /// (<see cref="TableFocus"/>): the one picked with <see cref="ShowPlayer"/>, else the first in turn order.</summary>
-    public PlayerView Shown => TableFocus.Shown(Vm.View, _pinned);
+    /// (<see cref="BoardFocus"/>): it follows the game, a pin, or the board picked with <see cref="ShowPlayer"/>.</summary>
+    public PlayerView Shown => _focus.Shown(Vm.View);
 
     /// <summary>The shown player's plate.</summary>
     public PlayerPlate ShownPlate => PlateOf(Shown.Id) ?? _otherPlates[0];
@@ -103,9 +104,43 @@ public partial class Match : Control
     {
         if (Shown.Id == playerId || Vm.View.Others.All(p => p.Id != playerId)) return;
         _cardOverlays.Clear();
-        _pinned = playerId;
+        _focus.Look(playerId, Vm.View);
         _preview.Show(null);
         Redraw();
+    }
+
+    /// <summary>The pinned player, or null.</summary>
+    public Guid? Pinned => _focus.Pinned;
+
+    /// <summary>Pin the shown board, or let it follow the game again (P, or its plate's button).</summary>
+    public void TogglePin()
+    {
+        if (!TableFocus.HasChoice(Vm.View)) return;
+        _focus.TogglePin();
+        if (FollowGame()) _preview.Show(null);
+        Redraw();
+    }
+
+    // The pointer over the shown side of the table: the board does not change under it.
+    private bool PointerOverShown()
+    {
+        var centre = _centre.GetGlobalRect();
+        return new Rect2(centre.Position, new Vector2(centre.Size.X, _shownFront.GetGlobalRect().End.Y - centre.Position.Y))
+            .HasPoint(GetGlobalMousePosition());
+    }
+
+    private bool FocusHeld() => _controller.HalfMade || PointerOverShown();
+
+    // Apply the focus rule; true when another player's board is now the one to draw.
+    private bool FollowGame()
+    {
+        var before = Shown.Id;
+        _focusHeld = TableFocus.HasChoice(Vm.View) && FocusHeld();
+        _focus.Update(Vm.View, new FocusAsk(_controller.BlockingAgainst,
+            Vm.CurrentPrompt != null && _controller.Asks, _focusHeld));
+        if (Shown.Id == before) return false;
+        _cardOverlays.Clear();
+        return true;
     }
 
     // One plate per other player (never fewer than one: the screen is built before the first snapshot).
@@ -118,6 +153,7 @@ public partial class Match : Control
             plate.LifeClicked += id => { if (!Vm.IsSubmitting) _controller.PlayerClicked(id); };
             plate.ZoneClicked += OpenPile;
             plate.ShowClicked += ShowPlayer;
+            plate.PinClicked += TogglePin;
             plate.CommandRoom.ItemRectChanged += Board.Relayout;
             plate.CommandRoom.VisibilityChanged += Board.Relayout;
             _otherPlates.Add(plate);
@@ -368,6 +404,8 @@ public partial class Match : Control
             .Concat(_otherPlates.Append(YourPlate).Where(p => p.IsSelectable).Select(p => (Control)p.LifeRing))
             .Concat(_otherPlates.SelectMany(p => p.LitZones))
             .Concat(YourPlate.LitZones)
+            // Looking at another board and pinning it, by keyboard.
+            .Concat(_otherPlates.Select(p => (Control)p.ShowBoardButton).Where(b => b.IsVisibleInTree()))
             // A fan beside the live board takes its turn in the ring.
             .Concat(Fan is { Held: false, Mode: FanMode.Beside } beside ? [beside] : Array.Empty<Control>())
             .Concat(Cluster.TabOrder)
@@ -637,6 +675,7 @@ public partial class Match : Control
             _controller.Exit();
             // An accent still running belongs to the prompt that has gone.
             _cardOverlays.Interrupt((key, _, _, _) => key.Property == OverlayProperty.Attention);
+            Cluster.SetDefenders();
             _controller = PromptController.For(this, prompt);
             // A browsed pile stays through your priority and while waiting; a pick closes it.
             if (prompt != null && prompt is not PriorityPrompt) CloseBrowse(refresh: false);
@@ -649,6 +688,8 @@ public partial class Match : Control
             _controller.Refresh();
         }
         if (IsBrowsing) ShowBrowse(Fan!);
+        if (!ReferenceEquals(Vm.LastEvents, _shownEvents)) _focus.Observe(Vm.LastEvents, Vm.View);
+        if (FollowGame()) _preview.Show(null);
         IReadOnlyList<DamageCue> damage = [];
         if (!ReferenceEquals(Vm.LastEvents, _shownEvents))
         {
@@ -1015,6 +1056,10 @@ public partial class Match : Control
                 hasPriority: v.PriorityPlayerId == player.Id,
                 castableFromGrave: grave.Count, castableFromExile: exile.Count, choose: choose,
                 commandCost: CommanderReadout.OfferedCost(player, Vm.CurrentPrompt), lethalDamage: v.LethalCommanderDamage);
+            // With more than one opponent: whose turn it is, and whether the board shown is pinned.
+            var table = TableFocus.HasChoice(v);
+            plate.ShowTurn(table && v.TurnNumber > 0 && v.ActivePlayerId == player.Id);
+            if (table && !you && player.Id == shown) plate.ShowPin(_focus.Pinned == player.Id);
         }
     }
 
@@ -1348,6 +1393,15 @@ public partial class Match : Control
             ToggleYield();
             GetViewport().SetInputAsHandled();
         }
+        else if (key.Keycode == Key.P && !key.CtrlPressed && !key.AltPressed)
+        {
+            TogglePin();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (!key.CtrlPressed && !key.AltPressed && _controller.KeyPressed(key.Keycode))
+        {
+            GetViewport().SetInputAsHandled();
+        }
         else if (key.Keycode == Key.L && !key.CtrlPressed && !key.AltPressed)
         {
             _logCollapsed = !_logCollapsed;
@@ -1427,6 +1481,12 @@ public partial class Match : Control
         if (Result != null) return;
         LinkTabRing();
         Reveal.Sync();
+        // A board the rule could not move to (a half-made choice, the pointer over it): move now.
+        if (_focusHeld && !FocusHeld() && FollowGame())
+        {
+            _preview.Show(null);
+            Redraw();
+        }
         if (Fan is { Held: true } held && held.HeldFor > Tokens.FanHoldSeconds) CloseFan();
     }
 

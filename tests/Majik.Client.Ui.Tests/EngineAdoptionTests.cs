@@ -93,23 +93,23 @@ public class EngineAdoptionTests
     }
 
     [Fact]
-    public void APlaneswalkerDefender_ArmsTheAttacker_AndAClickAimsIt()
+    public void APlaneswalkerDefender_ClickingTheAttackerAgainArmsIt_AndAClickAimsIt()
     {
         // CR 508.1b: DefenderIds lists the player and the planeswalker.
         var walker = Guid.NewGuid();
         var spear = Guid.NewGuid();
         var plan = new AttackPlan(Attack(0, new AttackOptionDto(spear, [Opp, walker], false, false)), Opp);
         plan.Toggle(spear).Should().BeTrue();
-        plan.DefenderOf(spear).Should().Be(Opp, "the player by default");
+        plan.DefenderOf(spear).Should().Be(Opp);
+        plan.Armed.Should().BeNull();
+        plan.Toggle(spear);
         plan.Armed.Should().Be(spear);
         plan.CanAim(walker).Should().BeTrue();
         plan.Aim(walker).Should().BeTrue();
         plan.Armed.Should().BeNull();
         plan.AttackersOf(walker).Should().Equal(spear);
         plan.Command().Should().BeOfType<DeclareAttackersCommand>().Which.Attackers.Should().Equal(new AttackerDeclarationDto(spear, walker));
-        // A second click arms it again (to re-aim); a third pulls it back.
         plan.Toggle(spear);
-        plan.Armed.Should().Be(spear);
         plan.Toggle(spear);
         plan.IsAttacking(spear).Should().BeFalse();
         plan.Aim(walker).Should().BeFalse("nothing is armed");

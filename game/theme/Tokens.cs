@@ -49,6 +49,7 @@ public static class Tokens
 
     // ── Brass inlay and surfaces ─────────────────────────────────────────
     public static readonly Color Brass = Rgb(0xffe2aa);
+    public static readonly Color TurnText = Rgb(0x2a1a06);  // words on a brass tag
     public static readonly Color BrassLine = new(1f, 0.886f, 0.667f, 0.28f);
     public static readonly Color BrassLineStrong = new(1f, 0.886f, 0.667f, 0.45f);
     public static readonly Color Surface = new(0.039f, 0.063f, 0.102f, 0.62f);
@@ -428,6 +429,8 @@ public static class Tokens
     public const int FontPrimary = 26;
     public const int FontLife = 28;
 
+    public const int DefenderMinWidth = 108;  // a defender button, at least
+    public const int DefenderKeyRoom = 80;    // beside its name: the number key and the pill's ends
     public const int PillHeight = 44;
     /// <summary>The castable-count disc on a graveyard / exile pile.</summary>
     public const int ZoneBadge = 18;
