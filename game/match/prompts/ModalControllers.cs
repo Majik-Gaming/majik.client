@@ -669,26 +669,31 @@ public sealed class QuestionController(MatchScreen screen, PromptModel prompt) :
 
     public override void Enter()
     {
-        // "Always choose this": no window, one answer through the normal submit, only while this
-        // prompt is still the one asked.
+        // "Always choose this": no window, one answer through the normal submit.
         if (Screen.Always.For(Prompt) is { } remembered)
         {
             Cluster.Set("Answering for you", remembered.LogLine);
             Cluster.SetPrimary("Waiting", null);
             Cluster.SetSecondary();
-            Vm.Note(remembered.LogLine);
-            Screen.Always.Used();
-            _ = Vm.Submit(Intents.YesNo(remembered.Yes), Prompt);
+            AnswerForYou();
             return;
         }
         base.Enter();
     }
 
+    // Switched off while it waited for an earlier answer: ask.
+    private void AnswerForYou()
+    {
+        if (Screen.Always.Answer(Vm, Prompt) == AutoAnswer.Ask) base.Enter();
+    }
+
     public override void Refresh()
     {
+        if (Shell != null) base.Refresh();
         // The engine refused the answer given for you: ask after all.
-        if (Shell == null && Screen.Rejection != null) base.Enter();
-        else base.Refresh();
+        else if (Vm.LastRejection != null) base.Enter();
+        // It could not be sent while an earlier answer was in flight (an online game).
+        else AnswerForYou();
     }
 
     private void Answer(YesNoPrompt question, bool yes)

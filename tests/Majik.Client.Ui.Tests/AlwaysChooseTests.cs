@@ -1,4 +1,6 @@
+using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
+using Majik.Client.Session;
 using Majik.Client.Ui.Interaction;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
@@ -39,6 +41,70 @@ public class AlwaysChooseTests
         always.Remember(Ask(null), true);
 
         always.All.Should().BeEmpty();
+    }
+
+    // An online guest can be asked the next question before the last answer's result arrives.
+    [Fact]
+    public void WhileAnAnswerIsInFlight_TheNextIsHeld_ThenSentOnce()
+    {
+        var session = new SlowSession();
+        var match = new MatchViewModel(session, new Make.Cards());
+        var always = new AlwaysChoose();
+        always.Remember(Ask("walker"), true);
+        var first = (YesNoPrompt)session.Next(match, Ask("walker"));
+
+        always.Answer(match, first).Should().Be(AutoAnswer.Sent);
+        var second = (YesNoPrompt)session.Next(match, Ask("walker"));
+        always.Answer(match, second).Should().Be(AutoAnswer.Wait);
+        session.Sent.Should().ContainSingle();
+        match.Log.Should().ContainSingle(l => l.Text.Contains("(always choose)"));
+
+        Settle(session, match);
+        always.Answer(match, second).Should().Be(AutoAnswer.Sent);
+        always.Answer(match, second); // a refresh while it is in flight
+        session.Sent.Should().HaveCount(2);
+
+        // A question that was replaced is never answered.
+        Settle(session, match);
+        session.Next(match, Ask("claw"));
+        always.Answer(match, second).Should().Be(AutoAnswer.Sent);
+        session.Sent.Should().HaveCount(2);
+    }
+
+    // The result arrives, and the view model applies it (on a later pump when it came from another thread).
+    private static void Settle(SlowSession session, MatchViewModel match)
+    {
+        session.Confirm();
+        SpinWait.SpinUntil(() => { match.Pump(); return !match.IsSubmitting; }, TimeSpan.FromSeconds(30)).Should().BeTrue();
+    }
+
+    private sealed class SlowSession : IGameSession
+    {
+        private readonly Queue<SessionMessage> _queue = new();
+        private TaskCompletionSource<SubmitResult>? _pending;
+
+        public List<GameCommand> Sent { get; } = [];
+        public Guid ViewerId => Make.Me;
+        public GameStateDto? GetState() => null;
+        public bool TryDequeue(out SessionMessage message) => _queue.TryDequeue(out message!);
+
+        public Task<SubmitResult> SubmitAsync(GameCommand command, CancellationToken ct = default)
+        {
+            Sent.Add(command);
+            _pending = new();
+            return _pending.Task;
+        }
+
+        public void Confirm() => _pending!.SetResult(SubmitResult.Ok);
+        public Task ConcedeAsync() => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public PromptModel Next(MatchViewModel match, PromptModel prompt)
+        {
+            _queue.Enqueue(new PromptMessage(prompt.Raw));
+            match.Pump();
+            return match.CurrentPrompt!;
+        }
     }
 
     [Fact]

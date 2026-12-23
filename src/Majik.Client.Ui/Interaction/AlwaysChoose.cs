@@ -1,3 +1,4 @@
+using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 
 namespace Majik.Client.Ui.Interaction;
@@ -9,6 +10,19 @@ public sealed record RememberedAnswer(string Key, string Card, string Question, 
 {
     /// <summary>What the game log says when this answer is given for you.</summary>
     public string LogLine => $"{Card}: answered \"{Words}\" for you (always choose)";
+}
+
+/// <summary>What became of a prompt an answer may be remembered for (<see cref="AlwaysChoose.Answer"/>).</summary>
+public enum AutoAnswer
+{
+    /// <summary>Nothing is remembered for it: show the question.</summary>
+    Ask,
+
+    /// <summary>It will be answered, but an earlier command is still in flight: try again at the next change.</summary>
+    Wait,
+
+    /// <summary>The remembered answer is on its way, or the prompt has gone.</summary>
+    Sent,
 }
 
 /// <summary>
@@ -23,9 +37,6 @@ public sealed class AlwaysChoose
 
     /// <summary>The answers in force, oldest first.</summary>
     public IReadOnlyList<RememberedAnswer> All => _answers;
-
-    /// <summary>How many prompts were answered for the player.</summary>
-    public int Given { get; private set; }
 
     /// <summary>Keep this answer for later questions of the same ability; does nothing for a prompt
     /// that cannot be remembered.</summary>
@@ -46,8 +57,21 @@ public sealed class AlwaysChoose
     public RememberedAnswer? For(PromptModel prompt) =>
         prompt is YesNoPrompt { AbilityKey: { } key } ? _answers.FirstOrDefault(a => a.Key == key) : null;
 
-    /// <summary>Count an answer given for the player.</summary>
-    public void Used() => Given++;
+    /// <summary>
+    /// Give the remembered answer to <paramref name="prompt"/>, through the normal submit and with its
+    /// log line. An online game can ask the next question before the last answer is confirmed: then
+    /// this says <see cref="AutoAnswer.Wait"/>, and the caller calls again after the next change.
+    /// </summary>
+    public AutoAnswer Answer(MatchViewModel match, PromptModel prompt)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        if (For(prompt) is not { } remembered) return AutoAnswer.Ask;
+        if (!ReferenceEquals(match.CurrentPrompt, prompt)) return AutoAnswer.Sent;
+        if (match.IsSubmitting) return AutoAnswer.Wait;
+        match.Note(remembered.LogLine);
+        _ = match.Submit(Intents.YesNo(remembered.Yes), prompt);
+        return AutoAnswer.Sent;
+    }
 
     /// <summary>Switch one off: its ability asks again.</summary>
     public void Forget(string key) => _answers.RemoveAll(a => a.Key == key);

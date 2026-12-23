@@ -173,7 +173,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   yes / no question whose `YesNoViewDto.AbilityKey` is set (engine: a triggered "you may" that needs nothing
   more and means the same each time) has a checkbox (key A). Pressing an answer with it ticked keeps that answer
   for this ability for this match, never saved. Later prompts with the key get the same command through the
-  normal submit, only while that prompt is still current, without a window, and the log says so. "Auto N" in the
+  normal submit, only while that prompt is still current, without a window, and the log says so. An online game can ask the
+  next question before the last answer is confirmed; the answer then waits and is sent at the next change. "Auto N" in the
   log header (key R) lists the answers in force and switches them off. The client judges nothing: it compares
   keys, never card names or question text. A reflexive "you may" (`ChoiceCommand`) and questions asked inside an
   ability's effect carry no key. Guards: `AlwaysChooseTests`, `AlwaysChooseInAGameTests`, the
