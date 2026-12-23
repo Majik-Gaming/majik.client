@@ -21,14 +21,15 @@ a security problem [privately](https://github.com/Majik-Gaming/majik.client/secu
 
 ## Playing
 
-- **Play against the bot**: pick one of the built-in decks, or import your own list, then the bot's
+- **Play against the bot**: pick one of the built-in decks or one of your own, then each bot's
   deck. The bot uses the heuristic policy. Every prompt the engine raises has a screen.
 - **Play online**: see below.
 - **Decks**: the engine's bot decks (for example Burn, Prowess, Yawgmoth, Affinity), and **Import a
   deck list** on the deck screen: paste an MTGO, Moxfield, Archidekt or Arena text export. A deck
   holding a card that is not fully proved yet is listed as not available, with what it waits on. A list plays only when the engine accepts every card of its
-  main deck and sideboard; the rest are listed with what they wait on. An imported deck plays against
-  the bot and is kept until you close the game. There is no deck builder yet.
+  main deck and sideboard; the rest are listed with what they wait on. Imported decks are **saved on
+  this computer**: you can rename and delete them, and you and any bot can play them in games against
+  bots. There is no deck builder yet.
 - **Format**: Modern unless you change it with **Format** on the deck screen (Standard, Pioneer,
   Legacy, Vintage, Pauper, Commander). A deck the format does not allow is marked with the reason and
   starts no game. Online, the choice applies to a game you host; a joined game uses the host's format.
@@ -156,7 +157,8 @@ Command-line switches (after `--`):
 | `--autoplay --via-ui[=mouse\|keyboard]` | Answer every prompt through the screen with real input events (visual check layer 2); exit 6 if an on-screen answer did not work. |
 | `--autoplay --clicks[=mouse\|keyboard] [--policy=thorough]` | Click-driven games (#94): as `--via-ui`, but strict: an answer no on-screen control performs, or a board candidate with no node, ends the run with exit 2 naming the prompt and choice (nothing is submitted behind the screen). `--policy=thorough` also uses each non-mana ability once per step. `tools/click-games.ps1 [-Decks Yawg,Burn] [-Seeds 5]` runs every seat pairing hidden and prints pass/fail per game. |
 | `--cue-benchmark=on --board-update-check` | Checks card identity, visibility, input and bounded update counts on the crowded board. The Full visual check runs both motion settings at a fixed simulation rate. |
-| `--autoplay --import=path` | Your deck is the list in that file, imported on deck select by clicks and typed text; exit 8 if the engine refuses it. `tools/click-games.ps1 -Import tools/sample-decks/burn-moxfield.txt` plays it against the bot. |
+| `--autoplay --import=path[;path...]` | Each list is imported on deck select by clicks and typed text; your deck is the last unless `--deck=` names another; exit 8 if the engine refuses one. `tools/click-games.ps1 -Import tools/sample-decks/burn-moxfield.txt` plays it against the bot. |
+| `--decks-dir=path` | Keep saved decks there; automated runs otherwise hold them in memory. `--import-only` exits once the lists are saved. `--deck=` / `--bot=` also take a saved deck's name, `--bot=a;b;c` one per bot. |
 | `--gallery --golden` | Deterministic captures for the golden compare (refuses `--online`). |
 | `--scenario-host` | Debug builds: serve the UI scenario tests on 127.0.0.1 (random port, printed). |
 

@@ -157,7 +157,7 @@ public sealed class TableSeatTests(ITestOutputHelper output)
     public async Task AnImportedCommanderDeck_IsDealt_WithItsCommanderInTheCommandZone()
     {
         const string isamaru = "Isamaru, Hound of Konda";
-        var deck = DeckImport.Check($"Commander\n1 {isamaru}\n\nDeck\n99 Plains").Deck!;
+        var deck = DeckImport.Check($"Commander\n1 {isamaru}\n\nDeck\n99 Plains", seats: 3).Deck!;
         var options = LocalGameOptions.With(deck, "Tester", BotDecks(2), seed: 1) with { Format = Commander };
 
         await using var session = LocalGameSession.Start(options);

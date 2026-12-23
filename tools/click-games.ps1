@@ -3,7 +3,8 @@
   Click-driven games (#94): full games where the human seat answers every prompt only by pressing
   the on-screen control (`--autoplay --clicks`), on a hidden desktop, and pass/fail per game.
 .DESCRIPTION
-  For every ordered pair of the given decks (so each deck in both seats) and seeds 1..N, plays one
+  For every ordered pair of the given decks (so each deck in both seats) and seeds 1..N (with
+  -Seats 3 or more: each deck against the table's mix of bot decks), plays one
   game with the scripted player picking its answer and the via-UI driver performing it by real
   input events. A prompt or choice no control does (or a board candidate with no node, #102) is
   exit 2 and the line naming it is printed. Runs go through `tools/VisualCheck hidden` (no window,
@@ -15,6 +16,7 @@
   tools/click-games.ps1 -Decks Yawg,Burn,Prowess -Seeds 3 -Parallel 3
   tools/click-games.ps1 -Import tools/sample-decks/burn-moxfield.txt   # your seat plays the pasted list
   tools/click-games.ps1 -Decks AureliaAggro,TasigurValue -Format commander -Seeds 1   # the Commander decks
+  tools/click-games.ps1 -Decks AureliaAggro,TasigurValue -Format commander -Seats 4 -Seeds 1 -TimeoutS 600   # three bots
 #>
 param(
     [string[]]$Decks = @('Yawg', 'Burn'),
@@ -31,6 +33,10 @@ param(
     # The game's format id, chosen on deck select by clicks (#183, Autoplay --format): `commander` for the
     # Commander decks. Empty: the screen's own default (Modern).
     [string]$Format,
+    # Players at the table, chosen by clicks (--seats; Commander offers 2 to 5). From 3 up each of -Decks
+    # (or -Import) plays against the screen's mix of bot decks, attackers are divided among the opponents
+    # (--spread-attacks) and the log gets a line per turn and attack (--table-log).
+    [int]$Seats = 2,
     [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -51,7 +57,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $list = if ($Import) { (Resolve-Path $Import).Path } else { $null }
 $games = foreach ($a in $(if ($list) { @('imported') } else { $Decks })) {
-    foreach ($b in $Decks) {
+    foreach ($b in $(if ($Seats -gt 2) { @('mix') } else { $Decks })) {
         if ($a -eq $b -and $Decks.Count -gt 1) { continue }
         foreach ($s in $FirstSeed..($FirstSeed + $Seeds - 1)) { [pscustomobject]@{ Deck = $a; Bot = $b; Seed = $s } }
     }
@@ -66,8 +72,9 @@ $results = $games | ForEach-Object -ThrottleLimit $Parallel -Parallel {
     $t = [Diagnostics.Stopwatch]::StartNew()
     $mine = if ($using:list) { "--import=$($using:list)" } else { "--deck=$($g.Deck)" }
     $fmt = @(if ($using:Format) { "--format=$($using:Format)" })
+    $table = @(if ($using:Seats -gt 2) { "--seats=$($using:Seats)", '--spread-attacks', '--table-log' } else { "--bot=$($g.Bot)" })
     & $using:launcher hidden -- $using:godot --audio-driver Dummy --path (Join-Path $using:repo 'game') -- `
-        --autoplay "--clicks=$($using:Via)" "--policy=$($using:Policy)" --offline "--seed=$($g.Seed)" $mine "--bot=$($g.Bot)" @fmt `
+        --autoplay "--clicks=$($using:Via)" "--policy=$($using:Policy)" --offline "--seed=$($g.Seed)" $mine @table @fmt `
         "--resolution=$($using:Resolution)" "--timeout-s=$($using:TimeoutS)" "--audit=$(Join-Path $using:out $name)" *> $log
     $code = $LASTEXITCODE
     $lines = Get-Content $log -ErrorAction SilentlyContinue

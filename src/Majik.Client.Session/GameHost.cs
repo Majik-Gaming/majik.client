@@ -123,7 +123,7 @@ public sealed class GameHost : IAsyncDisposable
     internal static int StartingSlot(int? chosen, int seed, int seats = GameFacade.MinSeats) => chosen ?? FirstPlayerSlot(seed, seats);
 
     // What a seat is dealt: card names, one per copy, with the sideboard and the names the list
-    // marks as commanders (CR 903.3). An imported list marks none yet (#186).
+    // marks as commanders (CR 903.3).
     private static (string List, IReadOnlyList<string> Main, IReadOnlyList<string> Sideboard, IReadOnlyList<string> Commanders)
         DeckFor(SeatOptions seat) =>
         seat.List is { } list
@@ -194,8 +194,9 @@ public sealed class GameHost : IAsyncDisposable
         if (!Enum.IsDefined(o.BotPolicy)) throw new ArgumentOutOfRangeException(nameof(o), o.BotPolicy, "Unknown bot policy.");
         if (o.FirstSeat is { } first && (first < 0 || first >= o.Seats.Count))
             throw new ArgumentOutOfRangeException(nameof(o), first, "No seat has that index.");
-        if (o.Seats.Any(s => s is { Controller: SeatController.Bot, List: not null }))
-            throw new ArgumentException("A bot plays a built-in deck: its deck name is its archetype.", nameof(o));
+        // #4817 — a list checked for fewer seats than the table has is not checked for this game.
+        if (o.Seats.Any(s => s.List is { } list && list.Seats < o.Seats.Count))
+            throw new ArgumentException("A deck list was checked for fewer players than this table has.", nameof(o));
         if (o.Seed == null && o.Seats.Any(s => s.Controller == SeatController.Bot))
             throw new ArgumentException("A game with a bot needs a seed: the bot's choices are drawn from it.", nameof(o));
 

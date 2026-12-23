@@ -71,6 +71,10 @@ public sealed record ScenarioOptions
     public bool DeckSelect { get; init; }
     public string Size { get; init; } = "1440x900";
 
+    /// <summary>Keep saved decks in this folder (<c>--decks-dir=</c>); null holds them in memory
+    /// only. A scenario never sees the player's own.</summary>
+    public string? DecksDir { get; init; }
+
     /// <summary>Run an interaction scenario without a renderer.</summary>
     public bool Headless { get; init; }
 
@@ -114,7 +118,7 @@ public sealed class ClientApp : IDisposable
     {
         ArgumentNullException.ThrowIfNull(process);
         ArgumentNullException.ThrowIfNull(options);
-        process.EnsureStarted(options.Size, options.Headless);
+        process.EnsureStarted(options.Size, options.Headless, options.DecksDir);
         var app = new ClientApp(process, test);
         app.Call("setting", new JsonObject { ["name"] = "autoPayMana", ["value"] = options.AutoPayMana });
         app.Call("setting", new JsonObject { ["name"] = "fullControl", ["value"] = options.FullControl });

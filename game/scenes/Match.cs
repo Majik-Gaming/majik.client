@@ -1096,13 +1096,12 @@ public partial class Match : Control
     private FrameTint? DeckOfOther(PlayerView player, MatchView v)
     {
         if (_otherDecks.TryGetValue(player.Id, out var known)) return known;
-        var deck = DeckOf(DeckNamed(player.Name));
-        if (deck == null && !SessionHost.Instance.Args.Has("gallery")
-            && SessionHost.Instance.Options is { } options && options.OtherDecks.Count == v.Others.Count)
-        {
-            var seat = v.Others.TakeWhile(p => p.Id != player.Id).Count();
-            if (seat < options.OtherDecks.Count) deck = DeckOf(options.OtherDecks[seat]);
-        }
+        var options = SessionHost.Instance.Args.Has("gallery") ? null : SessionHost.Instance.Options;
+        var seat = v.Others.TakeWhile(p => p.Id != player.Id).Count();
+        if (options?.OtherDecks.Count != v.Others.Count || seat >= options.OtherDecks.Count) options = null;
+        // A player's own list first: its name may be a built-in deck's.
+        var deck = options?.OtherList(seat) is { } own ? IdentityOf(own.Main) : DeckOf(DeckNamed(player.Name));
+        if (deck == null && options != null && options.OtherList(seat) == null) deck = DeckOf(options.OtherDecks[seat]);
         if (player.Id != Guid.Empty) _otherDecks[player.Id] = deck;
         return deck;
     }

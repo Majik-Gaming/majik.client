@@ -16,10 +16,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (picked from the seed at Start). Who goes first: Coin flip / Me / Bot (at a table Random / Me /
   Bot 1...) → `LocalGameOptions.FirstSeat` (`GameHost.StartingSlot`; null = the seed's draw, CR 103.1).
   Commander (#188): the lists are the engine's `BotCommanderDeckCatalog` (`BuiltInDecks.CommanderNames`
-  / `AllCommanderNames`, for you and the bots; you may import your own, #186), and the panel's title row
+  / `AllCommanderNames`, for you and the bots, beside your saved decks), and the panel's title row
   chooses 2 to 5 players (`MatchFormat.SeatCounts`; other formats offer two). At a table one deck is
-  every bot's, or "A mix of decks" (`DeckOffer.BotDecks`: the available decks in turn, from one the
-  seed picks). Choices are kept per kind of list (`SessionHost.ChosenDeck`). Gallery 89o-89s. Tab ring: search, chips, visible
+  every bot's, or each bot has its own, or "A mix of decks" (`DeckOffer.BotDecks`, per seat: a mix
+  seat takes the available decks in turn, from one the seed picks, preferring decks no seat chose).
+  Choices are kept per kind of list (`SessionHost.ChosenDeck`, `SessionHost.BotSeats`). Gallery 89o-89s. Tab ring: search, chips, visible
   tiles, panel buttons, Start; Space starts (not while typing), Esc closes a modal or goes back.
   Gallery 81-84; any `ModalShell` counts as a modal for the layout audit.
   Decks that are not available (#205, engine #4886: a card is refused until every printed line is
@@ -65,7 +66,34 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   becomes a `PlayableDeck` (internal constructor): that type is the only way an imported list reaches
   `GameHost`, because a refused card put onto the battlefield by an effect is not checked again. Never
   add another way to build one, and judge no card in the client. Refused cards with the same reason are
-  one group with a count. Against the bot only; the deck is held in memory. Gallery 89-89c.
+  one group with a count. Against bots only; what the check keeps is saved (below). Gallery 89-89c.
+- Saved decks, "My decks" (`Session/Decks/DeckLibrary`, `SavedDeckChecks`, `Ui.Decks.SavedDeckOffer`):
+  one JSON file per deck in `user://decks` (`<id>.json`), `version` 1: `name`, `format`,
+  `commanders`, `main`, `sideboard` (`{count, name}`). The later deck builder edits these same files;
+  nothing in them says a list was imported. **Version 1 is closed:** a new field raises `Version`
+  (a version 1 reader ignores unknown fields and its next write drops them).
+  - A file is written whole (temporary file of its own name, flush, rename) or not at all, and never
+    one the next start would not read (256 KB). A file that cannot be read, or has a newer version, is
+    named on the screen and never written over or removed. Two running clients may share the folder:
+    rename and delete read the file again first, and commanders marked on cards another client has
+    changed are refused (`DeckLibrary.Update`). A deck added by the other client shows after a restart.
+  - A name goes through `DeckName.Clean`, from a list, a file or the rename box: one line, no control
+    or text direction characters, at most 40, never cut inside a character.
+  - A saved deck need not be playable or even have cards: an empty or unfinished one loads and is
+    listed. Cards the engine refuses or no longer knows are kept.
+  - A list reaches a game only as a `PlayableDeck` from `DeckImport.Check(SavedDeck, format, seats)`,
+    the same check as a pasted list, run off the main thread, one after another, and memoised per deck,
+    format and seat count (`SavedDeckChecks`; a check that fails is said on the tile and asked again
+    the next time). An answer changes only its own tile, in an open bots' picker too. The number of players is the table's (cards may be unproved at three or more seats), and
+    `GameHost.Start` refuses a list checked for fewer seats than the table has. A refused deck is a
+    greyed tile with the engine's reason; it can be chosen for yourself to read why, not for a bot.
+  - Deck select lists saved decks first, in both pickers; "View deck list" offers Rename and Delete.
+    Importing the same cards, format and commanders again is the same deck; a taken name is numbered.
+  - A bot playing a saved deck is named after it and plays it with the default weights.
+  - Not offered online. Automated runs (`--autoplay`, `--gallery`, `--scenario-host`,
+    `--cue-benchmark`) keep decks in memory unless `--decks-dir=` names a folder, so they never
+    touch the player's own. `--autoplay --import=a;b` imports each list, `--import-only` then exits.
+  - Gallery 89t-89v; UI scenarios `MyDeckScenarios`; `DeckLibraryTests`, `OwnDeckBotTests`.
 - Commander decks (#186; `DeckImport.Check(text, format, commanders)`, `Ui.Decks.CommanderCopy`,
   `ui/CommanderPicker`, `ui/CommanderDeckModal`): a deck has a format (`DeckImportResult.Format`); a list
   with a commander section is a Commander deck whatever was chosen. Commanders come from the list's
@@ -76,10 +104,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   mark and every edit of the pasted text runs the engine's `DeckCheck.Problems` again, off the main
   thread; all its messages are shown, each naming its card. The client offers legendary cards (and
   whatever `DeckValidator.CanBeCommander` accepts) and judges none: the engine says what is legal. A
-  Commander deck is held legal or not (`CanKeep`, `SessionHost.ImportedCommander`) so it can be marked
+  Commander deck is kept legal or not (`CanKeep`) so it can be marked
   and read; it is not a `PlayableDeck` unless nothing refuses it. A `PlayableDeck` carries its
-  commanders into the game (#188): choosing the imported deck chooses its format, and in any other
-  format Start says so (`DeckOffer.StartImportedCommander`). Against bots only: the online format
+  commanders into the game (#188): choosing a saved deck of the other kind of format chooses its
+  format. Against bots only: the online format
   list leaves Commander out and `OnlineHost` refuses it. Gallery 89k-89n; UI scenarios `DeckScenarios`.
 - Formats (#183; `Session/MatchFormat`, `Session/DeckLegality`): `MatchFormat.All` is the engine's
   `GameFormat` list, Modern unless changed (`MatchFormat.Online`: the ones without a commander);
