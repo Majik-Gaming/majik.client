@@ -27,14 +27,14 @@ public partial class PlayerPlate : VBoxContainer
     private readonly Label _priority;
     private readonly Button _show;
     private readonly Label _turn;
-    private bool _pins, _hasTurn;
+    private bool _hasTurn;
     private readonly Control _zones;
     private string _ringState = "";
     private readonly CommandSlot _command;
     private readonly Label _libraryLine;
     private readonly Label _commanderDamage;
 
-    private const int LifeRingSize = 64, InfoGap = 12, PlateGap = 10, DamageEntries = 2;
+    private const int LifeRingSize = 64, InfoGap = 12, PlateGap = 10, DamageEntries = 2, TurnDrop = 6;
 
     public PlayerPlate(bool isYou)
     {
@@ -58,13 +58,7 @@ public partial class PlayerPlate : VBoxContainer
         _priority.MouseFilter = MouseFilterEnum.Pass;
         _priority.Visible = false;
         // Only on a short plate (another player whose side of the table is not the one drawn).
-        // On the shown plate of a table the same button pins the board.
-        _show = Button("Show board", V.ChipSmall, () =>
-        {
-            if (_player == null) return;
-            if (_pins) PinClicked?.Invoke();
-            else ShowClicked?.Invoke(_player.Id);
-        });
+        _show = Button("Show board", V.ChipSmall, () => { if (_player != null) ShowClicked?.Invoke(_player.Id); });
         _show.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _show.Visible = false;
         // A Commander game (#187): the command zone takes the library's place among the piles, so
@@ -88,6 +82,9 @@ public partial class PlayerPlate : VBoxContainer
         _turn.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
         _turn.GrowHorizontal = GrowDirection.Both;
         _turn.GrowVertical = GrowDirection.Begin;
+        // Hung a little below the sphere, clear of the life total.
+        _turn.OffsetTop += TurnDrop;
+        _turn.OffsetBottom += TurnDrop;
 
         _libraryCount = Label("0", V.Badge, HorizontalAlignment.Center);
         _library = Panel(V.Info, VBox(0, Label("Library", V.Muted, HorizontalAlignment.Center), _libraryCount));
@@ -116,9 +113,6 @@ public partial class PlayerPlate : VBoxContainer
     /// <summary>"Show board" on a short plate: draw this player's side of the table.</summary>
     public event Action<Guid>? ShowClicked;
 
-    /// <summary>The pin button of the shown plate was pressed.</summary>
-    public event Action? PinClicked;
-
     /// <summary>Mark the plate of the player whose turn it is: a tag on the life sphere and a brass
     /// bar down the left edge.</summary>
     public void ShowTurn(bool theirs)
@@ -132,15 +126,6 @@ public partial class PlayerPlate : VBoxContainer
     public override void _Draw()
     {
         if (_hasTurn) DrawRect(new Rect2(-9, 0, 4, Size.Y), Tokens.Brass);
-    }
-
-    /// <summary>The shown plate of a table: its button pins the board, or unpins it.</summary>
-    public void ShowPin(bool pinned)
-    {
-        _pins = true;
-        _show.Text = pinned ? "Pinned · unpin (P)" : "Pin board (P)";
-        _show.TooltipText = pinned ? "This board stays up until you unpin it" : "Keep this board up whoever's turn it is";
-        _show.Visible = true;
     }
 
     /// <summary>The short plate's "Show board" (the via-UI driver presses it).</summary>
@@ -205,8 +190,6 @@ public partial class PlayerPlate : VBoxContainer
         RenderPips(player.Mana);
         _life.Disabled = false;
         _priority.Visible = hasPriority;
-        _pins = false;
-        _show.Text = "Show board";
         _show.Visible = Compact;
         _show.TooltipText = $"Show {player.ShortName}'s side of the table";
         _zones.Visible = !Compact || _grave.IsLit || _exile.IsLit;

@@ -17,7 +17,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   controller of the top stack object when you are asked to act, then the active player, then the board
   already shown. It does not move while a choice of yours is half made (a spell of yours still being cast counts) or the pointer is over the shown
   board. "Show board" looks at a board until those rules give another answer; a pin (P, or the shown
-  plate's button) stays until unpinned or the player leaves (CR 800.4a). With two or more opponents the
+  button under the log) stays until unpinned or the player leaves (CR 800.4a). With two or more opponents the
   active player's plate has a "TURN" tag and a brass bar. `TableFocus.Shown(view, id)` draws it: `BoardRows.Split(height,
   shown, you)`, `BoardView.Render(view, shown, ...)`, the arena and the hidden hand take it. On the
   match screen (`Match.Shown`, `ShowPlayer`, `Seats`, `PlateOf`, `OtherPlates`) every other player has

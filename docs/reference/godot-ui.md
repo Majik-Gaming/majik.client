@@ -123,7 +123,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   clickable modal tiles.
   At a table of more than two, P pins the shown board; while declaring attacks 1-9 choose the defender.
 - Keyboard: `Match.LinkTabRing` links one explicit Tab ring (cards in layout order, a selectable
-  plate, a lit pile of either player, the plates' "Show board" and pin buttons, the defender buttons,
+  plate, a lit pile of either player, the plates' "Show board" buttons, the pin button under the log, the defender buttons,
   the big button, secondary buttons, phase stops); an open `ModalShell`
   keeps focus (`KeepFocusInModal`). Do not rely on tree order for Tab: the board reorders
   children by z. Focus resting outside the ring (a button disabled under it, #29) is linked into

@@ -29,6 +29,7 @@ public partial class Match : Control
     private Label _stackCaption = null!;
     private Label _stackInfo = null!;
     private LogPanel _log = null!;
+    private Button _pin = null!;
     private PreviewPanel _preview = null!;
     private Label _previewHint = null!;
     private ArenaSurface _arena = null!;
@@ -112,13 +113,23 @@ public partial class Match : Control
     /// <summary>The pinned player, or null.</summary>
     public Guid? Pinned => _focus.Pinned;
 
-    /// <summary>Pin the shown board, or let it follow the game again (P, or its plate's button).</summary>
+    /// <summary>Pin the shown board, or let it follow the game again (P, or the pin button).</summary>
     public void TogglePin()
     {
         if (!TableFocus.HasChoice(Vm.View)) return;
         _focus.TogglePin();
         if (FollowGame()) _preview.Show(null);
         Redraw();
+    }
+
+    private void RenderPin(bool table, bool pinned)
+    {
+        _pin.Text = pinned ? "Unpin (P)" : "Pin board (P)";
+        _pin.TooltipText = pinned ? $"{Shown.ShortName}'s board stays up until you unpin it"
+            : $"Keep {Shown.ShortName}'s board up whoever's turn it is";
+        if (_pin.Visible == table) return;
+        _pin.Visible = table;
+        LinkTabRing();
     }
 
     // The pointer over the shown side of the table: the board does not change under it.
@@ -153,7 +164,6 @@ public partial class Match : Control
             plate.LifeClicked += id => { if (!Vm.IsSubmitting) _controller.PlayerClicked(id); };
             plate.ZoneClicked += OpenPile;
             plate.ShowClicked += ShowPlayer;
-            plate.PinClicked += TogglePin;
             plate.CommandRoom.ItemRectChanged += Board.Relayout;
             plate.CommandRoom.VisibilityChanged += Board.Relayout;
             _otherPlates.Add(plate);
@@ -408,6 +418,7 @@ public partial class Match : Control
             .Concat(_otherPlates.Select(p => (Control)p.ShowBoardButton).Where(b => b.IsVisibleInTree()))
             // A fan beside the live board takes its turn in the ring.
             .Concat(Fan is { Held: false, Mode: FanMode.Beside } beside ? [beside] : Array.Empty<Control>())
+            .Concat(_pin.Visible ? [_pin] : Array.Empty<Control>())
             .Concat(Cluster.TabOrder)
             .ToList();
         // #29: focus can rest on a control outside the ring (a button turned disabled under it, a
@@ -537,7 +548,11 @@ public partial class Match : Control
             var entry = ability is Guid a ? Vm.View.Stack.FirstOrDefault(s => s.AbilityId == a) : null;
             OnBoardHover(entry != null ? Board.NodeOf(entry.Id) : null);
         };
-        var upper = HBox(14, stackCol, _log).Expand(true, true);
+        // Under the log, which gives it the room: five plates fill the left column, and a row in the
+        // cluster would push its heading into the stack's card.
+        _pin = Button("Pin board (P)", V.ChipSmall, TogglePin);
+        _pin.Visible = false;
+        var upper = HBox(14, stackCol, VBox(8, _log, _pin)).Expand(true, true);
         Cluster = new ActionCluster();
         var right = _right = VBox(14, upper, Cluster).MinSize(Tokens.RightColumn, 0);
         GetViewport().SizeChanged += UpdateLogWidth;
@@ -1059,8 +1074,8 @@ public partial class Match : Control
             // With more than one opponent: whose turn it is, and whether the board shown is pinned.
             var table = TableFocus.HasChoice(v);
             plate.ShowTurn(table && v.TurnNumber > 0 && v.ActivePlayerId == player.Id);
-            if (table && !you && player.Id == shown) plate.ShowPin(_focus.Pinned == player.Id);
         }
+        RenderPin(TableFocus.HasChoice(v), _focus.Pinned == shown);
     }
 
     /// <summary>The controller's look changed (selection, hover) without a new view.</summary>
