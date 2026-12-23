@@ -213,11 +213,11 @@ public partial class Gallery : Node
             host.TableSize = 2;
             host.FirstSeat = null;
             host.ChosenDeck = "Prowess";
-            host.ChosenBotDeck = "Burn";
-            host.RandomBot = false;
-            host.ImportedDeck = null;
-            host.ImportedCommander = null;
-            host.UseImported = false;
+            host.SetBots("Burn");
+            host.OpenLibrary(); // a gallery run holds its decks in memory: never the player's own
+            host.ChosenSaved = null;
+            host.LastImport = null;
+            host.SavedChecks.Scripted = null;
             host.ImportText = "";
             Majik.Client.Game.Ui.ImportDeckModal.ScriptedCheck = null;
             host.GoTo(Screens.DeckSelect);
@@ -283,8 +283,7 @@ public partial class Gallery : Node
         _ends.Add(("89c-deck-select-imported", Screens.DeckSelect, () =>
         {
             Decks(Whole);
-            host.ImportedDeck = DeckImport.Check(mountains).Deck;
-            host.UseImported = true;
+            host.ChosenSaved = host.Library.Add(DeckImport.Check(mountains)).Id;
         }, null));
         // #183: choosing a format, and decks the format refuses (scripted verdicts in the engine's
         // words): marked on their tiles, the chosen one starts no game, its list gives every reason,
@@ -323,14 +322,15 @@ public partial class Gallery : Node
             Decks(Whole);
             Scenes.DeckSelect.ScriptedAvailability = () => BuiltInDecks.AllCommanderNames.Select(d => DeckAvailability.Whole(d, 100)).ToList();
             host.Format = MatchFormat.Commander;
+            host.BotSeats.Clear();
         }
         void Commander(DeckImportResult? held)
         {
             CommanderFormat();
             host.ImportText = string.Join('\n', "98 Mountain", "1 Rograkh, Son of Rohgahh", "1 Prava of the Steel Legion");
             if (held == null) return;
-            host.ImportedCommander = held;
-            host.UseImported = true;
+            host.SavedChecks.Scripted = _ => held;
+            host.ChosenSaved = host.Library.Add(held).Id;
         }
         _ends.Add(("89k-deck-import-commander-asks", Screens.DeckSelect, () =>
         {
@@ -351,8 +351,7 @@ public partial class Gallery : Node
         {
             CommanderFormat();
             host.ChosenDeck = "AureliaAggro";
-            host.ChosenBotDeck = "TasigurValue";
-            host.RandomBot = seats > 2;
+            host.SetBots(seats > 2 ? null : "TasigurValue");
             host.TableSize = seats;
             host.FirstSeat = first;
         }
@@ -365,8 +364,27 @@ public partial class Gallery : Node
         {
             Commander(ScriptedCommander(marked: 2));
             host.TableSize = 5;
-            host.RandomBot = true;
+            host.SetBots(null);
         }, null));
+        // Your own decks: two the engine takes (its real check, on a legend and basic lands) and one
+        // it refuses (scripted); at a table each bot seat has its own.
+        void Saved()
+        {
+            Table(4);
+            static string List(string name, string legend, string land) => $"About\nName {name}\n\nCommander\n1 {legend}\n\nDeck\n99 {land}";
+            var plains = host.Library.Add(DeckImport.Check(List("White weenies", "Isamaru, Hound of Konda", "Plains")));
+            var forests = host.Library.Add(DeckImport.Check(List("Green stompy, a deck with a very long name", "Yargle and Multani", "Swamp")));
+            host.Library.Add(ScriptedCommander(marked: 2) with { Name = "Two partners" });
+            host.SavedChecks.Scripted = deck => deck.Name == "Two partners" ? ScriptedCommander(marked: 2)
+                : DeckImport.Check(deck, MatchFormat.Commander, 4);
+            host.ChosenSaved = plains.Id;
+            host.BotSeats[0] = Majik.Client.Ui.Decks.DeckKey.Saved(forests.Id);
+            host.BotSeats[1] = Majik.Client.Ui.Decks.DeckKey.Saved(plains.Id);
+            host.BotSeats[2] = null;
+        }
+        _ends.Add(("89t-deck-select-saved-table", Screens.DeckSelect, Saved, null));
+        _ends.Add(("89u-deck-select-saved-bots", Screens.DeckSelect, Saved, n => ((Scenes.DeckSelect)n).OpenBotDeckPicker()));
+        _ends.Add(("89v-deck-view-saved", Screens.DeckSelect, Saved, n => ((Scenes.DeckSelect)n).OpenHeldDeckList()));
         if (host.Args.Get("only") is { } only) _ends.RemoveAll(e => !Matches(e.Name, only));
     }
 

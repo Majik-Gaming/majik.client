@@ -22,7 +22,7 @@ public sealed class UiScenarioFactAttribute : FactAttribute
     }
 }
 
-/// <summary><see cref="UiScenarioFactAttribute"/> for a theory.</summary>
+/// <summary>[Theory] for a UI scenario, skipped as <see cref="UiScenarioFactAttribute"/> is.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class UiScenarioTheoryAttribute : TheoryAttribute
 {
@@ -51,6 +51,7 @@ public sealed class ClientProcess : IDisposable
     private readonly ConcurrentQueue<string> _output = new();
 
     public string? Size { get; private set; }
+    private string? _decksDir;
     internal bool Headless { get; private set; }
 
     public static string RepoRoot { get; } = FindRoot();
@@ -72,10 +73,11 @@ public sealed class ClientProcess : IDisposable
     /// <summary>The last lines the client printed (for failure reports).</summary>
     public IReadOnlyList<string> OutputTail => _output.TakeLast(60).ToList();
 
-    public void EnsureStarted(string size, bool headless)
+    public void EnsureStarted(string size, bool headless, string? decksDir = null)
     {
-        if (_process is { HasExited: false } && Size == size && Headless == headless) return;
+        if (_process is { HasExited: false } && Size == size && Headless == headless && _decksDir == decksDir) return;
         Stop();
+        _decksDir = decksDir;
         if (!File.Exists(GodotPath)) throw new InvalidOperationException($"Godot not found at {GodotPath}; run tools/get-godot.ps1.");
         var shots = Path.Combine(ArtifactsRoot, "_shots");
         Directory.CreateDirectory(shots);
@@ -100,6 +102,7 @@ public sealed class ClientProcess : IDisposable
             foreach (var a in new[] { "--audio-driver", "Dummy" }) psi.ArgumentList.Add(a);
         foreach (var a in new[] { "--path", Path.Combine(RepoRoot, "game"), "--", "--scenario-host", "--offline", $"--resolution={size}", $"--scenario-out={shots}" })
             psi.ArgumentList.Add(a);
+        if (decksDir != null) psi.ArgumentList.Add($"--decks-dir={decksDir}");
         _output.Clear();
         var port = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         _process = new Process { StartInfo = psi, EnableRaisingEvents = true };

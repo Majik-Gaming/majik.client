@@ -37,11 +37,39 @@ public sealed record LocalGameOptions(string PlayerName, string PlayerDeck, IRea
     /// <summary>The game's format (#183). For an online game, the host's.</summary>
     public MatchFormat Format { get; init; } = MatchFormat.Modern;
 
-    /// <summary><see cref="PlayerDeck"/> of a game dealt from an imported list (#185).</summary>
+    /// <summary><see cref="PlayerDeck"/>, or one of <see cref="OtherDecks"/> (the bot's
+    /// archetype: none, so it plays by its general weights), of a seat dealt from a player's own
+    /// list (#185).</summary>
     public const string ImportedDeck = "Imported";
 
     /// <summary>The imported list the human is dealt; null for a built-in deck.</summary>
     public PlayableDeck? PlayerList { get; private init; }
+
+    /// <summary>By bot seat, in the order of <see cref="OtherDecks"/>: the player's list it is
+    /// dealt, or null for a built-in deck. Shorter or empty means built-in.</summary>
+    public IReadOnlyList<PlayableDeck?> OtherLists { get; private init; } = [];
+
+    /// <summary>A game where any seat may be dealt a player's own list. Only a list nothing
+    /// refuses can be one (<see cref="PlayableDeck"/>).</summary>
+    public static LocalGameOptions Table(string playerName, SeatDeck player, IReadOnlyList<SeatDeck> bots, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(bots);
+        return new LocalGameOptions(playerName, player.Deck, bots.Select(b => b.Deck).ToList(), seed)
+        {
+            PlayerList = player.List,
+            OtherLists = bots.Select(b => b.List).ToList(),
+        };
+    }
+
+    /// <summary>The list of bot seat <paramref name="index"/>, or null for a built-in deck.</summary>
+    public PlayableDeck? OtherList(int index) => index < OtherLists.Count ? OtherLists[index] : null;
+
+    /// <summary>The deck of bot seat <paramref name="index"/> as the screens name it.</summary>
+    public string OtherDeckLabel(int index) => OtherList(index)?.Name ?? BuiltInDecks.Label(OtherDecks[index]);
+
+    /// <summary>The main deck of bot seat <paramref name="index"/>, one entry per copy.</summary>
+    public IReadOnlyList<string> OtherCardNames(int index) => OtherList(index)?.Main ?? BuiltInDecks.GetCardNames(OtherDecks[index]);
 
     /// <summary>A game against one bot with an imported deck (#185). Only a list nothing refuses
     /// can be one (<see cref="PlayableDeck"/>).</summary>
@@ -66,9 +94,15 @@ public sealed record LocalGameOptions(string PlayerName, string PlayerDeck, IRea
     public string Against(Func<string, string> name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return OtherDecks is [var one] ? name(one) : $"{OtherDecks.Count} bots";
+        return OtherDecks is [var one] ? OtherList(0)?.Name ?? name(one) : $"{OtherDecks.Count} bots";
     }
 
     /// <summary>The other decks' names, joined: for logs and file names.</summary>
     public string OtherDecksKey => string.Join('+', OtherDecks);
+}
+
+/// <summary>What one seat plays: a built-in deck by name, or a player's own list.</summary>
+public sealed record SeatDeck(string Deck, PlayableDeck? List = null)
+{
+    public static SeatDeck Own(PlayableDeck list) => new(LocalGameOptions.ImportedDeck, list);
 }

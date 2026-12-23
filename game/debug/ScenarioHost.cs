@@ -246,12 +246,15 @@ public partial class ScenarioHost : Node
             _actions.Clear();
             host.TableSize = 2;
             host.FirstSeat = null;
-            host.ImportedDeck = null;
-            host.ImportedCommander = null;
-            host.UseImported = false;
+            host.OpenLibrary(); // as this run keeps its decks: in memory, or the test's --decks-dir
+            host.ChosenSaved = null;
+            host.LastImport = null;
             host.ImportText = "";
-            host.Format = MatchFormat.Modern;
+            host.BotSeats.Clear();
             host.DeckMode = DeckSelectMode.Bot;
+            host.Format = MatchFormat.Commander;
+            host.BotSeats.Clear();
+            host.Format = MatchFormat.Modern;
             host.GoTo(Screens.DeckSelect);
             Remember(_actions, "deck select");
             op.Stage = 1;
@@ -729,7 +732,9 @@ public partial class ScenarioHost : Node
         foreach (var b in All(GetTree().Root).OfType<BaseButton>())
         {
             if (exclude.Contains(b) || !b.IsVisibleInTree() || Closing(b)) continue;
-            var text = b is Button bt ? bt.Text : "";
+            // A deck tile has no text of its own: it goes by its deck's name.
+            var text = b is Scenes.DeckTile tile ? $"{(tile.ForBot ? "Bot tile" : "Tile")} {tile.Label}"
+                : b is Button bt ? bt.Text : "";
             if (b.HasMeta(ModalController.AnswerMeta))
             {
                 var tag = (string)b.GetMeta(ModalController.AnswerMeta);

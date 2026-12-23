@@ -16,7 +16,8 @@ public static class GameLogExport
         }
         else
         {
-            yield return $"{options.PlayerList?.Name ?? options.PlayerDeck} against {options.OtherDecksKey}, seed {options.Seed}: {ended.Outcome}";
+            var others = string.Join('+', options.OtherDecks.Select((deck, i) => options.OtherList(i)?.Name ?? deck));
+            yield return $"{options.PlayerList?.Name ?? options.PlayerDeck} against {others}, seed {options.Seed}: {ended.Outcome}";
             if (ended.FaultText is { } fault) yield return "Fault: " + fault;
             if (safetyNet != null) yield return "Loop safety net: " + safetyNet;
         }

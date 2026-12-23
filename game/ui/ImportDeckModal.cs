@@ -24,6 +24,7 @@ public partial class ImportDeckModal : ModalShell
     private readonly VBoxContainer _report;
     private readonly Action<DeckImportResult> _used;
     private readonly MatchFormat _format;
+    private readonly int _seats;
     private Task<DeckImportResult>? _checking;
     private DeckImportResult? _result;
     private string _checkedText = "";
@@ -57,11 +58,13 @@ public partial class ImportDeckModal : ModalShell
     /// <param name="marks">The commander marked on that visit, or null.</param>
     /// <param name="typed">Told every change of the text, so it is kept.</param>
     /// <param name="used">The player takes the checked deck.</param>
-    public ImportDeckModal(Vector2 screen, MatchFormat format, string text, IReadOnlyList<string>? marks,
+    /// <param name="seats">The seats of the table it is checked for.</param>
+    public ImportDeckModal(Vector2 screen, MatchFormat format, int seats, string text, IReadOnlyList<string>? marks,
         Action<string> typed, Action<DeckImportResult> used)
     {
         _used = used;
         _format = format;
+        _seats = seats;
         _marks = marks;
         _marksOn = text;
         Set("Deck import", "Import a deck list", format == MatchFormat.Modern
@@ -126,7 +129,9 @@ public partial class ImportDeckModal : ModalShell
         if (_marks != null && !DeckImport.MarksStand(_marksOn, text)) _marks = null;
         var marks = _marks;
         _result = null;
-        _checking = Task.Run(() => scripted?.Invoke(text) ?? DeckImport.Check(text, format, marks));
+        // A list with a commander is checked for its own format's table.
+        var seats = _seats;
+        _checking = Task.Run(() => scripted?.Invoke(text) ?? DeckImport.Check(text, format, marks, seats));
         Enable();
     }
 

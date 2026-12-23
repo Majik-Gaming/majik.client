@@ -16,26 +16,27 @@ public sealed record UnsupportedCard(string Name, string Why);
 /// </summary>
 public static class DeckSupport
 {
-    // Name → what is missing; null for a card a game accepts.
-    private static readonly ConcurrentDictionary<string, string?> Verdicts = new(StringComparer.Ordinal);
+    // (Name, seats) → what is missing; null for a card a game accepts.
+    private static readonly ConcurrentDictionary<(string Name, int Seats), string?> Verdicts = new();
 
     /// <summary>The distinct cards of <paramref name="cardNames"/> a game would refuse, by name.
     /// A name that is not in the card pool is reported too, and each card under the name the list
     /// gives it. Safe to call off the main thread.</summary>
-    public static IReadOnlyList<UnsupportedCard> Unsupported(IEnumerable<string> cardNames)
+    /// <param name="seats">The seats of the game (#4817).</param>
+    public static IReadOnlyList<UnsupportedCard> Unsupported(IEnumerable<string> cardNames, int seats = 2)
     {
         ArgumentNullException.ThrowIfNull(cardNames);
         var names = cardNames.Distinct(StringComparer.Ordinal).ToList();
-        var unknown = names.Where(n => !Verdicts.ContainsKey(n)).ToList();
+        var unknown = names.Where(n => !Verdicts.ContainsKey((n, seats))).ToList();
         if (unknown.Count > 0)
         {
-            var refused = CardPlayability.RefusedIn(unknown, CardPool.Value);
+            var refused = CardPlayability.RefusedIn(unknown, CardPool.Value, seats);
             // The engine answers under the name asked for (a reprint's name, a two-faced card's front
             // face or "Front // Back"), so any deck list finds its own lines.
             var why = refused.ToDictionary(r => r.Name, r => r.Summary, StringComparer.Ordinal);
-            foreach (var name in unknown) Verdicts[name] = why.GetValueOrDefault(name);
+            foreach (var name in unknown) Verdicts[(name, seats)] = why.GetValueOrDefault(name);
         }
-        return names.Where(n => Verdicts[n] != null).Select(n => new UnsupportedCard(n, Verdicts[n]!))
+        return names.Where(n => Verdicts[(n, seats)] != null).Select(n => new UnsupportedCard(n, Verdicts[(n, seats)]!))
             .OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
     }
 }
