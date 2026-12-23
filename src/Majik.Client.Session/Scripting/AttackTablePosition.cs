@@ -16,7 +16,7 @@ public static class AttackTablePosition
     public static (LocalGameSession Session, LocalGameOptions Options) Start(int seed)
     {
         var list = $"Commander\n1 {Commander}\n\nDeck\n{string.Concat(Yours.Select(c => $"1 {c}\n"))}{99 - Yours.Count} {Land}\n";
-        var read = DeckImport.Check(list, MatchFormat.Commander);
+        var read = DeckImport.Check(list, MatchFormat.Commander, seats: 4);
         var deck = read.Deck ?? throw new InvalidOperationException("The engine refuses the scripted attack deck: " +
             string.Join("; ", read.Problems.Concat(read.Unreadable).Concat(read.Unknown.Select(c => c.ToString()))
                 .Concat(read.Refused.Select(c => c.ToString()))));
