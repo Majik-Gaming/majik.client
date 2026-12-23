@@ -110,6 +110,14 @@ public sealed class AlwaysChooseScenarios(ClientProcess client, ITestOutputHelpe
         Bolt(app);
         app.Screen.Capture("always-choose-question-1080");
 
+        // Space and Enter on the focused box tick and untick it; neither answers the question.
+        app.Modal.Row(Box).Focus();
+        var sent = app.Commands.Count;
+        app.Keyboard.Space();
+        app.Keyboard.Enter();
+        app.State.PromptKind.Should().Be("YesNo");
+        app.Commands.Count.Should().Be(sent);
+
         app.Keyboard.Press("A");
         app.Screen.Capture("always-choose-ticked-1080");
         var walker = Asks(app, "Kor Firewalker");

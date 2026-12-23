@@ -11,6 +11,8 @@ public partial class RememberedAnswersModal : ModalShell
 {
     private readonly AlwaysChoose _always;
     private readonly Action _changed;
+    // Scrolls between the heading and Close: a game can gather more answers than the window holds.
+    private readonly VBoxContainer _rows = VBox(12).Expand();
 
     public RememberedAnswersModal(AlwaysChoose always, Action changed)
     {
@@ -18,6 +20,7 @@ public partial class RememberedAnswersModal : ModalShell
         _changed = changed;
         PanelWidth = 690;
         Set("", "Answers given for you", "For the rest of this game. Switch one off and it asks again.");
+        SetScrollableBody(_rows, 8);
         Fill();
         AddButton("Close", V.Primary, Close);
         Ready += FocusFirstButton;
@@ -25,10 +28,14 @@ public partial class RememberedAnswersModal : ModalShell
 
     private void Fill()
     {
-        ClearBody();
+        foreach (var row in _rows.GetChildren())
+        {
+            _rows.RemoveChild(row);
+            row.QueueFree();
+        }
         if (_always.All.Count == 0)
         {
-            Body.AddChild(Label("None. Every question is asked.", V.Muted, HorizontalAlignment.Center));
+            _rows.AddChild(Label("None. Every question is asked.", V.Muted, HorizontalAlignment.Center));
             return;
         }
         foreach (var answer in _always.All)
@@ -43,7 +50,7 @@ public partial class RememberedAnswersModal : ModalShell
                 FocusFirstButton();
             }, 38);
             off.SetMeta(Table.Prompts.ModalController.AnswerMeta, "off:" + answer.Card);
-            Body.AddChild(HBox(12, words, off));
+            _rows.AddChild(HBox(12, words, off));
         }
     }
 

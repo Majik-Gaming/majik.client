@@ -739,6 +739,14 @@ public sealed class QuestionController(MatchScreen screen, PromptModel prompt) :
             TooltipText = "The button you press is the answer each later time this ability asks, for the rest of the game.",
         };
         box.Toggled += on => _always = on;
+        // Space is not a ui_accept key here (it is the big button): on the focused box it ticks
+        // the box, and must not answer the question.
+        box.GuiInput += e =>
+        {
+            if (e is not InputEventKey { Keycode: Key.Space, Pressed: true } key) return;
+            if (!key.Echo) box.ButtonPressed = !box.ButtonPressed;
+            box.AcceptEvent();
+        };
         return Tagged(box, AlwaysTag);
     }
 
