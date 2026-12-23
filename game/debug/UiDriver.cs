@@ -556,10 +556,16 @@ public partial class UiDriver : Node
                 _ackStage = 1;
                 break;
             case 1:
-                if (!UiInput.Hits(ok, window.GuiGetHoveredControl()))
+                if (window.GuiGetHoveredControl() is var hovered && !UiInput.Hits(ok, hovered))
                 {
-                    Failures.Add(new DriverFailure(_frame, "RevealNotice", "OK on the reveal notice", ok.GetPath().ToString(), "covered: a player cannot click it", null));
-                    if (Strict) Unanswerable?.Invoke("the reveal notice's OK is covered");
+                    // Still opening, or a card in flight over it: look again for half a second.
+                    if (++_ackFrames < 33) { UiInput.Move(at); break; }
+                    var by = hovered?.GetPath().ToString() ?? "nothing that takes the mouse";
+                    var reason = $"covered by {by}: a player cannot click it";
+                    Failures.Add(new DriverFailure(_frame, "RevealNotice", "OK on the reveal notice", ok.GetPath().ToString(), reason,
+                        _capture($"fail-reveal-{_frame}")));
+                    GD.PrintErr($"[via-ui] FAIL {_frame} RevealNotice: OK {reason}");
+                    if (Strict) Unanswerable?.Invoke($"the reveal notice's OK is {reason}");
                     _ackStage = 2;
                     break;
                 }
