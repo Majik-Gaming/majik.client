@@ -557,13 +557,22 @@ public partial class Autoplay : Node
 
     private bool _tableLog;
     private readonly System.Diagnostics.Stopwatch _clock = new();
+    private MatchViewModel? _logged;
     private int _loggedTurn;
-    private readonly HashSet<string> _lost = new();
+    private readonly HashSet<Guid> _lost = new();
 
-    private void LogTable(MatchView view)
+    private void LogTable(MatchViewModel vm)
     {
+        if (vm != _logged) // the next game of a run starts its own log
+        {
+            _logged = vm;
+            _loggedTurn = 0;
+            _lost.Clear();
+            _clock.Reset();
+        }
+        var view = vm.View;
         foreach (var p in view.Players)
-            if (p.HasLost && _lost.Add(p.Name)) Log($"table: {p.Name} lost on turn {view.TurnNumber}");
+            if (p.HasLost && _lost.Add(p.Id)) Log($"table: {p.Name} lost on turn {view.TurnNumber}");
         if (view.TurnNumber <= _loggedTurn) return;
         _loggedTurn = view.TurnNumber;
         if (!_clock.IsRunning) _clock.Start();
@@ -577,7 +586,7 @@ public partial class Autoplay : Node
     {
         var vm = host.ViewModel;
         if (vm == null) return;
-        if (_tableLog && vm.View.TurnNumber >= 1) LogTable(vm.View);
+        if (_tableLog && vm.View.TurnNumber >= 1) LogTable(vm);
         if (vm != _tabled && vm.View.TurnNumber >= 1)
         {
             _tabled = vm;
