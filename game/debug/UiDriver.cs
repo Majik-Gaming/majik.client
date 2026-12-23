@@ -179,6 +179,14 @@ public partial class UiDriver : Node
         return _match.PileControl(model.Groups[0].Pile);
     });
 
+    // At a table of three or more only one other battlefield is drawn (#190): a player presses
+    // "Show board" on the short plate before clicking a card over there.
+    private PlayerView? HiddenBoardOf(Guid id) => _vm!.View.Others
+        .FirstOrDefault(p => p.Id != _match!.Shown.Id && p.Battlefield.Any(c => c.InstanceId == id));
+
+    private Step ShowBoardOf(Guid id) => new("Show board", () =>
+        HiddenBoardOf(id) is { } owner ? _match!.PlateOf(owner.Id)?.ShowBoardButton : Skip);
+
     private IEnumerable<Step> Plan(PromptModel prompt, GameCommand want)
     {
         var primary = new Step("the primary action", () => _match!.Cluster.Primary, Key: Key.Space);
@@ -236,6 +244,7 @@ public partial class UiDriver : Node
                     // lit pile first, then its card.
                     if (PileHolding(id) is { } targetPile)
                         yield return new Step("the lit pile", () => InFan(id) ? Skip : targetPile) { OnlyIfUnanswered = true };
+                    yield return ShowBoardOf(id) with { OnlyIfUnanswered = true };
                     yield return PutTheFanAway(id) with { OnlyIfUnanswered = true };
                     yield return new Step($"target {NameOf(id)}", () => Player(id) ?? Card(id) ?? Tile(id), Card: id) { OnlyIfUnanswered = true };
                 }
@@ -280,6 +289,7 @@ public partial class UiDriver : Node
                     // A defender other than the default (CR 508.1b: a planeswalker, another player):
                     // click it while its attacker waits.
                     var defender = d.DefenderId;
+                    yield return ShowBoardOf(defender);
                     if (defender != _match!.Shown.Id)
                         yield return new Step($"defender {NameOf(defender)}", () => Player(defender) ?? Card(defender));
                 }
@@ -337,6 +347,7 @@ public partial class UiDriver : Node
             case ChoiceCommand c:
                 foreach (var id in c.SelectedInstanceIds)
                 {
+                    yield return ShowBoardOf(id);
                     yield return PutTheFanAway(id);
                     yield return CardOrTile(id) with { Find = () => (Control?)ByTag(id.ToString()) ?? Tile(id) ?? Card(id) ?? Player(id) };
                 }
@@ -800,6 +811,8 @@ public partial class UiDriver : Node
         {
             var node = Player(id) ?? _match!.Board.NodeOf(id);
             if (node != null && GodotObject.IsInstanceValid(node)) continue;
+            // Its board is not the one drawn: its home is that plate's "Show board".
+            if (HiddenBoardOf(id) is { } owner && _match!.PlateOf(owner.Id)?.ShowBoardButton.IsVisibleInTree() == true) continue;
             var name = v.FindCard(id)?.Name ?? v.Stack.FirstOrDefault(s => s.Id == id)?.Description ?? id.ToString();
             return $"candidate {name}";
         }
