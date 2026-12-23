@@ -17,14 +17,18 @@ public partial class CommanderDeckModal : ModalShell
 {
     private readonly VBoxContainer _list;
     private readonly Action<DeckImportResult> _changed;
+    private readonly Func<IReadOnlyList<string>, DeckImportResult> _recheck;
     private DeckImportResult _deck;
     private CommanderPicker? _picker;
     private Task<DeckImportResult>? _checking;
     private string _focus = "";
 
-    public CommanderDeckModal(Vector2 screen, DeckImportResult deck, Action<DeckImportResult> changed)
+    /// <param name="recheck">The check of the same deck with other commanders marked.</param>
+    /// <param name="changed">The deck as marked anew.</param>
+    public CommanderDeckModal(Vector2 screen, DeckImportResult deck,
+        Func<IReadOnlyList<string>, DeckImportResult> recheck, Action<DeckImportResult> changed)
     {
-        (_deck, _changed) = (deck, changed);
+        (_deck, _recheck, _changed) = (deck, recheck, changed);
         PanelWidth = Mathf.Min(Tokens.CommanderDeckWidth, screen.X - 64);
         _list = VBox(14).Expand();
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }
@@ -76,10 +80,10 @@ public partial class CommanderDeckModal : ModalShell
     private void Mark(IReadOnlyList<string> commanders, string clicked)
     {
         if (_checking != null) return;
-        var deck = _deck;
+        var recheck = _recheck;
         _focus = clicked;
         _picker?.Busy();
-        _checking = Task.Run(() => DeckImport.Check(deck.Text, deck.Format, commanders));
+        _checking = Task.Run(() => recheck(commanders));
     }
 
     public override void _Process(double delta)

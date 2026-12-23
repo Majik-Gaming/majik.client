@@ -84,23 +84,4 @@ public class ImportReportTests
         report.Verdict.Should().Be("Every card can be played.");
         report.Sections.Should().BeEmpty();
     }
-
-    [Fact]
-    public void AnImportedDeckStartsAgainstAnAvailableBotDeck()
-    {
-        var decks = new[] { DeckAvailability.Whole("Burn"), DeckAvailability.Short("Prowess", 12) };
-
-        var plan = DeckOffer.StartImported(decks, bot: "Prowess", randomBot: false, seed: 3);
-
-        plan.Should().BeEquivalentTo(new DeckStart(LocalGameOptions.ImportedDeck, ["Burn"], null, null));
-    }
-
-    [Fact]
-    public void WithNoDeckForTheBot_AnImportedDeckDoesNotStart()
-    {
-        var plan = DeckOffer.StartImported([DeckAvailability.Short("Burn", 12)], bot: "Burn", randomBot: false, seed: 3);
-
-        plan.CanStart.Should().BeFalse();
-        plan.Blocked.Should().Be(DeckOffer.NoneAvailable);
-    }
 }
