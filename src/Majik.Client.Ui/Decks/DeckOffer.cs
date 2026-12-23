@@ -35,7 +35,7 @@ public static class DeckOffer
     {
         ArgumentNullException.ThrowIfNull(deck);
         if (!deck.IsAvailable) return $"Not available yet: {deck.PlayableCards} of {deck.MainDeckCards} cards are playable";
-        return deck.Illegal is { } illegal ? $"Not legal in {illegal.Format}" : "";
+        return deck.Illegal?.Headline ?? "";
     }
 
     /// <summary>The engine's first reason a deck is illegal and how many more there are; empty for
@@ -50,7 +50,9 @@ public static class DeckOffer
         ? illegal.Problems[0]
         : $"{illegal.Problems[0]} · {illegal.Problems.Count - 1} more";
 
-    private static string Refusal(IllegalInFormat illegal) => $"Not legal in {illegal.Format}: {First(illegal)}";
+    // A headline that is the whole reason is said once.
+    private static string Refusal(IllegalInFormat illegal) =>
+        First(illegal) is var first && first == illegal.Headline ? first : $"{illegal.Headline}: {first}";
 
     /// <summary>The reason in full, for a tooltip: the cards the deck waits on, most copies first
     /// (at most <paramref name="most"/> names, then "and N more"), then every reason the format
@@ -65,7 +67,7 @@ public static class DeckOffer
         if (waiting.Count > 0) lines.Add("Waiting on:");
         lines.AddRange(waiting.Take(most).Select(r => $"{r.Copies}  {r.Name}"));
         if (waiting.Count > most) lines.Add($"and {waiting.Count - most} more");
-        if (illegal != null) lines.AddRange(illegal.Problems.Prepend($"Not legal in {illegal.Format}:"));
+        if (illegal != null) lines.AddRange(illegal.Problems.Prepend($"{illegal.Headline}:"));
         return string.Join('\n', lines);
     }
 
@@ -99,36 +101,67 @@ public static class DeckOffer
     }
 
     /// <summary>The deck of each of <paramref name="bots"/> bot seats (#188). A chosen deck is
-    /// every bot's. Random seats take the available decks in turn from one the seed picks, so they
-    /// share a deck only when there are fewer decks than bots; one bot gets
-    /// <see cref="RandomBot"/>. Empty when no deck can be dealt.</summary>
+    /// every bot's; <paramref name="random"/> gives every seat "a mix". Empty when no deck can be
+    /// dealt.</summary>
     public static IReadOnlyList<string> BotDecks(IReadOnlyList<DeckAvailability> decks, string? chosen, bool random, int seed, int bots)
     {
-        ArgumentNullException.ThrowIfNull(decks);
         ArgumentOutOfRangeException.ThrowIfLessThan(bots, 1);
+        return BotDecks(decks, Enumerable.Repeat(random ? null : chosen ?? "", bots).ToList(), seed);
+    }
+
+    /// <summary>The deck of each bot seat from its own choice: a deck, or null for "a mix". Mixed
+    /// seats take in turn, from one the seed picks, the available decks no seat chose by name (all
+    /// of them when every one is), so they share a deck only when there are too few; a single mixed
+    /// seat alone at the table gets <see cref="RandomBot"/>. A chosen deck that can't be dealt is
+    /// replaced by <see cref="BotChoice"/> here; <see cref="Start(IReadOnlyList{DeckAvailability}, string?, IReadOnlyList{string?}, int, Func{string, string})"/>
+    /// refuses instead for a player's own deck. Empty when no deck can be dealt.</summary>
+    public static IReadOnlyList<string> BotDecks(IReadOnlyList<DeckAvailability> decks, IReadOnlyList<string?> seats, int seed)
+    {
+        ArgumentNullException.ThrowIfNull(decks);
+        ArgumentNullException.ThrowIfNull(seats);
+        ArgumentOutOfRangeException.ThrowIfLessThan(seats.Count, 1);
         var available = Available(decks);
         if (available.Count == 0) return [];
-        if (!random) return Enumerable.Repeat(BotChoice(decks, chosen)!, bots).ToList();
-        var from = new Random(seed).Next(available.Count);
-        return Enumerable.Range(0, bots).Select(i => available[(from + i) % available.Count]).ToList();
+        var free = available.Where(d => !seats.Contains(d)).ToList();
+        if (free.Count == 0) free = available.ToList();
+        var from = new Random(seed).Next(free.Count);
+        return seats.Select(choice => choice == null ? free[from++ % free.Count] : BotChoice(decks, choice)!).ToList();
     }
 
     /// <summary>
-    /// What Start does for a game against the bots. Every deck is an available one or the start is
-    /// blocked with the reason: a deck that is not available is never dealt. With one deck
-    /// available every seat plays it (the notice says so); with none there is no game.
+    /// What Start does for a game against the bots, each with one deck for every bot or a mix.
     /// </summary>
     /// <param name="player">The player's chosen deck.</param>
     /// <param name="bot">The bots' chosen deck (ignored with <paramref name="randomBot"/>).</param>
     /// <param name="label">A deck's name for people.</param>
     /// <param name="bots">How many bot seats the table has.</param>
     public static DeckStart Start(IReadOnlyList<DeckAvailability> decks, string? player, string? bot, bool randomBot, int seed,
-        Func<string, string> label, int bots = 1)
+        Func<string, string> label, int bots = 1) =>
+        Start(decks, player, Enumerable.Repeat(randomBot ? null : bot ?? "", bots).ToList(), seed, label);
+
+    /// <summary>
+    /// What Start does for a game against the bots. Every deck is an available one or the start is
+    /// blocked with the reason: a deck that is not available is never dealt, and a player's own deck
+    /// chosen for a bot is never swapped for another. With one deck available every seat plays it
+    /// (the notice says so); with none there is no game.
+    /// </summary>
+    /// <param name="bots">By bot seat: its deck, or null for "a mix".</param>
+    public static DeckStart Start(IReadOnlyList<DeckAvailability> decks, string? player, IReadOnlyList<string?> bots, int seed,
+        Func<string, string> label)
     {
         ArgumentNullException.ThrowIfNull(decks);
+        ArgumentNullException.ThrowIfNull(bots);
         ArgumentNullException.ThrowIfNull(label);
         if (Refused(decks, player) is { } blocked) return blocked;
-        return new DeckStart(player, BotDecks(decks, bot, randomBot, seed, bots), Notice(decks, label, bots), null);
+        for (var i = 0; i < bots.Count; i++)
+        {
+            if (bots[i] is not { } choice || !DeckKey.IsSaved(choice)) continue;
+            if (CanDeal(decks, choice)) continue;
+            var who = bots.Count == 1 ? "The bot" : $"Bot {i + 1}";
+            var why = decks.FirstOrDefault(d => d.Deck == choice)?.Illegal?.Headline;
+            return Blocked(why == null ? $"{who}'s deck can't be played" : $"{who}'s deck, {label(choice)}: {why}");
+        }
+        return new DeckStart(player, BotDecks(decks, bots, seed), Notice(decks, label, bots.Count), null);
     }
 
     // Your own deck first: its reason is the one to act on. Then whether there is any game at all.
@@ -147,32 +180,6 @@ public static class DeckOffer
         decks.FirstOrDefault(d => d.IsAvailable && d.Illegal != null)?.Illegal is { } illegal
             ? $"No built-in deck is legal in {illegal.Format} and ready, so the bot has no deck"
             : NoneAvailable;
-
-    /// <summary>What Start does with an imported deck (#185). The list's cards were already checked
-    /// (<see cref="PlayableDeck"/>); <paramref name="illegal"/> is what the format chosen now says
-    /// of it (#183), and the bot's deck is one a seat can be dealt or there is no game.</summary>
-    public static DeckStart StartImported(IReadOnlyList<DeckAvailability> decks, string? bot, bool randomBot, int seed,
-        IllegalInFormat? illegal = null, int bots = 1)
-    {
-        ArgumentNullException.ThrowIfNull(decks);
-        if (illegal != null) return Blocked(Refusal(illegal));
-        if (Available(decks).Count == 0) return Blocked(Nothing(decks));
-        return new DeckStart(LocalGameOptions.ImportedDeck, BotDecks(decks, bot, randomBot, seed, bots), null, null);
-    }
-
-    /// <summary>What Start does with an imported deck that has a commander (#186, #188). It is held
-    /// legal or not and was checked in its own format, so the game must be in that format and the
-    /// list must be one a game can be dealt (<see cref="DeckImportResult.Deck"/>).</summary>
-    public static DeckStart StartImportedCommander(DeckImportResult deck, MatchFormat format,
-        IReadOnlyList<DeckAvailability> decks, string? bot, bool randomBot, int seed, int bots = 1)
-    {
-        ArgumentNullException.ThrowIfNull(deck);
-        ArgumentNullException.ThrowIfNull(format);
-        if (deck.Format != format) return Blocked($"This is a {deck.Format.Name} deck. Choose that format to play it.");
-        if (IllegalInFormat.Of(deck.Format, deck.Illegalities) is { } illegal) return Blocked(Refusal(illegal));
-        if (deck.Deck == null) return Blocked("This deck has cards that can't be played yet");
-        return StartImported(decks, bot, randomBot, seed, null, bots);
-    }
 
     /// <summary>What Continue does for an online game: only your own deck is chosen here, before you
     /// host or join. The format is the one you would host (#219: a joined game is in the host's), so

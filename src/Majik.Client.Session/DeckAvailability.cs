@@ -35,6 +35,16 @@ public sealed record DeckAvailability(
 /// <param name="Problems">Every reason, in the engine's words; never empty.</param>
 public sealed record IllegalInFormat(string Format, IReadOnlyList<string> Problems)
 {
+    private readonly string? _headline;
+
+    /// <summary>The short line that says the deck can't be played: "Not legal in Legacy", unless a
+    /// saved deck is refused for something else ("3 cards can't be played yet").</summary>
+    public string Headline
+    {
+        get => _headline ?? $"Not legal in {Format}";
+        init => _headline = value;
+    }
+
     /// <summary>Null when there is no problem.</summary>
     public static IllegalInFormat? Of(MatchFormat format, IReadOnlyList<string> problems)
     {

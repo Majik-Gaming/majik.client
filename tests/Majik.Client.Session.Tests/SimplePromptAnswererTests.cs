@@ -640,4 +640,35 @@ public class SimplePromptAnswererTests
     public void UnknownKind_IsUnanswerable() =>
         FluentActions.Invoking(() => Answer(Prompt("SomeFutureCommand")))
             .Should().Throw<UnanswerablePromptException>().Which.Message.Should().Contain("SomeFutureCommand");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Attackers_AtATable_AreDividedAmongTheOpponentsLeft_OnlyWhenAsked(bool spread)
+    {
+        static ZoneDto Z() => new([]);
+        PlayerDto Seat(Guid id, string name, bool lost = false) =>
+            new(id, name, 20, lost, ManaPoolDto.Empty, Z(), Z(), Z(), Z(), Z());
+        Guid b = Guid.NewGuid(), c = Guid.NewGuid(), gone = Guid.NewGuid();
+        var state = new GameStateDto(Guid.NewGuid(), 1, "DeclareAttackers", Me,
+            [Seat(Me, "Me"), Seat(gone, "Out", lost: true), Seat(b, "B"), Seat(c, "C")], [], Me);
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid(), tied = Guid.NewGuid();
+        var prompt = Prompt(nameof(DeclareAttackersCommand)) with
+        {
+            EligibleAttackerIds = [first, second, tied],
+            // The third may attack only the next opponent, so it stays there.
+            AttackOptions =
+            [
+                new AttackOptionDto(first, [b, c], false, false),
+                new AttackOptionDto(second, [b, c], false, false),
+                new AttackOptionDto(tied, [b], false, false),
+            ],
+        };
+        var answerer = new SimplePromptAnswerer(AnswerPolicy.Active) { SpreadAttacks = spread };
+
+        var attacks = answerer.Answer(prompt, state).Should().BeOfType<DeclareAttackersCommand>().Subject.Attackers;
+
+        attacks.Select(x => x.AttackerInstanceId).Should().Equal(first, second, tied);
+        attacks.Select(x => x.DefenderId).Should().Equal(spread ? [c, b, b] : [b, b, b]);
+    }
 }

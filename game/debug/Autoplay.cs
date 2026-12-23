@@ -20,9 +20,17 @@ namespace Majik.Client.Game.Debug;
 /// <c>--seats=N</c> (#188): the number of players, chosen by clicking its button on deck select
 /// (a format that offers none is exit 8); <c>--bot=</c> is then every bot's deck. With
 /// <c>--clicks</c>, Start game is clicked too, and <c>--turns=N</c> stops the run after N turns.
-/// <c>--import=path</c> (#185): your deck is the list in that file, imported on the deck-select screen
+/// <c>--spread-attacks</c>: at a table, attackers are divided among the opponents left.
+/// <c>--table-log</c>: one line when a turn starts, with the seconds since the first, the process's
+/// memory, each player's life and each commander's tax; one when a player loses, and one per attack
+/// declaration naming who is attacked.
+/// <c>--import=path[;path...]</c> (#185): each list in turn is imported on the deck-select screen
 /// only by injected input (Import a deck list, the text typed as key events, Check list, Use this
-/// deck, Start game); a list the engine refuses is exit 8.
+/// deck), then Start game is clicked; your deck is the last one unless <c>--deck=</c> names another,
+/// and a list the engine refuses is exit 8. <c>--import-only</c> exits once they are saved.
+/// <c>--decks-dir=path</c> keeps saved decks there (without it they last for the run only).
+/// <c>--deck=</c> and <c>--bot=</c> take a saved deck's name too; <c>--bot=a;b;c</c> gives each bot
+/// seat its own.
 /// <c>--live</c>: play the human seat (rendering, not headless) for N turns and save one
 /// screenshot, as it is (not staged), the first time each prompt kind comes up, into
 /// <c>docs/screenshots/live/</c> (or dir), named deck-vs-bot-seed-kind.
@@ -91,6 +99,9 @@ public partial class Autoplay : Node
             "thorough" => new SimplePromptAnswerer(AnswerPolicy.Thorough, new AnswerUsage(), seed),
             _ => new SimplePromptAnswerer(AnswerPolicy.Active, seed: seed),
         };
+        if (a.Has("spread-attacks"))
+            _answerer = new SimplePromptAnswerer(_answerer.Policy, new AnswerUsage(), seed) { SpreadAttacks = true };
+        _tableLog = a.Has("table-log");
         _gamesWanted = a.GetInt("games", 1);
         _delay = a.GetInt("delay-ms", 40) / 1000.0;
         _timeout = a.GetInt("timeout-s", 90);
@@ -254,20 +265,35 @@ public partial class Autoplay : Node
                         Click(chip, $"{seats} players", () => { Log($"players: {SessionHost.Instance.TableSize}"); _sceneTime = 0; });
                         return;
                     }
+                    if (!deck.Settled) return; // the saved decks are being checked
+                    // #185: the lists to import, by clicks and typing, before anything is chosen.
+                    var lists = (a.Get("import") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+                    if (_imported < lists.Length) { DriveImport(deck, lists[_imported]); return; }
+                    if (lists.Length > 0 && a.Has("import-only"))
+                    {
+                        Log($"import: saved {string.Join("; ", host.Library.Decks.Select(d => d.Name))}");
+                        Succeed();
+                        return;
+                    }
                     // No --deck / --bot: the screen's own choice (an available deck). An asked-for
-                    // deck that is not available is an error, never a quiet swap (#205).
-                    if (a.Get("deck") is { } asked && !deck.Choose(asked)) { Fail(8, $"--deck={asked}: {deck.WhyNot(asked)}"); return; }
-                    if (a.Get("bot") is { } askedBot && !deck.SetBotDeck(askedBot)) { Fail(8, $"--bot={askedBot}: {deck.WhyNot(askedBot)}"); return; }
-                    if (a.Get("import") is { Length: > 0 } list) { DriveImport(host, deck, list); return; }
-                    if (host.ChosenDeck == null) { Fail(8, DeckOffer.NoneAvailable); return; }
+                    // deck that is not available is an error, never a quiet swap (#205). Either may
+                    // name a saved deck; --bot=a;b;c gives each bot seat its own.
+                    if (a.Get("deck") is { } asked && !deck.Choose(deck.KeyOf(asked))) { Fail(8, $"--deck={asked}: {deck.WhyNot(deck.KeyOf(asked))}"); return; }
+                    var bots = (a.Get("bot") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+                    for (var i = 0; i < bots.Length; i++)
+                    {
+                        var key = deck.KeyOf(bots[i]);
+                        if (!deck.SetBotDeck(key, bots.Length == 1 ? null : i)) { Fail(8, $"--bot={bots[i]}: {deck.WhyNot(key)}"); return; }
+                    }
+                    if (lists.Length == 0 && a.Get("deck") == null && host.ChosenDeck == null) { Fail(8, DeckOffer.NoneAvailable); return; }
                     if (Shot("02-deck-select")) return;
                     // A deck the format refuses starts no game: say why instead of waiting.
                     if (deck.Blocked is { } blocked) { Fail(8, blocked); return; }
                     Progress();
-                    if (a.Has("clicks"))
+                    if (a.Has("clicks") || lists.Length > 0)
                     {
                         deck.SeedBox.Text = a.GetInt("seed", 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        Click(deck.StartButton, "Start game", () => { });
+                        Click(deck.StartButton, "Start game", () => _scene = null);
                         return;
                     }
                     deck.StartGame(a.GetInt("seed", 1));
@@ -326,54 +352,49 @@ public partial class Autoplay : Node
         Click(deck.FormatButton, "the format button", () => _sceneTime = 0); // let the list settle
     }
 
+    private int _imported;
     private bool _importTyped;
     private bool _importPressed;
 
-    /// <summary>One step of importing the list at <paramref name="path"/> and starting with it,
-    /// each control pressed by an injected click (#185).</summary>
-    private void DriveImport(SessionHost host, DeckSelect deck, string path)
+    /// <summary>One step of importing the list at <paramref name="path"/>, each control pressed by an
+    /// injected click (#185).</summary>
+    private void DriveImport(DeckSelect deck, string path)
     {
         Progress();
-        if (deck.ImportBox is { } box)
+        if (deck.ImportBox is not { } box)
         {
-            if (!_importTyped)
+            if (_importPressed)
             {
-                _importTyped = true;
-                var text = System.IO.File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd();
-                TypeList(box.TextBox, text, () => Click(box.CheckButton, "Check list", () => { }));
+                (_importPressed, _importTyped) = (false, false);
+                _imported++;
             }
-            else if (box.Checked && !_importPressed)
-            {
-                var report = box.Report!;
-                if (!report.CanUse)
-                {
-                    Fail(8, $"--import: {report.Verdict} {string.Join("; ", report.Sections.Select(s => $"{s.Heading} ({s.Text})"))}");
-                    return;
-                }
-                Log($"import: {report.Counts}. {report.Verdict}");
-                _importPressed = true;
-                Click(box.UseButton, "Use this deck", () => { });
-            }
+            else Click(deck.ImportButton, "Import a deck list", () => { });
             return;
         }
-        if (!_importPressed)
+        if (!_importTyped)
         {
-            if (host.ImportedDeck == null && host.ImportedCommander == null) Click(deck.ImportButton, "Import a deck list", () => { });
-            else _importPressed = true; // the next game of a run: the deck is already imported
-            return;
+            _importTyped = true;
+            var text = System.IO.File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd();
+            TypeList(box.TextBox, text, () => Click(box.CheckButton, "Check list", () => { }));
         }
-        if (!host.UseImported) return;
-        if (Shot("02-deck-select")) return;
-        // A list held but not startable (a Commander deck, #186): say why instead of waiting.
-        if (deck.Blocked is { } blocked) { Fail(8, blocked); return; }
-        deck.SeedBox.Text = host.Args.GetInt("seed", 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Click(deck.StartButton, "Start game", () => { });
-        _scene = null;
+        else if (box.Checked && !_importPressed)
+        {
+            var report = box.Report!;
+            if (!report.CanUse)
+            {
+                Fail(8, $"--import: {report.Verdict} {string.Join("; ", report.Sections.Select(s => $"{s.Heading} ({s.Text})"))}");
+                return;
+            }
+            Log($"import: {report.Counts}. {report.Verdict}");
+            _importPressed = true;
+            Click(box.UseButton, "Use this deck", () => { });
+        }
     }
 
     /// <summary>Clicks the text box, then types <paramref name="text"/> as key events, Enter between lines.</summary>
     private void TypeList(TextEdit box, string text, Action then) => Click(box, "the deck list box", () =>
     {
+        box.SelectAll(); // the box keeps the list typed before
         foreach (var c in text)
         {
             if (c == '\n') { UiInput.Key(Godot.Key.Enter); continue; }
@@ -548,10 +569,38 @@ public partial class Autoplay : Node
     /// <summary>Queue a screenshot (once per name); true while it is being taken.</summary>
     private bool Shot(string name) => _shots?.Take(name) ?? false;
 
+    private bool _tableLog;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private MatchViewModel? _logged;
+    private int _loggedTurn;
+    private readonly HashSet<Guid> _lost = new();
+
+    private void LogTable(MatchViewModel vm)
+    {
+        if (vm != _logged) // the next game of a run starts its own log
+        {
+            _logged = vm;
+            _loggedTurn = 0;
+            _lost.Clear();
+            _clock.Reset();
+        }
+        var view = vm.View;
+        foreach (var p in view.Players)
+            if (p.HasLost && _lost.Add(p.Id)) Log($"table: {p.Name} lost on turn {view.TurnNumber}");
+        if (view.TurnNumber <= _loggedTurn) return;
+        _loggedTurn = view.TurnNumber;
+        if (!_clock.IsRunning) _clock.Start();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var players = view.Players.Select(p =>
+            $"{(p.IsActive ? "*" : "")}{p.Name} {p.Life}{(p.HasLost ? " lost" : "")}{string.Concat(p.Commanders.Select(c => $" tax {c.Tax}"))}");
+        Log($"table: turn {view.TurnNumber} at {_clock.Elapsed.TotalSeconds:0.0} s, {process.WorkingSet64 / 1048576} MB; {string.Join(", ", players)}");
+    }
+
     private void DriveMatch(SessionHost host, double delta)
     {
         var vm = host.ViewModel;
         if (vm == null) return;
+        if (_tableLog && vm.View.TurnNumber >= 1) LogTable(vm);
         if (vm != _tabled && vm.View.TurnNumber >= 1)
         {
             _tabled = vm;
@@ -660,6 +709,8 @@ public partial class Autoplay : Node
         }
         _answered = prompt;
         _sinceAnswer = 0;
+        if (_tableLog && command is Majik.Core.Api.Commands.DeclareAttackersCommand { Attackers.Count: > 0 } attack)
+            Log($"table: turn {vm.View.TurnNumber}, attacking {string.Join(", ", attack.Attackers.GroupBy(a => a.DefenderId).Select(g => $"{vm.View.Players.FirstOrDefault(p => p.Id == g.Key)?.Name ?? "a permanent"} with {g.Count()}"))}");
         if (_driver != null && GetTree().CurrentScene is Match screen)
         {
             var o = SessionHost.Instance.Options!;
