@@ -74,8 +74,8 @@ seats: 20 main-deck games, then sideboard-heavy games (`SessionTestHooks.DeckCar
 index: the bot plays its whole sideboard, the human every card of its 75 not yet seen
 plus the cards a missing fact needs) until every card of the human's 75 was cast or played and
 every `Required` fact was reached (Toxic Deluge's X and its "Cannot cast" notice, an opponent's
-Sheoldred's Edict pick, a modal spell's mode then targets, Grist's three loyalty abilities, an
-ability Agatha's Soul Cauldron granted, Tear and fused Wear // Tear), at most 60. A fused cast needs
+Sheoldred's Edict pick, a modal spell's mode then targets, Grist's three loyalty abilities,
+Tear and fused Wear // Tear), at most 60. A fused cast needs
 both targets and its mana at once, so the census calls `AnswerUsage.WaitForFuse` (each half is cast
 once, then held until the fused cast) and, once only that fact is missing, gives the human its lands
 and that card. `EngineGaps`

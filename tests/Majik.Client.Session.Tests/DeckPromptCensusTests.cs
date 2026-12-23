@@ -42,7 +42,6 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
             ("ability: Grist, the Hunger Tide|ability 1 (+1)", ["Grist, the Hunger Tide"]),
             ("ability: Grist, the Hunger Tide|ability 2 (-2)", ["Grist, the Hunger Tide"]),
             ("ability: Grist, the Hunger Tide|ability 3 (-5)", ["Grist, the Hunger Tide"]),
-            ("granted: Agatha's Soul Cauldron", ["Agatha's Soul Cauldron"]),
         ],
         ["Burn"] =
         [
@@ -111,10 +110,6 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
             string? abilityKey = null; // the ability the human activated, until the next priority prompt
             Guid? pendingCast = null;
             string? pendingHow = null;
-            // Each permanent's own abilities, from the first snapshot that shows it on the human's
-            // battlefield without counters: an ability id it gains later was granted (Agatha's Soul
-            // Cauldron's bearers have +1/+1 counters).
-            var ownAbilities = new Dictionary<Guid, HashSet<Guid>>();
             var reversals = new CastReversals();
             await FullGameRunner.PlayAsync(new LocalGameOptions("Scripted human", deck, botDeck, seed, MaxTurns: 20),
                 new SimplePromptAnswerer(AnswerPolicy.Thorough, usage),
@@ -124,10 +119,6 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
                     string Name(Guid id) => names.GetValueOrDefault(id, "?");
                     var me = prompt.PlayerId;
                     var model = PromptClassifier.Classify(prompt);
-                    var you = state.Players.First(p => p.Id == me);
-                    foreach (var c in you.Battlefield.Cards)
-                        if (!ownAbilities.ContainsKey(c.InstanceId) && (c.Counters is null || c.Counters.Count == 0))
-                            ownAbilities[c.InstanceId] = c.Abilities.Where(a => a.Id is not null).Select(a => a.Id!.Value).ToHashSet();
                     if (model is PriorityPrompt) abilityKey = null;
                     costs.Saw(prompt, command, state, Name);
                     if (model is UnknownPrompt) unknown.Add($"seed {seed}: {string.Join("/", prompt.ExpectedKinds)} {prompt.Label}");
@@ -200,13 +191,6 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
                             lastAction = Name(a.PermanentInstanceId);
                             Use(lastAction, "ability");
                             Activated(new AbilityRefDto(a.PermanentInstanceId, a.AbilityId, "Activated"));
-                            if (ownAbilities.TryGetValue(a.PermanentInstanceId, out var own) && !own.Contains(a.AbilityId)
-                                && you.Battlefield.Cards.Any(c => c.Name == "Agatha's Soul Cauldron"))
-                            {
-                                facts.Add("granted: Agatha's Soul Cauldron");
-                                Count($"granted {lastAction} activates an ability it did not have (exiled creatures: "
-                                    + $"{string.Join(", ", you.Exile.Cards.Where(c => c.Types.Contains("Creature")).Select(c => c.Name))})");
-                            }
                             break;
                         case ActivateLoyaltyAbilityCommand a:
                             lastAction = Name(a.PermanentInstanceId);

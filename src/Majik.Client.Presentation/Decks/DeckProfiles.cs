@@ -65,7 +65,7 @@ public static class DeckProfiles
             ["Blood Moon", "Molten Rain", "Fulminator Mage"]),
         new("Yawg", DeckArchetype.Combo,
             "Creatures that come back when they die, sacrificed to Yawgmoth to sweep the board.",
-            ["Yawgmoth, Thran Physician", "Young Wolf", "Agatha's Soul Cauldron"]),
+            ["Yawgmoth, Thran Physician", "Young Wolf", "Strangleroot Geist"]),
         new("RubyStorm", DeckArchetype.Combo,
             "Rituals and cost reducers chain many spells in one turn into a lethal Grapeshot.",
             ["Ruby Medallion", "Past in Flames", "Grapeshot"]),
