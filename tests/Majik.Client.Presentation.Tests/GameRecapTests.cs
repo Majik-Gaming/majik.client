@@ -228,6 +228,39 @@ public class GameRecapTests
         End(GameOutcome.Won).Ending.Should().Be(EndingKind.Damage);
     }
 
+    // Several sources at once: the engine announces every hit, then one life change for each hit.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TwoHitsOnOnePlayer_ThenALossForEach_NamesTheLastHit(bool othersLossBetween)
+    {
+        Damage(Bot, 3, "Goblin Guide");
+        Damage(Me, 1, "Llanowar Elves");
+        Damage(Bot, 4, "Monastery Swiftspear");
+        Life(Bot, 7, 4);
+        if (othersLossBetween) Life(Me, 20, 19);
+        Life(Bot, 4, 0);
+        Board(19, 0);
+
+        var r = End(GameOutcome.Won);
+
+        r.Ending.Should().Be(EndingKind.Damage);
+        r.FinalBlow!.SourceName.Should().Be("Monastery Swiftspear");
+    }
+
+    // Once the damage has taken its life, a further loss before anyone has priority is not damage.
+    [Fact]
+    public void ALoss_AfterTheDamageHasTakenItsLife_IsNotDamage()
+    {
+        Damage(Bot, 3, "Goblin Guide");
+        Damage(Bot, 4, "Monastery Swiftspear");
+        Life(Bot, 10, 3);
+        Life(Bot, 3, 0);
+        Board(20, 0);
+
+        End(GameOutcome.Won).Ending.Should().Be(EndingKind.LifeLoss);
+    }
+
     // Infect (CR 702.90b): damage to a player that takes no life. The player's later loss is what it is.
     [Theory]
     [InlineData(false)]

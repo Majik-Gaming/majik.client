@@ -70,9 +70,10 @@ internal sealed class GameRecorder(Guid viewerId)
     private int _turns;
     private int _dealt, _taken, _spells, _drawn;
     private Hit? _biggest;
-    // Players damaged whose life change has not come yet. All the damage of an event may be
-    // announced before any of its life changes, one for each player (CR 510.2, 120.4).
-    private readonly HashSet<Guid> _awaitingLifeChange = [];
+    // Damage to each player whose life loss has not come yet. All the damage of an event may be
+    // announced before any of its life changes, which may be one for each hit or one for each
+    // player (CR 510.2, 120.4).
+    private readonly Dictionary<Guid, int> _awaitingLifeLoss = new();
     private Guid? _lastToLose;
 
     public void Add(EventDto e)
@@ -88,7 +89,7 @@ internal sealed class GameRecorder(Guid viewerId)
             _lastHit[target] = hit;
             _lastLifeChangeWasDamage[target] = true;
             // The life this damage takes is announced before play goes on (CR 120.3a).
-            _awaitingLifeChange.Add(target);
+            _awaitingLifeLoss[target] = _awaitingLifeLoss.GetValueOrDefault(target) + amount;
             if (target == viewerId) _taken += amount;
             else
             {
@@ -101,12 +102,16 @@ internal sealed class GameRecorder(Guid viewerId)
         {
             case "LifeChangedEvent" when GameLog.Id(p, "playerId") is Guid player:
                 // A gain (lifelink, CR 702.15b) leaves the player waiting.
-                if ((GameLog.Int(p, "current") ?? 0) < (GameLog.Int(p, "previous") ?? 0))
-                    _lastLifeChangeWasDamage[player] = _awaitingLifeChange.Remove(player);
+                var lost = (GameLog.Int(p, "previous") ?? 0) - (GameLog.Int(p, "current") ?? 0);
+                if (lost <= 0) break;
+                var owed = _awaitingLifeLoss.GetValueOrDefault(player);
+                _lastLifeChangeWasDamage[player] = owed > 0;
+                if (owed > lost) _awaitingLifeLoss[player] = owed - lost;
+                else _awaitingLifeLoss.Remove(player);
                 break;
             case "LifePaidEvent" when GameLog.Id(p, "playerId") is Guid payer:
                 _lastLifeChangeWasDamage[payer] = false;
-                _awaitingLifeChange.Remove(payer);
+                _awaitingLifeLoss.Remove(payer);
                 break;
             case "SpellCastEvent" when GameLog.Id(p, "controllerId") == viewerId:
                 _spells++;
@@ -116,15 +121,15 @@ internal sealed class GameRecorder(Guid viewerId)
                 _drawn++;
                 break;
             // CR 104.2a: the game ends when all but one player have lost; the last to lose ended it.
-            case "PlayerLostEvent" when GameLog.Id(p, "playerId") is Guid lost:
-                _lastToLose = lost;
+            case "PlayerLostEvent" when GameLog.Id(p, "playerId") is Guid gone:
+                _lastToLose = gone;
                 break;
             // Play goes on, so damage still waiting took no life (infect, CR 702.90b).
             case "PriorityReceivedEvent" or "StepStartedEvent":
-                _awaitingLifeChange.Clear();
+                _awaitingLifeLoss.Clear();
                 break;
             case "TurnStartedEvent" when GameLog.Int(p, "turn") is int turn:
-                _awaitingLifeChange.Clear();
+                _awaitingLifeLoss.Clear();
                 _turns = Math.Max(_turns, turn);
                 break;
             case "CounterAddedEvent" when GameLog.Id(p, "targetInstanceId") is Guid on
