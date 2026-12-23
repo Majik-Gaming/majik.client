@@ -20,6 +20,12 @@ public sealed record LandGroup(IReadOnlyList<CardView> Members, bool Chosen = fa
     public IEnumerable<CardView> Drawn => Members.Take(2);
 }
 
+/// <summary>One place in a piled row.</summary>
+/// <param name="Pile">The pile drawn there; for an empty place, its other half (which says how wide it is).</param>
+/// <param name="Empty">Nothing is drawn: the place is held for the other half of a pile being picked from.</param>
+/// <param name="Layers">The cards the place has room for (two or more draws one peeking out).</param>
+public sealed record PilePlace(LandGroup Pile, bool Empty, int Layers);
+
 /// <summary>Groups a row: identical permanents stack into one pile; anything that tells two apart
 /// (tapped, highlight, what it is now, counters, attachments, what points at it) keeps them apart.
 /// A prompt's picks leave the pile for a pile of their own, right of the rest, so the pile's top is
@@ -55,6 +61,31 @@ public static class LandGroups
             if (picked.Count > 0) result.Add(new LandGroup(picked, true, total, key));
         }
         return result;
+    }
+
+    /// <summary>The places a row's piles take, left to right. A pile <paramref name="holds"/> says is being
+    /// picked from takes two, its unpicked half then its picked half, whether or not either is there
+    /// yet, each as wide as a pile: picking and giving back move no place.</summary>
+    public static IReadOnlyList<PilePlace> Places(IReadOnlyList<LandGroup> piles, Func<LandGroup, bool> holds)
+    {
+        ArgumentNullException.ThrowIfNull(piles);
+        ArgumentNullException.ThrowIfNull(holds);
+        var places = new List<PilePlace>();
+        for (var i = 0; i < piles.Count; i++)
+        {
+            var pile = piles[i];
+            if (!holds(pile))
+            {
+                places.Add(new PilePlace(pile, false, pile.Count));
+                continue;
+            }
+            var other = i + 1 < piles.Count && piles[i + 1].Key == pile.Key ? piles[++i] : null;
+            var rest = pile.Chosen ? null : pile;
+            var picked = pile.Chosen ? pile : other;
+            places.Add(new PilePlace(rest ?? pile, rest == null, 2));
+            places.Add(new PilePlace(picked ?? pile, picked == null, 2));
+        }
+        return places;
     }
 
     /// <summary>The rows of a player's side that pile up: the lands and the half row (#34).

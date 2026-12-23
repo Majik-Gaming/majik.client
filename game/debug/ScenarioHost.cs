@@ -222,6 +222,7 @@ public partial class ScenarioHost : Node
         "nodes" => Ok(new JsonObject { ["nodes"] = JsonSerializer.SerializeToNode(Collect().Nodes) }),
         "find" => Find(op),
         "click" => Click(op),
+        "click-again" => ClickAgain(op),
         "click-away" => ClickAway(op),
         "hover" => Hover(op),
         "key" => KeyPress(op),
@@ -785,6 +786,26 @@ public partial class ScenarioHost : Node
     }
 
     // ── Acting through input events ───────────────────────────────────────
+    // Where the last click went, and the cards' slide (Tokens.MoveSeconds) in frames, generously.
+    private Vector2 _clickedAt;
+    private const int SettleFrames = 30;
+
+    /// <summary>A click where the last one was, the pointer not moved: what a player does to take
+    /// several of a pile. What is under it now is the board's business.</summary>
+    private JsonObject? ClickAgain(Op op)
+    {
+        if (op.Stage == 0)
+        {
+            if (op.Frames < SettleFrames) return null;
+            UiInput.Click(_clickedAt, MouseButton.Left);
+            Remember(_actions, "click again in place");
+            op.Stage = 1;
+            op.Frames = 0;
+            return null;
+        }
+        return op.Frames >= 3 ? Ok() : null;
+    }
+
     private JsonObject? Click(Op op)
     {
         if (op.Stage == 0)
@@ -801,7 +822,8 @@ public partial class ScenarioHost : Node
         var target = Again(op);
         if (target == null) return Fail($"\"{op.Node!.Name}\" went away before it could be clicked");
         if (FanOf(target) is { } inFan) return ClickFanCard(op, inFan, ((CardNode)target).Key);
-        var points = UiInput.PointsFor(target);
+        // "x", "y": where on the control, as fractions of it (a player does not only click middles).
+        var points = (float?)op.Req["x"] is { } x ? [new Vector2(x, (float?)op.Req["y"] ?? 0.5f)] : UiInput.PointsFor(target);
         switch (op.Stage)
         {
             case 1:
@@ -816,6 +838,7 @@ public partial class ScenarioHost : Node
                     if (++op.Point < points.Length) { op.Stage = 1; return null; }
                     return Fail($"\"{op.Node!.Name}\" is covered everywhere a player would click (last by {hovered?.GetPath().ToString() ?? "nothing"})");
                 }
+                _clickedAt = op.At;
                 UiInput.Click(op.At, (string?)op.Req["button"] == "right" ? MouseButton.Right : MouseButton.Left);
                 Remember(_actions, $"click {op.Node!.Kind} \"{op.Node.Name}\" ({op.Node.Path})");
                 op.Stage = 3;

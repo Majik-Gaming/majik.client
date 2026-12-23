@@ -16,7 +16,7 @@ namespace Majik.Client.Game.Table.Prompts;
 /// one of its listed abilities; the big button passes (or lets the top of the stack resolve).</summary>
 public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     private AbilityMenuPanel? _menu;
 
@@ -187,7 +187,8 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
 /// Majik-Gaming-LLC/majik#4343).</summary>
 public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => _pick.Selected.Contains(permanentId);
+    public override bool? Picked(Guid permanentId) =>
+        _pick.Selected.Contains(permanentId) ? true : _pick.Candidates.Contains(permanentId) ? false : null;
 
     private readonly TargetPick _pick = new(prompt);
     private Guid? _hover;
@@ -363,7 +364,7 @@ public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) 
 /// declaration obeys the prompt's requirements and restrictions.</summary>
 public sealed class AttackersController(MatchScreen screen, AttackersPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     private readonly AttackPlan _plan = new(prompt, screen.Shown.Id);
 
@@ -468,7 +469,7 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
 /// <summary>Declare blockers (CR 509.1): click one of your glowing creatures, then the attacker it blocks.</summary>
 public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     private readonly BlockPlan _plan = new(prompt);
 
@@ -600,7 +601,12 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
 /// your permanents to choose the sources, or cancel the cast when the engine offers it.</summary>
 public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => _sources.Contains(permanentId);
+    // A payment the client sends itself offers nothing: the board must not make room for it.
+    public override bool? Picked(Guid permanentId) =>
+        _sources.Contains(permanentId) ? true
+        : !_auto && View.You.Battlefield.Any(c => c.InstanceId == permanentId && c.Highlight == CardHighlight.Selectable) ? false : null;
+
+    private bool _auto;
 
     private readonly List<Guid> _sources = new();
 
@@ -617,6 +623,7 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
         {
             Cluster.Set("Paying mana", "");
             Cluster.SetPrimary("Paying", null);
+            _auto = true;
             Submit(Intents.AutoPayMana());
             return;
         }
@@ -731,7 +738,7 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
 /// engine's label is the heading; the button stays disabled until the count is right.</summary>
 public sealed class HandPickController(MatchScreen screen, ChoicePrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     private readonly PickSet _picks = new(prompt.Options.Select(o => o.Id), prompt.Min, prompt.Max);
     private readonly string _verb = HandPick.Verb(prompt);

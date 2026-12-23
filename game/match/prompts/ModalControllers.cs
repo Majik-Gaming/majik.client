@@ -83,7 +83,7 @@ public partial class CardTile : Control
 /// <summary>Base for the modal patterns: one <see cref="ModalShell"/> over the board, rebuilt on change.</summary>
 public abstract class ModalController : PromptController
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     protected ModalController(MatchScreen screen, PromptModel prompt) : base(screen) => Prompt = prompt;
 
@@ -763,7 +763,7 @@ public static class DefectLog
 /// Esc does nothing.</summary>
 public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) : PromptController(screen)
 {
-    public override bool Picked(Guid permanentId) => false;
+    public override bool? Picked(Guid permanentId) => null;
 
     private FanView? _fan;
     private Button? _take;

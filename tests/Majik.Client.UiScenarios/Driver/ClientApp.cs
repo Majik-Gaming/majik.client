@@ -256,6 +256,9 @@ public sealed class ClientApp : IDisposable
     /// <summary>Click the table beside the fan's cards.</summary>
     public void ClickAwayFromTheFan() => Act("click-away", null);
 
+    /// <summary>A click where the last one was, once the cards have settled.</summary>
+    public void ClickAgain() => Act("click-again", null);
+
     public UiElement Button(string label) => new(this, new Selector { Button = label });
 
     public UiElement Primary => new(this, new Selector { Role = "primary" });
@@ -461,6 +464,13 @@ public sealed class UiElement(ClientApp app, Selector selector)
     public UiElement Click()
     {
         app.Act("click", Selector);
+        return this;
+    }
+
+    /// <summary>A click at a point of the element, as fractions of its size.</summary>
+    public UiElement ClickAt(float x, float y)
+    {
+        app.Act("click", Selector, new JsonObject { ["x"] = x, ["y"] = y });
         return this;
     }
 

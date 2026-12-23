@@ -58,6 +58,22 @@ public sealed class PileScenarios(ClientProcess client, ITestOutputHelper output
         app.State.You.Battlefield.Count(c => c.Name == "Treasure").Should().Be(15);
     }
 
+    // The mouse stays where it is: the split must not slide the pile out from under it.
+    [UiScenarioFact]
+    public void ClicksInOnePlace_TakeOneEach_AndGiveOneBackEach()
+    {
+        using var app = Launch(Position);
+        CastGang(app);
+
+        app.Board.Card(Treasures(app, chosen: false)[0].Id!.Value).ClickAt(0.85f, 0.5f);
+        for (var i = 0; i < 4; i++) app.ClickAgain();
+        ShouldShow(app, "×15", "5 of 20");
+
+        app.Board.Card(Treasures(app, chosen: true)[0].Id!.Value).ClickAt(0.15f, 0.5f);
+        for (var i = 0; i < 3; i++) app.ClickAgain();
+        ShouldShow(app, "×19", "1 of 20");
+    }
+
     // The same picture on a large window: both piles, clear of the other rows.
     [UiScenarioFact]
     public void TheTwoPiles_AreLaidOutCleanly_AtFullHd()

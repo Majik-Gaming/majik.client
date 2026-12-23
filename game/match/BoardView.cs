@@ -19,8 +19,9 @@ public interface IBoardOverlay
 
     CardLook StackLook(StackItemView item, CardLook fallback) => fallback;
 
-    /// <summary>The prompt has picked this permanent (it leaves its pile).</summary>
-    bool Picked(Guid permanentId) => false;
+    /// <summary>Whether the prompt has picked this permanent (it leaves its pile); null: it takes no
+    /// pick of it.</summary>
+    bool? Picked(Guid permanentId) => null;
 }
 
 /// <summary>No additions.</summary>
@@ -382,10 +383,13 @@ public partial class BoardView : Control
             var compact = region == ShownOthers || region == YourOthers;
             // Identical lands, and identical tokens or other permanents in the half row, pile up with a count.
             var piles = region == ShownLands || region == YourLands || compact
-                ? LandGroups.Group(cards, _overlay.Picked, targeted)
+                ? LandGroups.Group(cards, id => _overlay.Picked(id) == true, targeted)
                 : cards.Select(c => new LandGroup([c])).ToList();
             piled.AddRange(piles.Where(p => p.Total > 1));
-            var slots = piles.Select(p => new RowSlot(p.Top.Tapped && !compact, p.Count)).ToArray();
+            // A pile the prompt picks from holds the places of both its halves (null: the empty one), so
+            // a pick or its undo slides nothing under the pointer.
+            var places = LandGroups.Places(piles, p => p.Total > 1 && p.Members.Any(m => _overlay.Picked(m.InstanceId) != null));
+            var slots = places.Select(p => new RowSlot(p.Pile.Top.Tapped && !compact, p.Layers)).ToArray();
             var box = at ?? BoxOf(region);
             // With no creatures, a land row also takes the empty creature row (larger lands, and
             // no ring of empty table).
@@ -438,11 +442,12 @@ public partial class BoardView : Control
             }
             // A region with no size yet (a half row the container has not laid out): the
             // region's ItemRectChanged lays the board out again once it has one.
-            if (row.Slots.Count < piles.Count) return;
-            for (var i = 0; i < piles.Count; i++)
+            if (row.Slots.Count < places.Count) return;
+            for (var i = 0; i < places.Count; i++)
             {
+                if (places[i].Empty) continue;
                 var slot = row.Slots[i];
-                var pile = piles[i];
+                var pile = places[i].Pile;
                 for (var m = 0; m < pile.Count; m++)
                 {
                     var rect = m == 0 ? slot.Top : slot.Behind ?? slot.Top;

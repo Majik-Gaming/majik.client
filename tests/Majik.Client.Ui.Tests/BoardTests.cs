@@ -99,6 +99,25 @@ public class BoardTests
     }
 
     [Fact]
+    public void APileBeingPickedFrom_HoldsBothPlaces_WhateverIsPicked()
+    {
+        var treasures = Enumerable.Range(0, 3).Select(_ => Make.Card("Treasure") with { IsToken = true }).ToList();
+        var forest = Make.Card("Forest");
+
+        List<(string, bool, int)> Places(int picked)
+        {
+            var chosen = treasures.Take(picked).Select(c => c.InstanceId).ToHashSet();
+            var groups = LandGroups.Group([.. treasures, forest], chosen.Contains);
+            return LandGroups.Places(groups, g => g.Top.Name == "Treasure")
+                .Select(p => (p.Pile.Top.Name, p.Empty, p.Layers)).ToList();
+        }
+
+        Places(0).Should().Equal(("Treasure", false, 2), ("Treasure", true, 2), ("Forest", false, 1));
+        Places(1).Should().Equal(("Treasure", false, 2), ("Treasure", false, 2), ("Forest", false, 1));
+        Places(3).Should().Equal(("Treasure", true, 2), ("Treasure", false, 2), ("Forest", false, 1));
+    }
+
+    [Fact]
     public void PermanentsThatDiffer_DoNotShareAPile()
     {
         var clue = Make.Card("Clue") with { IsToken = true };

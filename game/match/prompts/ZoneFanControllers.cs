@@ -112,7 +112,8 @@ public sealed class PromptFan(MatchScreen screen, PromptModel prompt, Action<Gui
 /// and players the same pick offers are clicked on the board.</summary>
 public sealed class ZoneChoiceController : PromptController
 {
-    public override bool Picked(Guid permanentId) => _pick.IsPicked(permanentId);
+    public override bool? Picked(Guid permanentId) =>
+        _pick.IsPicked(permanentId) ? true : _pick.Eligible.Contains(permanentId) ? false : null;
 
     private readonly ChoicePrompt _prompt;
     private readonly PickSet _pick;
