@@ -233,7 +233,7 @@ public sealed record AttackersPrompt(PromptDto Raw, IReadOnlyList<Guid> Eligible
     /// engine that sends none (then every attacker attacks the defending player the prompt's controller names).</summary>
     public IReadOnlyList<AttackOptionDto>? Options => Raw.AttackOptions;
 
-    /// <summary>CR 508.1d: how many must-attack creatures a legal declaration attacks with.</summary>
+    /// <summary>CR 508.1d: how many requirements a legal declaration obeys.</summary>
     public int? RequirementsToObey => Raw.RequirementsToObey;
 
     /// <summary>The option for one attacker, or null.</summary>

@@ -58,15 +58,27 @@ public static class CombatChecks
                 return new CombatProblem(CombatProblemKind.NotOffered, d.AttackerInstanceId);
         if (declared.Count == 1 && byId[declared[0].AttackerInstanceId].CantAttackAlone)
             return new CombatProblem(CombatProblemKind.CantAttackAlone, declared[0].AttackerInstanceId);
+        // CR 508.1d: the declaration obeys at least as many requirements as the engine asks. One
+        // creature can obey several, and how many depends on what it attacks (CR 701.15b, goad).
+        var obeyed = declared.Sum(d => Weight(byId[d.AttackerInstanceId], d.DefenderId));
+        if (obeyed >= (requirements ?? 0)) return null;
         var attacking = declared.Select(d => d.AttackerInstanceId).ToHashSet();
-        var obeyed = options.Count(o => o.MustAttack && attacking.Contains(o.AttackerId));
-        var needed = requirements ?? 0;
-        if (obeyed < needed && options.FirstOrDefault(o => o.MustAttack && !attacking.Contains(o.AttackerId)) is { } idle)
+        if (options.FirstOrDefault(o => o.MustAttack && !attacking.Contains(o.AttackerId)) is { } idle)
             return new CombatProblem(CombatProblemKind.MustAttack, idle.AttackerId);
-        if (obeyed != needed)
-            return new CombatProblem(CombatProblemKind.Requirements, declared.FirstOrDefault()?.AttackerInstanceId ?? Guid.Empty);
-        return null;
+        var elsewhere = declared.FirstOrDefault(d => Weight(byId[d.AttackerInstanceId], d.DefenderId) < Most(byId[d.AttackerInstanceId]));
+        return new CombatProblem(CombatProblemKind.Requirements, elsewhere?.AttackerInstanceId ?? Guid.Empty);
     }
+
+    /// <summary>The requirements an attacker obeys by attacking <paramref name="defender"/>.</summary>
+    private static int Weight(AttackOptionDto option, Guid defender)
+    {
+        if (option.RequirementsByDefender is not { } counts) return option.MustAttack ? 1 : 0;
+        for (var i = 0; i < option.DefenderIds.Count && i < counts.Count; i++)
+            if (option.DefenderIds[i] == defender) return counts[i];
+        return 0;
+    }
+
+    private static int Most(AttackOptionDto option) => option.DefenderIds.Select(d => Weight(option, d)).DefaultIfEmpty(0).Max();
 
     /// <summary>The first problem with blocking as <paramref name="declared"/>, or null.</summary>
     public static CombatProblem? Block(IReadOnlyList<BlockOptionDto>? options, IReadOnlyList<AttackerBlockRuleDto>? rules,
@@ -127,12 +139,15 @@ public static class CombatChecks
         }
     }
 
-    /// <summary>The defender an attacker attacks unless told otherwise: the defending player when
-    /// offered, else the first defender listed.</summary>
+    /// <summary>The defender an attacker attacks unless told otherwise: among those where it obeys
+    /// the most requirements (CR 508.1d), the defending player when offered, else the first listed.</summary>
     public static Guid DefaultDefender(AttackOptionDto option, Guid defendingPlayerId)
     {
         ArgumentNullException.ThrowIfNull(option);
-        return option.DefenderIds.Contains(defendingPlayerId) || option.DefenderIds.Count == 0 ? defendingPlayerId : option.DefenderIds[0];
+        if (option.DefenderIds.Count == 0) return defendingPlayerId;
+        var most = Most(option);
+        var best = option.DefenderIds.Where(d => Weight(option, d) == most).ToList();
+        return best.Contains(defendingPlayerId) ? defendingPlayerId : best[0];
     }
 
     /// <summary>A legal attack (scripted player): the declaration closest to <paramref name="wanted"/>
