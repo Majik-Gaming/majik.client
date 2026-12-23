@@ -30,7 +30,13 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `strips/findings.txt`;
   `-Scenes`, `-Tests`, `-UpdateGolden`, `-ChangedOnly`). `tools/VisualCheck fidelity` builds
   mockup / build side-by-sides. Run Quick after a UI change, Full before a milestone. It is
-  not in `dotnet test` and not a CI gate. Output: `artifacts/visual-check/` (gitignored).
+  not in `dotnet test`; of its layers CI runs only the UI scenario tests (below). Output: `artifacts/visual-check/` (gitignored).
+- **UI scenario tests run in CI** (`.github/workflows/ui-scenarios.yml`): on every pull request that
+  can change the screen, on `main`, and nightly (the client builds against engine `main`). A red one
+  is a red pull request. They run on `windows-latest`, which draws in software and matches the same
+  goldens, in 8 shards (`tools/scenario-shard.ps1`). The gallery goldens are not run in CI.
+- A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
+  is shared by a class, and a shard runs a different set.
 - Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).
   The gallery runs with `--fixed-fps 60 --disable-vsync`, two sizes at once, each with its own
   `user://` (`APPDATA` points into the output folder): a scene's waits are
