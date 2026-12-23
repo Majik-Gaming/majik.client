@@ -805,7 +805,7 @@ public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) 
         _fan.Show(prompt, new FanData(prompt.IsSearch ? FanCopy.LibraryEyebrow : FanCopy.LookEyebrow(Cards.Count), prompt.Text,
             prompt.IsSearch ? FanCopy.LibrarySub(eligible.Count, Cards.Count) : FanCopy.ZoneSub(eligible.Count, Cards.Count),
             rejection ?? resolving, rejection != null,
-            Cards.Select(c => new FanCard(c.InstanceId, CardFace.FromName(c.Name, Vm.Cards, c.Power, c.Toughness))).ToList(), eligible));
+            Cards.Select(c => new FanCard(c.InstanceId, CardFace.FromName(c.Name, Vm.Cards, c.Power, c.Toughness))).ToList(), eligible) { Deck = prompt.IsSearch });
         Buttons();
     }
 
@@ -818,7 +818,7 @@ public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) 
         _take.Disabled = chosen == null;
         if (chosen != null) _take.AddChild(new Keycap { Key = "Space" });
         var buttons = new List<Button> { _take };
-        if (prompt.CanDecline) buttons.Add(Button(OptionalChoice.FindNothing, V.Secondary, () => Submit(Intents.LibraryPick(null))));
+        if (prompt.CanDecline) buttons.Add(Button(OptionalChoice.Decline(prompt)!, V.Secondary, () => Submit(Intents.LibraryPick(null))));
         if (OptionalChoice.CancelLabel(prompt) is { } cancel)
             buttons.Add(ModalController.Tagged(Button(cancel, V.Secondary, () => Submit(Intents.CancelCast())), "cancel-cast"));
         _fan.SetButtons(buttons.ToArray());
