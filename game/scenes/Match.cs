@@ -129,7 +129,7 @@ public partial class Match : Control
             .HasPoint(GetGlobalMousePosition());
     }
 
-    private bool FocusHeld() => _controller.HalfMade || PointerOverShown();
+    private bool FocusHeld() => _controller.HalfMade || TableFocus.Casting(Vm.View) || PointerOverShown();
 
     // Apply the focus rule; true when another player's board is now the one to draw.
     private bool FollowGame()

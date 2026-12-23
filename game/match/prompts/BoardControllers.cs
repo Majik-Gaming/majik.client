@@ -196,7 +196,8 @@ public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) 
 
     public override bool OwnsFan => ZoneFan.Opens(prompt);
 
-    public override bool HalfMade => _pick.Selected.Count > 0;
+    // Choosing targets is the middle of a cast or an activation: the board you chose from stays.
+    public override bool HalfMade => true;
 
     public override void Enter()
     {

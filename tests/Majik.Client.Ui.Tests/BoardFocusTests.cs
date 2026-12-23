@@ -115,4 +115,13 @@ public class BoardFocusTests
         Shown(focus, Four(active: Cy), new FocusAsk(Held: true)).Should().Be(Ann);
         Shown(focus, Four(active: Cy)).Should().Be(Cy, "it follows once the choice is made");
     }
+
+    [Fact]
+    public void YourSpellStillBeingCast_IsAHalfMadeChoice()
+    {
+        var casting = Spell(Make.Me) with { IsBeingCast = true };
+        TableFocus.Casting(Four(stack: casting)).Should().BeTrue("CR 601.2: its choices are still being made");
+        TableFocus.Casting(Four(stack: Spell(Make.Me))).Should().BeFalse("it is cast and waits to resolve");
+        TableFocus.Casting(Four(stack: Spell(Ann) with { IsBeingCast = true })).Should().BeFalse("not your choice");
+    }
 }

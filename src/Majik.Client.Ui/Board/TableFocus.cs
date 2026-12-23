@@ -30,6 +30,13 @@ public static class TableFocus
         ArgumentNullException.ThrowIfNull(view);
         return view.Others.Count > 1;
     }
+
+    /// <summary>A spell of the viewer's is still being cast (CR 601.2a-h).</summary>
+    public static bool Casting(MatchView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return view.Stack.Any(s => s.IsBeingCast && s.ControllerId == view.ViewerId);
+    }
 }
 
 /// <summary>What the screen knows when the focus is decided, besides the view.</summary>

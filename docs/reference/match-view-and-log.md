@@ -15,7 +15,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (table layout design, "Which board is shown"): your block prompt, then your pin, then whoever is
   attacking you (from `AttackersDeclaredEvent`; the snapshot does not say who attacks whom), then the
   controller of the top stack object when you are asked to act, then the active player, then the board
-  already shown. It does not move while a choice of yours is half made or the pointer is over the shown
+  already shown. It does not move while a choice of yours is half made (a spell of yours still being cast counts) or the pointer is over the shown
   board. "Show board" looks at a board until those rules give another answer; a pin (P, or the shown
   plate's button) stays until unpinned or the player leaves (CR 800.4a). With two or more opponents the
   active player's plate has a "TURN" tag and a brass bar. `TableFocus.Shown(view, id)` draws it: `BoardRows.Split(height,
