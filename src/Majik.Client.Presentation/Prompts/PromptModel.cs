@@ -313,6 +313,10 @@ public sealed record RevealPrompt(PromptDto Raw, string Label, IReadOnlyList<Car
 /// <summary>A yes/no question.</summary>
 public sealed record YesNoPrompt(PromptDto Raw, string Question, string YesLabel, string NoLabel, string? SourceCardName) : PromptModel(Raw)
 {
+    /// <summary>The engine's name for the ability asking, when the answer may be remembered
+    /// ("always choose this"); null when it is asked every time.</summary>
+    public string? AbilityKey => Raw.YesNoView?.AbilityKey;
+
     public override string Text => SourceCardName is { Length: > 0 } source ? $"{source}: {Question}" : Question;
 }
 
