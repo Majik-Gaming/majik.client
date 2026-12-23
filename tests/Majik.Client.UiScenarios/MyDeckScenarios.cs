@@ -40,11 +40,16 @@ public sealed class MyDeckScenarios(ClientProcess client, ITestOutputHelper outp
         }
         Client.QuitAndWait(TimeSpan.FromSeconds(30));
         File.WriteAllText(Path.Combine(folder, "later.json"), """{"version":99}""");
+        // A deck with nothing in it yet is a deck, not a broken file.
+        File.WriteAllText(Path.Combine(folder, "empty.json"), """{"version":1,"name":"Unfinished","format":"commander","main":[]}""");
 
         using (var app = Open(folder))
         {
             Screen(app).Should().Contain("1 saved deck file can't be read: later.json. It is left as it is.");
             app.Layout.ShouldBeClean();
+            app.Button("Tile Unfinished").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Should().BeDisabled();
             app.Button("Tile Hounds").Click();
             app.WaitUntilIdle(60);
             app.Button("View deck list").Click();
@@ -73,7 +78,7 @@ public sealed class MyDeckScenarios(ClientProcess client, ITestOutputHelper outp
             app.WaitUntilIdle(60);
             app.Button("Tile Konda's pack").Should().NotExist();
         }
-        Directory.GetFiles(folder).Select(Path.GetFileName).Should().Equal("later.json");
+        Directory.GetFiles(folder).Select(Path.GetFileName).Should().BeEquivalentTo("later.json", "empty.json");
         File.ReadAllText(Path.Combine(folder, "later.json")).Should().Be("""{"version":99}""");
         Directory.Delete(folder, recursive: true);
     }

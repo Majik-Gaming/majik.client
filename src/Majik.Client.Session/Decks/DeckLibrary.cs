@@ -157,14 +157,14 @@ public sealed class DeckLibrary
             }
             var read = JsonSerializer.Deserialize<DeckFile>(text, Json);
             if (read is not { Version: Version } || string.IsNullOrWhiteSpace(read.Name) || MatchFormat.Find(read.Format ?? "") == null
-                || !Sound(read.Main) || read.Main!.Count == 0 || !Sound(read.Sideboard ?? [])
+                || !Sound(read.Main) || !Sound(read.Sideboard ?? [])
                 || (read.Commanders ?? []).Any(string.IsNullOrWhiteSpace))
             {
                 _problems[id] = new(file, unreadable);
                 return;
             }
             _decks[id] = new SavedDeck(id, read.Name.Trim()[..Math.Min(read.Name.Trim().Length, MaxNameLength)], read.Format!,
-                read.Commanders ?? [], read.Main, read.Sideboard ?? []);
+                read.Commanders ?? [], read.Main!, read.Sideboard ?? []);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {

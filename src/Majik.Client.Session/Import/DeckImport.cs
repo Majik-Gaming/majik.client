@@ -113,7 +113,7 @@ public static class DeckImport
     /// <param name="seats">The seats of the game the deck is for (<c>DeckCheck.Problems</c>).</param>
     public static DeckImportResult Check(string text, MatchFormat? format = null, IReadOnlyList<string>? commanders = null,
         int seats = 2) =>
-        Judge(DeckListParser.Parse(text), format, commanders, seats) with { Text = text };
+        Judge(DeckListParser.Parse(text), format, commanders, seats, pasted: true) with { Text = text };
 
     /// <summary>A saved deck, checked again by the same check: the engine may refuse today what it
     /// took when the deck was saved.</summary>
@@ -127,10 +127,12 @@ public static class DeckImport
         {
             Commanders = deck.Commanders,
         };
-        return Judge(saved, format, commanders ?? deck.Commanders, seats);
+        // Judged as stored: nothing is guessed, moved or marked for a saved deck.
+        return Judge(saved, format, commanders ?? deck.Commanders, seats, pasted: false);
     }
 
-    private static DeckImportResult Judge(ParsedDeckList parsed, MatchFormat? format, IReadOnlyList<string>? commanders, int seats)
+    private static DeckImportResult Judge(ParsedDeckList parsed, MatchFormat? format, IReadOnlyList<string>? commanders, int seats,
+        bool pasted)
     {
         var chosen = format ?? MatchFormat.Modern;
         var notes = parsed.Notes.ToList();
@@ -151,7 +153,7 @@ public static class DeckImport
         {
             // A format with no sideboard needs no advice on writing one.
             notes.Remove(DeckListParser.NoSideboardNote);
-            var fromSideboard = parsed.Commanders.Count == 0
+            var fromSideboard = pasted && parsed.Commanders.Count == 0
                 ? FromSideboard(main, side, parsed.Companions.Select(PoolName).ToList(), chosen)
                 : [];
             var listed = parsed.Commanders.Count > 0 ? parsed.Commanders.Select(PoolName).ToList() : fromSideboard;

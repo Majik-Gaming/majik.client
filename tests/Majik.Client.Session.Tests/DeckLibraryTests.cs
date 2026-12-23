@@ -97,7 +97,7 @@ public sealed class DeckLibraryTests : IDisposable
     [Theory]
     [InlineData("""{"version":2,"name":"Later","format":"modern","main":[],"extra":true}""", "newer version")]
     [InlineData("""{"version":1,"name":"Half""", "could not be read")]
-    [InlineData("""{"version":1,"name":"No cards","format":"modern","main":[]}""", "could not be read")]
+    [InlineData("""{"version":1,"name":"No main","format":"modern"}""", "could not be read")]
     [InlineData("""{"version":1,"name":"Odd","format":"nonsense","main":[{"count":1,"name":"Forest"}]}""", "could not be read")]
     [InlineData("""{"version":1,"name":"Huge","format":"modern","main":[{"count":100000,"name":"Forest"}]}""", "could not be read")]
     [InlineData("""{"version":1,"name":"Null","format":"modern","main":[null]}""", "could not be read")]
@@ -183,5 +183,34 @@ public sealed class DeckLibraryTests : IDisposable
 
         result.Deck.Should().BeNull();
         result.Unknown.Should().ContainSingle().Which.Name.Should().Be("No Such Card");
+    }
+
+    // A deck being built may be emptied and saved: it is a deck that can't play, not a broken file.
+    [Fact]
+    public void AnEmptyDeck_IsASavedDeck_ThatIsNotPlayable_AndSaysWhy()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(Path.Combine(_folder, "empty.json"), """{"version":1,"name":"New","format":"modern","main":[]}""");
+
+        var library = new DeckLibrary(_folder);
+
+        library.Problems.Should().BeEmpty();
+        var result = DeckImport.Check(library.Decks.Should().ContainSingle().Subject, MatchFormat.Modern, seats: 2);
+        result.Deck.Should().BeNull();
+        result.Problems.Should().NotBeEmpty();
+    }
+
+    // The sideboard guess is for pasted Magic Online text: a saved deck is judged as stored.
+    [Fact]
+    public void ASavedDeckWithNoCommanderMarked_IsNotGivenOne()
+    {
+        var saved = new SavedDeck("s", "Cleared", "commander", [], [new(99, "Plains")], [new(1, "Isamaru, Hound of Konda")]);
+
+        var result = DeckImport.Check(saved, MatchFormat.Commander, seats: 2);
+
+        result.Commanders.Should().BeEmpty();
+        result.Main.Should().Equal(new DeckListLine(99, "Plains"));
+        result.Sideboard.Should().Equal(new DeckListLine(1, "Isamaru, Hound of Konda"));
+        result.Problems.Should().Contain(p => p.Contains("no commander is named"));
     }
 }
