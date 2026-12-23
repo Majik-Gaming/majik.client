@@ -71,6 +71,11 @@ public sealed class SimplePromptAnswerer
     /// <summary>How this answerer plays.</summary>
     public AnswerPolicy Policy { get; }
 
+    /// <summary>With two or more opponents left, divide the attackers among them (CR 508.1b),
+    /// starting one opponent further on each turn, instead of attacking only the next one. A
+    /// creature stays with the next one when the prompt's combat fields refuse the other.</summary>
+    public bool SpreadAttacks { get; init; }
+
     /// <summary>Answer <paramref name="prompt"/>. The command carries the prompt's player id.</summary>
     /// <exception cref="UnanswerablePromptException">Unknown shape or missing data.</exception>
     /// <summary>The remaining cost is Phyrexian pips only, and paying them all with life leaves
@@ -329,7 +334,20 @@ public sealed class SimplePromptAnswerer
         IReadOnlyList<Guid> wanted = Policy == AnswerPolicy.Passive ? [] : eligible;
         var declaration = Prompts.CombatChecks.LegalAttack(prompt, defender.Id, wanted)
             ?? throw new UnanswerablePromptException(prompt, "no attack declaration obeys the prompt's combat requirements");
-        return new DeclareAttackersCommand(declaration.ToList());
+        var attacks = declaration.ToList();
+        var living = round.Where(p => !p.HasLost).Select(p => p.Id).ToList();
+        if (SpreadAttacks && living.Count > 1) Spread(prompt, state.TurnNumber, living, attacks);
+        return new DeclareAttackersCommand(attacks);
+    }
+
+    private static void Spread(PromptDto prompt, int turn, IReadOnlyList<Guid> living, List<AttackerDeclarationDto> attacks)
+    {
+        for (var i = 0; i < attacks.Count; i++)
+        {
+            var was = attacks[i];
+            attacks[i] = was with { DefenderId = living[(turn + i) % living.Count] };
+            if (Prompts.CombatChecks.Attack(prompt.AttackOptions, prompt.RequirementsToObey, attacks) != null) attacks[i] = was;
+        }
     }
 
     // CR 509.1c — the engine supplies the legal free answer, including an empty declaration.
