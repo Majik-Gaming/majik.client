@@ -201,6 +201,9 @@ public partial class DeckSelect : Control
         _viewList.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _botDeck = Label("", V.ModalTitle);
         _botFacts = new DeckFacts();
+        // A saved deck's name can be longer than the panel is wide.
+        _botDeck.ClipText = true;
+        _botDeck.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _change = Button("Change", null, ChangeBotDeck, 44);
         _random = Button("Random", null, SetRandomBot, 44).Tip("A random deck, picked when the game starts");
         foreach (var b in new Control[] { _change, _random }) b.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
@@ -832,6 +835,7 @@ public partial class DeckSelect : Control
             {
                 var line = Label($"Bot {i + 1} · {(seat == null ? MixLabel : NameOf(seat))}", V.Sub);
                 line.ClipText = true;
+                line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
                 line.SetMeta("bot_seat", i);
                 _botLines.AddChild(line);
             }
@@ -1255,11 +1259,14 @@ public partial class DeckTile : Button
 
         var name = UiKit.Label(Label, V.DeckName);
         name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         // A deck the format refuses says the engine's reason where it would say how it plays.
         var description = illegal != null
             ? UiKit.Label(DeckOffer.Problems(availability!), V.Warning, wrap: true)
             : UiKit.Label(imported?.Description ?? Profile?.Description ?? (deck == null ? "Any of the built-in decks, picked when the game starts." : ""), V.Sub, wrap: true);
         description.MaxLinesVisible = Tokens.DeckDescriptionLines;
+        // A saved deck's name and the engine's reason are not ours to shorten: show that there is more.
+        description.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         description.SizeFlagsVertical = SizeFlags.ExpandFill;
         _count = _refusedDeck ? UiKit.Label(DeckOffer.Reason(availability!), V.Sub) : UiKit.Label("", V.Muted);
         if (_refusedDeck)
