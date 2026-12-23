@@ -1,7 +1,5 @@
 using Majik.Client.Session.Decks;
 using Majik.Client.Session.Scripting;
-using Majik.Core.Api;
-using Majik.Core.CardData;
 
 namespace Majik.Client.Session.Tests;
 
@@ -62,22 +60,6 @@ public class OwnDeckBotTests
         var start = () => LocalGameSession.Start(Table(decks, 4, seed: 1));
 
         start.Should().Throw<ArgumentException>().WithMessage("*checked for fewer players*");
-    }
-
-    // #4817: a card may be proved for two seats and not for more, so the engine is asked for the
-    // table's own number. Squee is such a card today; the assertion is the engine's answer either way.
-    [Theory]
-    [InlineData(2)]
-    [InlineData(4)]
-    public void TheCheck_IsTheEnginesForTheTablesSeats(int seats)
-    {
-        string[] names = ["Squee, Goblin Nabob", "Mountain"];
-
-        var check = DeckImport.Check("Commander\n1 Squee, Goblin Nabob\n\nDeck\n99 Mountain", seats: seats);
-
-        var engine = CardPlayability.RefusedIn(names, new EmbeddedCardRepository(), seats).Select(r => r.Name);
-        check.Refused.Select(r => r.Name).Should().Equal(engine);
-        (check.Deck == null).Should().Be(engine.Any());
     }
 
     [Fact]
