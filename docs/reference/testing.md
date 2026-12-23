@@ -71,7 +71,7 @@ allows X = 1 (cast at once it would be X = 0 with no prompt); X is the engine's 
 with no bound (paid in life) is once per game more than your life, to reach the engine's "Cannot
 cast" notice. The census: the owner's decks (Yawg and Burn), main deck and sideboard, in both
 seats: 20 main-deck games, then sideboard-heavy games (`SessionTestHooks.DeckCards`, by seat
-index: the bot plays its whole sideboard, the human every card of its 75 not yet seen
+index: the bot plays its whole sideboard and its `BotTargets`, the human every card of its 75 not yet seen
 plus the cards a missing fact needs) until every card of the human's 75 was cast or played and
 every `Required` fact was reached (Toxic Deluge's X and its "Cannot cast" notice, an opponent's
 Sheoldred's Edict pick, a modal spell's mode then targets, Grist's three loyalty abilities,

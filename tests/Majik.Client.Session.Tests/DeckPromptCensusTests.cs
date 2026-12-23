@@ -52,6 +52,15 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
         ],
     };
 
+    /// <summary>Cards the bot also plays in the sideboard games, by its deck: targets a card of the
+    /// human's 75 needs and the bot's own 75 seldom puts on the battlefield (Smash to Smithereens
+    /// needs an artifact).</summary>
+    private static readonly Dictionary<string, string[]> BotTargets = new()
+    {
+        ["Yawg"] = ["Walking Ballista", "Dredger\'s Insight"],
+        ["Burn"] = [],
+    };
+
     /// <summary>Facts an engine defect keeps out of reach, by the human's deck: printed in the
     /// output, not required, and a failure once reached (then move them to <see cref="Required"/>).
     /// None today: Walking Ballista's (the deck's Assaultron Invader) X prompt is reached since the
@@ -256,7 +265,9 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
                     onlyFuse
                         ? LandsAnd(deck, Missing().First().Cards[0])
                         : Variant(deck, Unseen().Concat(Missing().SelectMany(r => r.Cards)).Distinct().ToList(), copies: 3, seed),
-                    Variant(botDeck, BuiltInDecks.GetSideboardNames(botDeck).Distinct().ToList(), copies: 2, seed))));
+                    onlyFuse && BotTargets[botDeck].Length > 0
+                        ? LandsAnd(botDeck, BotTargets[botDeck])
+                        : Variant(botDeck, [.. BotTargets[botDeck], .. BuiltInDecks.GetSideboardNames(botDeck).Distinct()], copies: 2, seed))));
         }
 
         output.WriteLine($"== {deck} (human) vs {botDeck} (bot): {MainGames} main-deck games, {variants} sideboard games");
@@ -316,12 +327,12 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
         return [.. lands, .. spells];
     }
 
-    /// <summary>A 60-card list of the deck's lands and one spell: with nothing else to spend mana on,
-    /// a fused cast has its mana when the bot has both targets.</summary>
-    private static List<string> LandsAnd(string deck, string spell)
+    /// <summary>A 60-card list of the deck's lands and the given spells. For the human, one spell: with
+    /// nothing else to spend mana on, a fused cast has its mana when the bot has both targets.</summary>
+    private static List<string> LandsAnd(string deck, params string[] spells)
     {
         var lands = BuiltInDecks.GetCardNames(deck).Where(IsLand).ToList();
-        return [.. lands, .. Enumerable.Repeat(spell, 60 - lands.Count)];
+        return [.. lands, .. Enumerable.Range(0, 60 - lands.Count).Select(i => spells[i % spells.Length])];
     }
 
     private static bool IsLand(string name) =>
