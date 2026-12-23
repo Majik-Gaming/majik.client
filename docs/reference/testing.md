@@ -30,6 +30,8 @@ test that calls `TcpHostTransport.Listen` or binds `IPAddress.Any` itself, and f
 No result may depend on how much real time passes (#119, `RealClockGuardTests`): production code reads the
 clock through an injected `TimeProvider`, and waits through it wherever a test checks the timing; a test uses `FakeTimeProvider` and, where real threads must
 catch up, waits for a condition (`Eventually.True`), never for a few milliseconds between clock steps.
+A condition waited for before advancing the clock must become true only once the timer is set (`SlowToArmClock`
+in the online tests shows a signal that comes too early).
 
 xUnit + FluentAssertions. Session tests start real engine games, so they share the
 `EngineSession` xUnit collection (no intra-collection parallelism). `FullGameTests` plays the

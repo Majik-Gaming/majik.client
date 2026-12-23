@@ -185,7 +185,7 @@ public sealed class LobbyMembershipTests
     public async Task AStrangersLinkIsClosedAfterTheWaitAndLoggedWithoutIds()
     {
         var network = new FakeLobbyNetwork();
-        var time = new FakeTimeProvider();
+        var time = new SlowToArmClock();
         var log = new ConcurrentQueue<string>();
         await using var transport = await HostTransportAsync(network.NewUser(), time, log.Enqueue);
         var peers = Accepted(transport);

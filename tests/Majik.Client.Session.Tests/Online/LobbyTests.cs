@@ -256,7 +256,7 @@ public sealed class LobbyTests
     public async Task MemberTimersAreDisposed()
     {
         var network = new FakeLobbyNetwork();
-        var lobbyTime = new FakeTimeProvider();
+        var lobbyTime = new SlowToArmClock();
         var transport = await LobbyHostTransport.CreateAsync(network.NewUser(), LobbyVisibility.Public, "Brett", "K7FQ2M", lobbyTime, default);
         var lobbyId = transport.Invite.LobbyId;
         await network.NewUser().JoinAsync(lobbyId, default);
