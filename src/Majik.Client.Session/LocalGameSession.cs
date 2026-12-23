@@ -51,7 +51,7 @@ public sealed class LocalGameSession : IGameSession
         var host = GameHost.Start(new GameHostOptions(
             [
                 new SeatOptions(o.PlayerName, o.PlayerDeck, SeatController.Human, o.PlayerList),
-                .. o.OtherDecks.Select((deck, i) => new SeatOptions(BotName(deck, i + 1, bots), deck, SeatController.Bot)),
+                .. o.OtherDecks.Select((deck, i) => new SeatOptions(BotName(o, i, bots), deck, SeatController.Bot, o.OtherList(i))),
             ],
             Seed: o.Seed, AutoPass: o.AutoPass, MaxTurns: o.MaxTurns, BotPolicy: o.BotPolicy,
             FirstSeat: o.FirstSeat) { Format = o.Format }, hooks);
@@ -60,8 +60,9 @@ public sealed class LocalGameSession : IGameSession
 
     // "Bot — Burn" alone; at a larger table the bots are told apart ("Bot 2 — Burn"): the part
     // before the dash is what the log and the status lines call them (PlayerView.ShortName).
-    private static string BotName(string deck, int number, int bots) =>
-        bots == 1 ? BuiltInDecks.BotName(deck) : $"Bot {number} — {BuiltInDecks.Label(deck)}";
+    private static string BotName(LocalGameOptions o, int index, int bots) =>
+        bots > 1 ? $"Bot {index + 1} — {o.OtherDeckLabel(index)}"
+            : o.OtherList(index) is { } list ? $"Bot — {list.Name}" : BuiltInDecks.BotName(o.OtherDecks[index]);
 
     /// <summary>Seat that plays first (0 = human) when no one chose, derived from the seed.</summary>
     internal static int FirstPlayerSlot(int seed, int seats = Majik.Core.Api.GameFacade.MinSeats) => GameHost.FirstPlayerSlot(seed, seats);
