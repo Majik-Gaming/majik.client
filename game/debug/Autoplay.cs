@@ -20,6 +20,10 @@ namespace Majik.Client.Game.Debug;
 /// <c>--seats=N</c> (#188): the number of players, chosen by clicking its button on deck select
 /// (a format that offers none is exit 8); <c>--bot=</c> is then every bot's deck. With
 /// <c>--clicks</c>, Start game is clicked too, and <c>--turns=N</c> stops the run after N turns.
+/// <c>--spread-attacks</c>: at a table, attackers are divided among the opponents left.
+/// <c>--table-log</c>: one line when a turn starts, with the seconds since the first, the process's
+/// memory, each player's life and each commander's tax; one when a player loses, and one per attack
+/// declaration naming who is attacked.
 /// <c>--import=path[;path...]</c> (#185): each list in turn is imported on the deck-select screen
 /// only by injected input (Import a deck list, the text typed as key events, Check list, Use this
 /// deck), then Start game is clicked; your deck is the last one unless <c>--deck=</c> names another,
@@ -95,6 +99,9 @@ public partial class Autoplay : Node
             "thorough" => new SimplePromptAnswerer(AnswerPolicy.Thorough, new AnswerUsage(), seed),
             _ => new SimplePromptAnswerer(AnswerPolicy.Active, seed: seed),
         };
+        if (a.Has("spread-attacks"))
+            _answerer = new SimplePromptAnswerer(_answerer.Policy, new AnswerUsage(), seed) { SpreadAttacks = true };
+        _tableLog = a.Has("table-log");
         _gamesWanted = a.GetInt("games", 1);
         _delay = a.GetInt("delay-ms", 40) / 1000.0;
         _timeout = a.GetInt("timeout-s", 90);
@@ -562,10 +569,38 @@ public partial class Autoplay : Node
     /// <summary>Queue a screenshot (once per name); true while it is being taken.</summary>
     private bool Shot(string name) => _shots?.Take(name) ?? false;
 
+    private bool _tableLog;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private MatchViewModel? _logged;
+    private int _loggedTurn;
+    private readonly HashSet<Guid> _lost = new();
+
+    private void LogTable(MatchViewModel vm)
+    {
+        if (vm != _logged) // the next game of a run starts its own log
+        {
+            _logged = vm;
+            _loggedTurn = 0;
+            _lost.Clear();
+            _clock.Reset();
+        }
+        var view = vm.View;
+        foreach (var p in view.Players)
+            if (p.HasLost && _lost.Add(p.Id)) Log($"table: {p.Name} lost on turn {view.TurnNumber}");
+        if (view.TurnNumber <= _loggedTurn) return;
+        _loggedTurn = view.TurnNumber;
+        if (!_clock.IsRunning) _clock.Start();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var players = view.Players.Select(p =>
+            $"{(p.IsActive ? "*" : "")}{p.Name} {p.Life}{(p.HasLost ? " lost" : "")}{string.Concat(p.Commanders.Select(c => $" tax {c.Tax}"))}");
+        Log($"table: turn {view.TurnNumber} at {_clock.Elapsed.TotalSeconds:0.0} s, {process.WorkingSet64 / 1048576} MB; {string.Join(", ", players)}");
+    }
+
     private void DriveMatch(SessionHost host, double delta)
     {
         var vm = host.ViewModel;
         if (vm == null) return;
+        if (_tableLog && vm.View.TurnNumber >= 1) LogTable(vm);
         if (vm != _tabled && vm.View.TurnNumber >= 1)
         {
             _tabled = vm;
@@ -674,6 +709,8 @@ public partial class Autoplay : Node
         }
         _answered = prompt;
         _sinceAnswer = 0;
+        if (_tableLog && command is Majik.Core.Api.Commands.DeclareAttackersCommand { Attackers.Count: > 0 } attack)
+            Log($"table: turn {vm.View.TurnNumber}, attacking {string.Join(", ", attack.Attackers.GroupBy(a => a.DefenderId).Select(g => $"{vm.View.Players.FirstOrDefault(p => p.Id == g.Key)?.Name ?? "a permanent"} with {g.Count()}"))}");
         if (_driver != null && GetTree().CurrentScene is Match screen)
         {
             var o = SessionHost.Instance.Options!;
