@@ -1,4 +1,5 @@
 using System.IO.Pipelines;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Majik.Client.Session.Tests.Online;
 
@@ -84,6 +85,18 @@ internal sealed class TestDuplex
             }
             base.Dispose(disposing);
         }
+    }
+}
+
+/// <summary>A fake clock whose timers take a while to be set, as on a busy machine. A test that moves
+/// the clock on a signal given before the timer is set then misses the timer every time, not only
+/// under load: such a signal must come after.</summary>
+internal sealed class SlowToArmClock : FakeTimeProvider
+{
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        Thread.Sleep(200);
+        return base.CreateTimer(callback, state, dueTime, period);
     }
 }
 

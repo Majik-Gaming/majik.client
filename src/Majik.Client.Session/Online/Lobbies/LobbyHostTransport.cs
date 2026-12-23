@@ -96,13 +96,15 @@ public sealed class LobbyHostTransport : IHostTransport
     /// <summary>Test seam: members waiting for their timer.</summary>
     internal int PendingMembersForTest { get { lock (_lock) return _timers.Count; } }
 
-    /// <summary>Test seam: member timers created and not yet disposed.</summary>
-    internal int LiveTimersForTest => Volatile.Read(ref _liveTimers);
+    /// <summary>Test seam: member timers created and not yet disposed. Read under the lock, so a
+    /// timer counted here has its clock running.</summary>
+    internal int LiveTimersForTest { get { lock (_lock) return Volatile.Read(ref _liveTimers); } }
 
     /// <summary>Test seam: pending members' links let through.</summary>
     internal int OpenLinksForTest { get { lock (_lock) return _links.Count; } }
 
-    /// <summary>Test seam: links waiting for their user to show up as a member.</summary>
+    /// <summary>Test seam: links waiting for their user to show up as a member, each with its
+    /// <see cref="MembershipGrace"/> running.</summary>
     internal int HeldLinksForTest { get { lock (_lock) return _held.Count; } }
 
     public async IAsyncEnumerable<IncomingPeer> AcceptAsync([EnumeratorCancellation] CancellationToken ct)
@@ -148,7 +150,7 @@ public sealed class LobbyHostTransport : IHostTransport
     {
         Stream? close = null;
         string? why = null;
-        var hold = false;
+        CancellationTokenSource? deadline = null;
         lock (_lock)
         {
             if (Barred(peer.PeerId))
@@ -174,21 +176,23 @@ public sealed class LobbyHostTransport : IHostTransport
                     _held.RemoveAt(same);
                 }
                 _held.Add(peer);
-                hold = true;
+                // Under the lock, so a link counted as held has its clock running.
+                deadline = new CancellationTokenSource(MembershipGrace, _time);
             }
         }
         if (why != null) Log(why);
         Close(close);
-        if (hold) _ = HoldAsync(peer, ready, ct);
+        if (deadline != null) _ = HoldAsync(peer, deadline, ready, ct);
     }
 
     /// <summary>Waits, for this link alone, for its user to show up as a member. Whoever takes the
-    /// link out of <see cref="_held"/> owns it.</summary>
-    private async Task HoldAsync(IncomingPeer peer, ChannelWriter<IncomingPeer> ready, CancellationToken ct)
+    /// link out of <see cref="_held"/> owns it. Disposes <paramref name="deadline"/>.</summary>
+    private async Task HoldAsync(IncomingPeer peer, CancellationTokenSource deadline, ChannelWriter<IncomingPeer> ready,
+        CancellationToken ct)
     {
+        using var _ = deadline;
         try
         {
-            using var deadline = new CancellationTokenSource(MembershipGrace, _time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
             while (true)
             {
