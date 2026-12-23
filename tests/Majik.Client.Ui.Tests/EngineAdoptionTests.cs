@@ -47,6 +47,36 @@ public class EngineAdoptionTests
         plan.Command().Should().BeOfType<DeclareAttackersCommand>().Which.Attackers.Should().Equal(new AttackerDeclarationDto(juggernaut, Opp));
     }
 
+    // CR 701.15b: goaded is two requirements (attack; attack someone other than the goader), so one
+    // creature can obey more than one (RequirementsByDefender, per DefenderIds).
+    [Fact]
+    public void Goaded_OneCreatureObeysTwoRequirements()
+    {
+        var goaded = Guid.NewGuid();
+        var plan = new AttackPlan(Attack(2, new AttackOptionDto(goaded, [Opp], MustAttack: true, CantAttackAlone: false,
+            RequirementsByDefender: [2])), Opp);
+        plan.Problem.Should().Be(new CombatProblem(CombatProblemKind.MustAttack, goaded));
+        plan.Toggle(goaded).Should().BeTrue();
+        plan.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public void Goaded_AttackingTheGoader_IsRefusedWhileAnotherPlayerCanBeAttacked()
+    {
+        var goaded = Guid.NewGuid();
+        var goader = Opp;
+        var other = Guid.NewGuid();
+        var prompt = Attack(2, new AttackOptionDto(goaded, [goader, other], true, false, RequirementsByDefender: [1, 2]));
+        var declared = new[] { new AttackerDeclarationDto(goaded, goader) };
+        CombatChecks.Attack(prompt.Options, prompt.RequirementsToObey, declared)
+            .Should().Be(new CombatProblem(CombatProblemKind.Requirements, goaded));
+        CombatChecks.Attack(prompt.Options, prompt.RequirementsToObey, [new AttackerDeclarationDto(goaded, other)])
+            .Should().BeNull();
+        // The scripted player reaches the legal declaration even though the goader is next in turn order.
+        CombatChecks.LegalAttack(prompt.Raw, goader, [goaded])
+            .Should().Equal(new AttackerDeclarationDto(goaded, other));
+    }
+
     [Fact]
     public void CantAttackAlone_NeedsCompany()
     {

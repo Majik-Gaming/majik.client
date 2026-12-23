@@ -137,7 +137,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   Players can still remove an existing pair. A restored proposal above the cap shows the reason and
   disables confirmation until corrected (CR 509.1b). The primary stays
   disabled, with the reason first in the info lines, until the declaration obeys every restriction and
-  `RequirementsToObey` (CR 508.1d, 509.1c). The scripted player uses `CombatChecks.LegalAttack` for
+  `RequirementsToObey` (CR 508.1d, 509.1c). An attacker can obey several requirements, and how many
+  depends on what it attacks (`RequirementsByDefender`, goad CR 701.15b): the count is summed, and an
+  attacker goes by default at a defender where it obeys the most. The scripted player uses `CombatChecks.LegalAttack` for
   attacks and the engine's proposed or default declaration for blocks. An older engine without the fields checks nothing.
   Gallery 56, 56b, 57, 57b.
 - Target counts (#116, engine #4356 `PromptDto.TargetsView`): `TargetsPrompt.MinTargets` / `MaxTargets` /

@@ -22,6 +22,7 @@ public static class CombatCopy
             CombatProblemKind.TooManyBlockers => $"{name} can be blocked by at most {problem.Count} {(problem.Count == 1 ? "creature" : "creatures")}.",
             CombatProblemKind.MustBeBlocked => $"Every creature able to block {name} must block it.",
             CombatProblemKind.NotOffered => $"{name} can't be declared that way.",
+            CombatProblemKind.Requirements when name.Length > 0 => $"{name} must attack a different player.",
             _ => "This declaration breaks a combat requirement.",
         };
     }
