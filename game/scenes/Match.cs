@@ -508,6 +508,13 @@ public partial class Match : Control
 
         _outer = Margin(HBox(18, left, _centre, right), 14, MarginTop, 14, MarginBottom).Full();
         AddChild(_outer);
+        // The arena, the glass and the hidden hand are placed from the centre column's rect. The
+        // containers sort after a render, so they follow the column itself: a long button label
+        // widens the right side, and the next prompt gives the width back.
+        _centre.ItemRectChanged += () =>
+        {
+            if (Vm?.View != null) CallDeferred(MethodName.UpdateInlay);
+        };
 
         Board = new BoardView
         {

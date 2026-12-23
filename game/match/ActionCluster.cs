@@ -176,7 +176,16 @@ public partial class ActionCluster : VBoxContainer
             _secondaryActions[b] = a.OnPressed;
             b.Text = label;
             var cap = b.GetChildren().OfType<Keycap>().FirstOrDefault();
-            if (key == null) cap?.QueueFree();
+            if (key == null)
+            {
+                // Out of the button now, not at the end of the frame: that gives back its label and
+                // boxes, and the slot's next key never lands on a keycap already on its way out.
+                if (cap != null)
+                {
+                    b.RemoveChild(cap);
+                    cap.QueueFree();
+                }
+            }
             else if (cap == null) b.AddChild(new Keycap { Key = key, Small = true });
             else cap.Key = key;
             if (b.Disabled == a.Enabled) changed = true;
@@ -279,14 +288,26 @@ public partial class Keycap : Control
 
     public override void _ExitTree()
     {
-        if (GetParent() is Button b) b.Draw -= CheckText;
+        if (GetParent() is not Button b) return;
+        b.Draw -= CheckText;
+        Restore(b);
     }
 
-    // The label changed under the keycap (SetPrimary): fit again.
+    // What fitting changed on the button: the label's size and the copied boxes that shift it.
+    private static void Restore(Button button)
+    {
+        button.RemoveThemeFontSizeOverride("font_size");
+        foreach (var state in States) button.RemoveThemeStyleboxOverride(state);
+    }
+
+    // The label, the width or the button's style changed under the keycap (SetPrimary): fit again.
+    // The shifted boxes are copies, so a new style shows only after they are copied from it.
     private void CheckText()
     {
-        if (GetParent() is Button b && b.Text + "|" + b.Size.X != _fittedFor) Callable.From(Refit).CallDeferred();
+        if (GetParent() is Button b && FitKey(b) != _fittedFor) Callable.From(Refit).CallDeferred();
     }
+
+    private static string FitKey(Button b) => $"{b.Text}|{b.Size.X}|{b.ThemeTypeVariation}";
 
     private int _inset => Small ? Tokens.KeycapInsetSmall : Tokens.KeycapInset;
 
@@ -343,9 +364,8 @@ public partial class Keycap : Control
     private void Fit()
     {
         if (GetParent() is not Button button || !IsInsideTree()) return;
-        _fittedFor = button.Text + "|" + button.Size.X;
-        button.RemoveThemeFontSizeOverride("font_size");
-        foreach (var state in States) button.RemoveThemeStyleboxOverride(state);
+        _fittedFor = FitKey(button);
+        Restore(button);
         _dropped = false;
         _labelShift = 0;
         if (_key != null && button.Text.Length > 0 && Size.X > 0)

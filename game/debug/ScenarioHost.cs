@@ -333,10 +333,11 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana")
+        if (position is "attackers" or "declaration-review" or "block-review" or "multi-block" or "floating-mana")
         {
             var (session, options) = position switch
             {
+                "attackers" => DeclarationReviewPosition.StartAttackers(seed),
                 "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
                 "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
