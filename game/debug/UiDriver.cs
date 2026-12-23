@@ -533,12 +533,13 @@ public partial class UiDriver : Node
     // ── #164: a reveal or look notice is answered on screen like any prompt ─────────
     private int _ackStage;
     private int _ackFrames;
+    private bool _ackBlind;
 
     /// <summary>The reveal or look notice shown, acknowledged through <see cref="UiInput"/> (a click on OK by
     /// mouse, Enter by keyboard), one stage a frame. True while a notice is shown (the caller waits).</summary>
     public bool Acknowledge(MatchScreen match)
     {
-        if (match.Reveal.Open is not { } shell) { _ackStage = 0; return false; }
+        if (match.Reveal.Open is not { } shell) { _ackStage = 0; _ackBlind = false; return false; }
         if (shell.FindChildren("*", nameof(Button), true, false).OfType<Button>()
                 .FirstOrDefault(b => b.HasMeta(ModalController.AnswerMeta) && (string)b.GetMeta(ModalController.AnswerMeta) == RevealNoticeLayer.OkTag && b.IsVisibleInTree()) is not { } ok)
             return true; // not laid out yet
@@ -560,6 +561,18 @@ public partial class UiDriver : Node
                 {
                     // Still opening, or a card in flight over it: look again for half a second.
                     if (++_ackFrames < 33) { UiInput.Move(at); break; }
+                    // Nothing at all under the pointer (seen on the hidden desktop once the viewer has
+                    // lost): a real click tells whether the button can be pressed; only if the
+                    // notice stays is it a failure.
+                    if (hovered == null && !_ackBlind)
+                    {
+                        _ackBlind = true;
+                        GD.Print($"[via-ui] {_frame} RevealNotice: nothing reports under the pointer; clicking OK anyway");
+                        UiInput.Click(at, MouseButton.Left);
+                        Count(Exercised, "RevealNotice(unhovered)");
+                        _ackStage = 2;
+                        break;
+                    }
                     var by = hovered?.GetPath().ToString() ?? "nothing that takes the mouse";
                     var reason = $"covered by {by}: a player cannot click it";
                     Failures.Add(new DriverFailure(_frame, "RevealNotice", "OK on the reveal notice", ok.GetPath().ToString(), reason,
