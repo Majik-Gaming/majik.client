@@ -39,7 +39,7 @@ public partial class CardTile : Control
         // A card the engine refuses (#52): grey and tagged, here as in the hand.
         _refusedTag = RefusedCard.ModalTag(face);
         _card.SetRefused(_refusedTag != null);
-        if (_refusedTag != null) _card.SetBadges(_refusedTag, CardGlow.None, "");
+        if (_refusedTag != null) _card.SetBadges(_refusedTag, CardGlow.None, null);
         Ready += () => GetTree().ProcessFrame += RestorePreview;
         if (onClick == null) _card.MouseDefaultCursorShape = CursorShape.Arrow;
     }
@@ -75,8 +75,8 @@ public partial class CardTile : Control
     {
         _card.SetLook(glow, dim);
         // The prompt's own tag ("Bottom") wins; a refused card keeps its tag otherwise.
-        if (tag != null) _card.SetBadges(tag, glow, "");
-        else _card.SetBadges(_refusedTag, CardGlow.None, "");
+        if (tag != null) _card.SetBadges(tag, glow, null);
+        else _card.SetBadges(_refusedTag, CardGlow.None, null);
     }
 }
 

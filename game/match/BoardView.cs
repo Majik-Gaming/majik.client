@@ -242,7 +242,7 @@ public partial class BoardView : Control
     }
 
     private readonly record struct Want(Guid Key, CardView? Card, StackItemView? Item, BoardZone Zone,
-        Placement Place, int Z, bool Visible, string Pile, bool Compact = false);
+        Placement Place, int Z, bool Visible, string? Pile, bool Compact = false);
 
     // Quiet markers (#34, round 8): the planeswalker spot gets a faint dashed outline and a hairline
     // between it and the creatures; the half row a faint rail under its tiles. Drawn under the cards,
@@ -453,7 +453,7 @@ public partial class BoardView : Control
                     _pileOf[pile.Members[m].InstanceId] = row.Overlapping ? $"row:{zBase}" : pile.Count > 1 ? $"pile:{pile.Top.InstanceId}" : null;
                     _regionOf[pile.Members[m].InstanceId] = box;
                     wants.Add(new Want(pile.Members[m].InstanceId, pile.Members[m], null, BoardZone.Battlefield,
-                        new Placement(rect, slot.RotationDegrees, 0), zBase + i * 4 + (m == 0 ? 2 : 1), m <= 1, m == 0 ? pile.Label : "", compact));
+                        new Placement(rect, slot.RotationDegrees, 0), zBase + i * 4 + (m == 0 ? 2 : 1), m <= 1, m == 0 ? pile.Label : null, compact));
                 }
             }
         }
@@ -471,7 +471,7 @@ public partial class BoardView : Control
                 var b = r.Backs[i];
                 var rect = new Box(row.X + b.X, row.Y + b.Y, b.Width, b.Height);
                 _regionOf[card.InstanceId] = rect;
-                wants.Add(new Want(card.InstanceId, card, null, BoardZone.ShownHand, new Placement(rect, 0, 0), 500 + i, true, ""));
+                wants.Add(new Want(card.InstanceId, card, null, BoardZone.ShownHand, new Placement(rect, 0, 0), 500 + i, true, null));
             }
         }
 
@@ -519,7 +519,7 @@ public partial class BoardView : Control
             {
                 _regionOf[cards[i].InstanceId] = box;
                 wants.Add(new Want(cards[i].InstanceId, cards[i], null, BoardZone.Command,
-                    new Placement(new Box(x + i * w, box.Y + 1, w, h), 0, 0), commandZ++, true, ""));
+                    new Placement(new Box(x + i * w, box.Y + 1, w, h), 0, 0), commandZ++, true, null));
             }
         }
 
@@ -536,7 +536,7 @@ public partial class BoardView : Control
         for (var i = 0; i < hand.Count; i++)
             _regionOf[hand[i].InstanceId] = new Box(band.X, band.Y - Tokens.CardHand.Y, band.Width, band.Height + 2 * Tokens.CardHand.Y);
         for (var i = 0; i < hand.Count; i++)
-            wants.Add(new Want(hand[i].InstanceId, hand[i], null, BoardZone.Hand, fan[i], 6000 + fan[i].Z, true, ""));
+            wants.Add(new Want(hand[i].InstanceId, hand[i], null, BoardZone.Hand, fan[i], 6000 + fan[i].Z, true, null));
         // How much of each covered hand card's left edge stays in view (canonical pixels).
         var strips = new Dictionary<Guid, float>();
         var costCovered = new HashSet<Guid>();
@@ -560,7 +560,7 @@ public partial class BoardView : Control
         for (var i = 0; i < view.Stack.Count; i++)
             _regionOf[view.Stack[i].Id] = BoxOf(StackColumn);
         for (var i = 0; i < view.Stack.Count; i++)
-            wants.Add(new Want(view.Stack[i].Id, null, view.Stack[i], BoardZone.Stack, stack[i], 5000 + stack[i].Z, true, ""));
+            wants.Add(new Want(view.Stack[i].Id, null, view.Stack[i], BoardZone.Stack, stack[i], 5000 + stack[i].Z, true, null));
 
         Markers(wants);
         FollowTurnedUp(view, wants);
@@ -794,7 +794,7 @@ public partial class BoardView : Control
             node.SetCasting(item.IsBeingCast);
             node.WasBeingCast = item.IsBeingCast;
             node.SourceCardId = item.SourceCardId;
-            node.SetBadges(item.IsBeingCast ? "Casting…" : null, CardGlow.Attacking, "");
+            node.SetBadges(item.IsBeingCast ? "Casting…" : null, CardGlow.Attacking, null);
             return;
         }
         var card = w.Card!;
