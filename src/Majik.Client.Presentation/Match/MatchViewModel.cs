@@ -34,10 +34,11 @@ public sealed class MatchViewModel
     private GameStateDto? _state;
     private long _lastSeq;
 
-    public MatchViewModel(IGameSession session, ICardInfoService cards)
+    public MatchViewModel(IGameSession session, ICardInfoService cards, TimeProvider? time = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         Cards = cards ?? throw new ArgumentNullException(nameof(cards));
+        Reveals = new RevealNotices(time);
         View = MatchView.Empty(session.ViewerId);
         _log = new GameLog(session.ViewerId, NameOf, id => CommanderLoss.Of(View, id));
         _recorder = new GameRecorder(session.ViewerId);
@@ -80,7 +81,7 @@ public sealed class MatchViewModel
     private readonly Resolution _resolution = new();
 
     /// <summary>#164: the reveals and looks shown to the viewer, each until acknowledged (never a timer).</summary>
-    public RevealNotices Reveals { get; } = new();
+    public RevealNotices Reveals { get; }
 
     /// <summary>The viewer acknowledged the notice shown (OK, Enter, Space or Esc). The engine is not told:
     /// no prompt waits on it.</summary>
@@ -90,6 +91,10 @@ public sealed class MatchViewModel
         Reveals.Acknowledge();
         ApplyOnOwner(() => { });
     }
+
+    /// <summary>The look that is not a notice of its own because <see cref="CurrentPrompt"/> shows all its
+    /// cards, else null: the question says it is a look.</summary>
+    public RevealNotice? FoldedLook { get; private set; }
 
     /// <summary>#115: the spell or ability resolving now (CR 608.2), followed through the events; null
     /// when nothing is (a land's "pay 2 life?" at priority, a cleanup discard). A choice asked now is
@@ -148,6 +153,7 @@ public sealed class MatchViewModel
             {
                 case PromptMessage { Prompt: var prompt } when prompt.PlayerId == ViewerId:
                     CurrentPrompt = PromptClassifier.Classify(prompt);
+                    FoldedLook = null;
                     LastRejection = null;
                     prompted = true;
                     if (CurrentPrompt is UnknownPrompt or { IsEmptyRequired: true }) LogDefect(CurrentPrompt);
@@ -202,6 +208,7 @@ public sealed class MatchViewModel
                 events.RemoveAll(e => e.Seq <= replayThrough);
             }
         }
+        changed |= DecideLooks(prompted, events);
         // The snapshot was read before these events: the view learns the new pair now, not at the next refresh.
         if (turnedUp) Rebuild();
         changed |= _log.ExplainLosses();
@@ -214,6 +221,23 @@ public sealed class MatchViewModel
             LastEvents = fresh;
             Changed?.Invoke();
         }
+    }
+
+    // The viewer's prompt decides the looks before it, whichever arrived first; a prompt already being
+    // answered is not the question of a new look. With no question, a held look comes up after a short wait.
+    private bool DecideLooks(bool prompted, List<EventDto>? events)
+    {
+        var looked = events?.Any(e => e.Type == "CardRevealedEvent") == true;
+        if (Ended != null) return Reveals.Release() | Decide(null);
+        if (CurrentPrompt != null && (prompted || (looked && !IsSubmitting))) return Decide(CurrentPrompt);
+        return Reveals.Release();
+    }
+
+    private bool Decide(PromptModel? question)
+    {
+        var version = Reveals.Version;
+        FoldedLook = Reveals.Ask(question) ?? FoldedLook;
+        return Reveals.Version != version;
     }
 
     /// <summary>Submit a command (build it with <see cref="Intents"/>). Accepted: the answered

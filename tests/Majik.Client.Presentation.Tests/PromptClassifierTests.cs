@@ -271,6 +271,29 @@ public class PromptClassifierTests
         PromptClassifier.Classify(Prompt(nameof(ChooseSurveilCommand)) with { SurveilView = [Card()] })
             .Should().BeOfType<SurveilPrompt>().Which.Cards.Should().HaveCount(1);
 
+    [Theory]
+    [InlineData(1, "Surveil 1: put it into your graveyard or leave it on top", "Scry 1: put it on the bottom of your library or leave it on top")]
+    [InlineData(2, "Surveil 2: put each into your graveyard or leave it on top", "Scry 2: put each on the bottom of your library or leave it on top")]
+    public void SurveilAndScry_SayWhatTheChoicesDo(int count, string surveil, string scry)
+    {
+        var cards = Enumerable.Range(0, count).Select(_ => Card()).ToList();
+        PromptClassifier.Classify(Prompt(nameof(ChooseSurveilCommand)) with { SurveilView = cards }).Text.Should().Be(surveil);
+        PromptClassifier.Classify(Prompt(nameof(ChooseScryCommand)) with { ScryView = cards }).Text.Should().Be(scry);
+    }
+
+    [Fact]
+    public void APickAmongCardsLookedAt_IsNotWordedAsASearch()
+    {
+        var look = PromptClassifier.Classify(Prompt(nameof(ChooseLibraryPickCommand)) with { LibraryView = [Card()] })
+            .Should().BeOfType<LibraryPickPrompt>().Subject;
+        look.IsSearch.Should().BeFalse();
+        look.Text.Should().Be("Choose a card you look at");
+
+        var search = (LibraryPickPrompt)PromptClassifier.Classify(Prompt(nameof(ChooseLibraryPickCommand)) with { SearchedLibraryOf = Guid.NewGuid() });
+        search.IsSearch.Should().BeTrue();
+        search.Text.Should().Be("Search your library");
+    }
+
     [Fact]
     public void Scry_WithoutAView_IsUnknown() =>
         PromptClassifier.Classify(Prompt(nameof(ChooseScryCommand))).Should().BeOfType<UnknownPrompt>();

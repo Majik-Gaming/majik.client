@@ -97,6 +97,16 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
 
     public void AddNote(long seq, string text) => Push(new LogEntry(seq, ClientNote, text, IsMinor: false), default);
 
+    // CR 701.20 / 701.25a: a look (viewerIds set) is not a reveal; its subject is the player looking, not
+    // the card's owner.
+    private string Revealed(JsonElement p)
+    {
+        var card = Bool(p, "hidden") || Id(p, "cardId") is null ? "a card" : Card(p, "cardId", "cardName");
+        var viewers = Strings(p, "viewerIds").Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
+        if (viewers.Count == 0) return $"{Subject(p, "playerId")} {Verb(p, "playerId", "reveal")} {card}";
+        return viewers.Any(v => IsYou(v)) ? $"You look at {card}" : $"{PlayerName(viewers[0])} looks at {card}";
+    }
+
     public void Add(EventDto e)
     {
         var p = e.Payload;
@@ -119,8 +129,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             // The payload names no player and no card; the name is the one the snapshot now gives this id.
             "PermanentTurnedFaceUp" => $"{Card(p, "cardId", null, "A permanent")} is turned face up",
             // CR 701.20: a card another player only looked at comes masked (hidden: true): never named.
-            "CardRevealedEvent" when Bool(p, "hidden") || Id(p, "cardId") is null => $"{Subject(p, "playerId")} {Verb(p, "playerId", "reveal")} a card",
-            "CardRevealedEvent" => $"{Subject(p, "playerId")} {Verb(p, "playerId", "reveal")} {Card(p, "cardId", "cardName")}",
+            "CardRevealedEvent" => Revealed(p),
             "LifeChangedEvent" => $"{Possessive(Id(p, "playerId"))} life: {Int(p, "previous")} → {Int(p, "current")}",
             "PlayerLostEvent" => $"{Subject(p, "playerId")} {Verb(p, "playerId", "lose")} the game",
             "SpellCastEvent" => $"{Subject(p, "controllerId")} {Verb(p, "controllerId", "cast")} {Str(p, "cardName") ?? Str(p, "description") ?? "a spell"}",
