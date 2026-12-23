@@ -1,4 +1,6 @@
 using Majik.Client.Session.Decks;
+using Majik.Core.Api;
+using Majik.Core.Rules;
 
 namespace Majik.Client.Session.Tests;
 
@@ -138,12 +140,150 @@ public sealed class DeckLibraryTests : IDisposable
         var deck = library.Add(Sixty("Red"));
         var path = Path.Combine(_folder, deck.Id + ".json");
         var before = File.ReadAllText(path);
-        Directory.CreateDirectory(path + ".tmp"); // the temporary file cannot be made
-
-        library.Invoking(l => l.Rename(deck.Id, "Blue")).Should().Throw<Exception>();
+        // The deck can be read, not replaced: a read-only file on Windows, a read-only folder elsewhere.
+        if (OperatingSystem.IsWindows()) File.SetAttributes(path, FileAttributes.ReadOnly);
+        else File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            library.Invoking(l => l.Rename(deck.Id, "Blue")).Should().Throw<UnauthorizedAccessException>();
+        }
+        finally
+        {
+            if (OperatingSystem.IsWindows()) File.SetAttributes(path, FileAttributes.Normal);
+            else File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
 
         File.ReadAllText(path).Should().Be(before);
         library.Decks.Single().Name.Should().Be("Red");
+        Directory.GetFiles(_folder).Should().ContainSingle("no temporary file is left behind");
+    }
+
+    // Two Majik windows on one folder.
+    [Fact]
+    public void CommandersMarkedOnADeckAnotherRunChanged_DoNotWriteOverIt()
+    {
+        var library = new DeckLibrary(_folder);
+        var was = library.Add(Commander());
+        var path = Path.Combine(_folder, was.Id + ".json");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("99", "98", StringComparison.Ordinal));
+        var changed = File.ReadAllText(path);
+        var marked = DeckImport.Check(was, MatchFormat.Commander, 2, []);
+
+        // Refused each time, not only until the new cards have been read.
+        library.Invoking(l => l.Update(was, marked)).Should().Throw<IOException>().WithMessage("*changed this deck*");
+        library.Invoking(l => l.Update(was, marked)).Should().Throw<IOException>();
+
+        File.ReadAllText(path).Should().Be(changed);
+        library.Decks.Single().Main.Should().Contain(new DeckListLine(98, "Plains"));
+    }
+
+    [Fact]
+    public void ARenameElsewhere_IsKept_WhenACommanderIsMarked()
+    {
+        var library = new DeckLibrary(_folder);
+        var was = library.Add(Commander());
+        new DeckLibrary(_folder).Rename(was.Id, "Hounds");
+
+        library.Update(was, DeckImport.Check(was, MatchFormat.Commander, 2, []));
+
+        var read = new DeckLibrary(_folder).Decks.Single();
+        read.Name.Should().Be("Hounds");
+        read.Commanders.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ADeckDeletedElsewhere_IsNotBroughtBackByARename()
+    {
+        var library = new DeckLibrary(_folder);
+        var deck = library.Add(Sixty("Red"));
+        new DeckLibrary(_folder).Delete(deck.Id);
+
+        library.Invoking(l => l.Rename(deck.Id, "Blue")).Should().Throw<IOException>();
+
+        Directory.GetFiles(_folder).Should().BeEmpty();
+        library.Decks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ARename_ToANameTaken_GetsANumber_AndADecksOwnNameIsFree()
+    {
+        var library = new DeckLibrary(_folder);
+        library.Add(Sixty("Red"));
+        var blue = library.Add(Sixty("Blue", mountains: 61));
+
+        library.Rename(blue.Id, "red").Name.Should().Be("red 2");
+        library.Rename(blue.Id, "RED 2").Name.Should().Be("RED 2");
+    }
+
+    [Theory]
+    [InlineData("  two\twords \r\n here ", "two words here")]
+    [InlineData("evil\u202Etxt.\u2066x\u200F\uFEFF", "eviltxt.x")]
+    [InlineData("\u200B\u200D", "")]
+    [InlineData("\0\u0007", "")]
+    [InlineData("\uD83D", "")]
+    [InlineData("[b]Bold[/b]", "[b]Bold[/b]")]
+    [InlineData("123456789012345678901234567890123456789\U0001F600", "123456789012345678901234567890123456789")]
+    [InlineData("12345678901234567890123456789012345678901234", "1234567890123456789012345678901234567890")]
+    public void AName_IsOneVisibleLine_OfALengthThatFits(string written, string name)
+    {
+        DeckName.Clean(written).Should().Be(name);
+        DeckImport.Check($"About\nName {written.ReplaceLineEndings(" ")}\n\nDeck\n60 Mountain").Name
+            .Should().Be(name.Length == 0 ? DeckImport.DefaultName : name);
+    }
+
+    // What the import box lets through is what a file may hold: nothing saved is unreadable later.
+    [Fact]
+    public void TheLargestList_TheBoxTakes_IsReadBack()
+    {
+        var cards = string.Join('\n', Enumerable.Range(0, DeckListParser.MaxCards - 1).Select(i => $"1 Nosuch{i}card \u4E00"));
+        new DeckLibrary(_folder).Add(DeckImport.Check("Commander\n1 Isamaru, Hound of Konda\n\nDeck\n" + cards));
+
+        var library = new DeckLibrary(_folder);
+
+        library.Problems.Should().BeEmpty();
+        library.Decks.Single().Main.Should().HaveCount(DeckListParser.MaxCards);
+    }
+
+    [Fact]
+    public void AFileThatIsTooLarge_OrNotText_IsReported_AndLeftAsItIs()
+    {
+        Directory.CreateDirectory(_folder);
+        var good = """{"version":1,"name":"Caf#","format":"modern","main":[]}""";
+        File.WriteAllText(Path.Combine(_folder, "large.json"), good + new string(' ', 300 * 1024));
+        var latin = System.Text.Encoding.Latin1.GetBytes(good.Replace('#', '\u00E9'));
+        File.WriteAllBytes(Path.Combine(_folder, "latin.json"), latin);
+
+        var library = new DeckLibrary(_folder);
+
+        library.Decks.Should().BeEmpty();
+        library.Problems.Select(p => p.File).Should().Equal("large.json", "latin.json");
+        File.ReadAllBytes(Path.Combine(_folder, "latin.json")).Should().Equal(latin);
+    }
+
+    // #4817: a card can be proved for two players and not for more. Today no card a deck may hold is,
+    // so the engine's answer is a scripted one here: each of its two checks refuses Plains from three
+    // seats up, one at a time.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADeck_IsCheckedForTheTablesSeats_ByBothOfTheEnginesChecks(bool cards)
+    {
+        var real = DeckImport.EngineChecks.Real;
+        var engine = cards
+            ? real with { Unsupported = (names, seats) => seats > 2 && names.Contains("Plains") ? [new("Plains", "Not proved")] : [] }
+            : real with { Problems = (_, _, _, seats) => seats > 2 ? [new(DeckProblemKind.NotPlayable, "Plains", "not proved")] : [] };
+        var saved = new DeckLibrary(null).Add(Commander());
+
+        DeckImportResult Saved(int seats) => DeckImport.Check(saved, MatchFormat.Commander, seats, null, engine);
+        DeckImportResult Pasted(int seats) =>
+            DeckImport.Check("Commander\n1 Isamaru, Hound of Konda\n\nDeck\n99 Plains", MatchFormat.Commander, null, seats, engine);
+
+        foreach (var check in new[] { Saved, Pasted })
+        {
+            check(2).Deck!.Seats.Should().Be(2);
+            check(4).Deck.Should().BeNull();
+            (check(4).Refused.Count + check(4).Problems.Count).Should().Be(1, "the reason is said");
+        }
     }
 
     [Fact]

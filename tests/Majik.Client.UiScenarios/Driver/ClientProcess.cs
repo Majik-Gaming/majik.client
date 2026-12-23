@@ -22,6 +22,13 @@ public sealed class UiScenarioFactAttribute : FactAttribute
     }
 }
 
+/// <summary>[Theory] for a UI scenario, skipped as <see cref="UiScenarioFactAttribute"/> is.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class UiScenarioTheoryAttribute : TheoryAttribute
+{
+    public UiScenarioTheoryAttribute() => Skip = new UiScenarioFactAttribute().Skip;
+}
+
 /// <summary>Every scenario class shares one collection: they run one after another (one window at a time).</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class UiScenarioCollection

@@ -518,6 +518,8 @@ public static class Tokens
     // Under this canvas height (1280x720 is 800) the panel has no room for a line above Start as well
     // as the curve: the curve gives way and the blocks close up (#183).
     public const int DeckPanelShort = 880;
+    // The same with the player count above a line that says why no game starts: 1440x900 is too short.
+    public const int DeckPanelShortSeats = 1010;
     public const int DeckPanelGapShort = 8;
 
     public const int BotPickerChrome = 300;      // around the bot picker's tiles

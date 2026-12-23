@@ -50,7 +50,9 @@ public static class DeckOffer
         ? illegal.Problems[0]
         : $"{illegal.Problems[0]} · {illegal.Problems.Count - 1} more";
 
-    private static string Refusal(IllegalInFormat illegal) => $"{illegal.Headline}: {First(illegal)}";
+    // A headline that is the whole reason is said once.
+    private static string Refusal(IllegalInFormat illegal) =>
+        First(illegal) is var first && first == illegal.Headline ? first : $"{illegal.Headline}: {first}";
 
     /// <summary>The reason in full, for a tooltip: the cards the deck waits on, most copies first
     /// (at most <paramref name="most"/> names, then "and N more"), then every reason the format

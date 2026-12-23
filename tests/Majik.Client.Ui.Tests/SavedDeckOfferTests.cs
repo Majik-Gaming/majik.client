@@ -62,6 +62,10 @@ public class SavedDeckOfferTests
     {
         SavedDeckOffer.Of(Sixty, null, MatchFormat.Modern).Illegal!.Headline.Should().Be(SavedDeckOffer.Checking);
         SavedDeckOffer.Of(Sixty, DeckImport.Check(Sixty, MatchFormat.Modern, 2), MatchFormat.Modern).Illegal.Should().BeNull();
+        var failed = SavedDeckOffer.Of(Sixty, null, MatchFormat.Modern, failed: true);
+        failed.Illegal!.Headline.Should().Be(SavedDeckOffer.NotChecked);
+        DeckOffer.CanDeal([failed], failed.Deck).Should().BeFalse();
+        DeckOffer.Start([failed, Decks[0]], failed.Deck, ["Burn"], seed: 1, Label).Blocked.Should().Be(SavedDeckOffer.NotChecked, "it is said once");
         var short59 = Sixty with { Main = [new(59, "Mountain")] };
         SavedDeckOffer.Of(short59, DeckImport.Check(short59, MatchFormat.Modern, 2), MatchFormat.Modern)
             .Illegal!.Headline.Should().Be("Not legal in Modern");

@@ -62,6 +62,7 @@ public partial class DeckSelect : Control
     private Task<(Dictionary<string, DeckSummary> Summaries, Dictionary<string, DeckRefusals> Refusals)>? _loading;
     private readonly Dictionary<string, Task<DeckImportResult>> _checks = new();
     private readonly HashSet<string> _checked = new();
+    private Action<SavedDeck>? _botPickerAnswer; // the open bots' picker takes a check's answer
     private Label _fileProblems = null!;
     private VBoxContainer _botLines = null!;
     private IReadOnlyList<DeckAvailability> _decks = [];
@@ -105,7 +106,9 @@ public partial class DeckSelect : Control
     private DeckImportResult? Answer(SavedDeck deck) =>
         _checks.GetValueOrDefault(DeckKey.Saved(deck.Id)) is { IsCompletedSuccessfully: true } done ? done.Result : null;
 
-    private DeckAvailability Offered(SavedDeck deck) => SavedDeckOffer.Of(deck, Answer(deck), Host.Format);
+    private bool CheckFailed(SavedDeck deck) => _checks.GetValueOrDefault(DeckKey.Saved(deck.Id)) is { IsFaulted: true };
+
+    private DeckAvailability Offered(SavedDeck deck) => SavedDeckOffer.Of(deck, Answer(deck), Host.Format, CheckFailed(deck));
 
     // Every deck a seat of this game may have: the built-in ones, the player's of this kind, and
     // yours when it is of the other kind (so that Start says why).
@@ -133,7 +136,10 @@ public partial class DeckSelect : Control
         _checks.Clear();
         _checked.Clear();
         if (ForOnline) return;
-        foreach (var deck in Host.Library.Decks) _checks[DeckKey.Saved(deck.Id)] = CheckOf(deck);
+        // The chosen ones first: Start waits for them.
+        var chosen = Host.BotSeats.Values.Append(MineKey).ToHashSet();
+        foreach (var deck in Host.Library.Decks.OrderBy(d => chosen.Contains(DeckKey.Saved(d.Id)) ? 0 : 1))
+            _checks[DeckKey.Saved(deck.Id)] = CheckOf(deck);
     }
 
     /// <summary>Debug (gallery, scenarios): the availability the screen shows instead of the
@@ -320,15 +326,35 @@ public partial class DeckSelect : Control
             tile.ButtonPressed = chosen;
             _tiles.Add(tile);
             _grid.AddChild(tile);
-            if (_summaries.TryGetValue(tile.Deck, out var s)) tile.SetSummary(s, Refusals(tile.Deck));
+            Summarise(tile);
         }
+    }
+
+    private void Summarise(DeckTile tile)
+    {
+        if (_summaries.TryGetValue(tile.Deck, out var s)) tile.SetSummary(s, Refusals(tile.Deck));
+    }
+
+    // Another tile of the same deck in the place of one, for an answer that has come in: the rest of
+    // the list, the scroll position and the focus stay as they are.
+    private void Swap(DeckTile old, DeckTile tile)
+    {
+        var (grid, at, focused) = (old.GetParent(), old.GetIndex(), old.HasFocus());
+        tile.ButtonPressed = old.ButtonPressed;
+        tile.Visible = old.Visible;
+        grid.RemoveChild(old);
+        old.QueueFree();
+        grid.AddChild(tile);
+        grid.MoveChild(tile, at);
+        Summarise(tile);
+        if (focused) tile.GrabFocus();
     }
 
     // A saved deck's tile. Yours is judged in the format choosing it would give the game (#188).
     private DeckTile SavedTile(SavedDeck deck, Action onPressed, bool bot = false)
     {
         var answer = Answer(deck);
-        var availability = SavedDeckOffer.Of(deck, answer, Host.Format);
+        var availability = Offered(deck);
         var commanders = deck.Commanders;
         var cards = commanders.Concat(deck.Main.Where(l => !commanders.Contains(l.Name))
             .OrderByDescending(l => l.Count).Select(l => l.Name)).Take(3).ToList();
@@ -469,18 +495,24 @@ public partial class DeckSelect : Control
     // The answers that have come in: the tiles and the panel say them.
     private void TakeChecks()
     {
+        if (_checked.Count == _checks.Count) return;
         var done = _checks.Where(c => c.Value.IsCompleted && !_checked.Contains(c.Key)).ToList();
         if (done.Count == 0) return;
         foreach (var (key, check) in done)
         {
             _checked.Add(key);
             if (check.IsFaulted) GD.PushError($"[decks] a saved deck could not be checked: {check.Exception}");
+            if (DeckKey.IdOf(key) is not { } id || Host.Library.Find(id) is not { } deck) continue;
+            if (_tiles.FindIndex(t => t.Deck == key) is var at and >= 0)
+            {
+                var tile = SavedTile(deck, () => ChooseSaved(id));
+                Swap(_tiles[at], tile);
+                _tiles[at] = tile;
+            }
+            _botPickerAnswer?.Invoke(deck);
         }
-        var focused = GetViewport().GuiGetFocusOwner() is DeckTile tile && _tiles.Contains(tile) ? tile.Deck : null;
-        BuildTiles();
         Refresh();
         Filter();
-        if (focused != null) _tiles.FirstOrDefault(t => t.Deck == focused)?.GrabFocus();
     }
 
     // #52: one engine deck check for the cards (main deck and sideboard) of every deck that can be
@@ -517,7 +549,7 @@ public partial class DeckSelect : Control
             if (tile.Visible) shown++;
         }
         _showing.Text = shown == _tiles.Count ? $"Showing all {shown} decks" : $"Showing {shown} of {_tiles.Count} decks";
-        if ((ForOnline ? DeckOffer.CountOnline(_decks) : DeckOffer.Count(_decks)) is { Length: > 0 } available)
+        if ((ForOnline ? DeckOffer.CountOnline(_decks) : DeckOffer.Count(_decks.Concat(Host.Library.Decks.Select(Offered)).ToList())) is { Length: > 0 } available)
             _showing.Text += $" · {available}";
         LinkTabRing();
     }
@@ -660,7 +692,7 @@ public partial class DeckSelect : Control
         var box = new LineEdit { Text = deck.Name, MaxLength = DeckLibrary.MaxNameLength }.MinSize(0, 44).Expand();
         void Save()
         {
-            if (string.IsNullOrWhiteSpace(box.Text)) return;
+            if (DeckName.Clean(box.Text).Length == 0) return;
             modal.Close();
             Change(() => Host.Library.Rename(id, box.Text));
             _viewList.CallDeferred(Control.MethodName.GrabFocus);
@@ -748,7 +780,11 @@ public partial class DeckSelect : Control
         var apart = many && seats.Distinct().Count() > 1;
         // That line, and the player count, must not push the buttons off a short window: the curve
         // gives way to them.
-        var tight = (notice.Length > 0 || ChoosesSeats) && IsInsideTree() && GetViewportRect().Size.Y < Tokens.DeckPanelShort;
+        var tight = (notice.Length > 0 || ChoosesSeats) && IsInsideTree() && GetViewportRect().Size.Y
+            < (notice.Length > 0 && ChoosesSeats ? Tokens.DeckPanelShortSeats : Tokens.DeckPanelShort);
+        // A line for each bot takes the room of a long reason: the deck's tile and its list say it all.
+        if (tight && ChoosesSeats && apart && plan.Blocked != null && YourIllegal() is { } refusedDeck)
+            notice = $"{refusedDeck.Headline}. View deck list says why.";
         if (!ForOnline) _eyebrow.Text = many ? "Play against bots" : "Play against the bot";
         _panelTitle.Text = ChoosesSeats ? "Players" : "Your match";
         _seatRow.Visible = ChoosesSeats;
@@ -759,11 +795,11 @@ public partial class DeckSelect : Control
         {
             var answer = Answer(mine);
             var summary = _summaries.GetValueOrDefault(DeckKey.Saved(mine.Id));
-            var illegal = (SavedDeckOffer.OtherKind(mine, Host.Format) ?? Offered(mine)).Illegal;
+            var illegal = YourIllegal();
             _yourDeck.Text = mine.Name;
             if (mine.Format.HasCommander)
             {
-                _yourFacts.Set(answer?.CommanderColours ?? "", mine.Format.Name);
+                _yourFacts.Set(answer?.CommanderColours ?? summary?.Colours, mine.Format.Name);
                 var names = answer != null ? CommanderCopy.Names(answer) : string.Join(" + ", mine.Commanders);
                 _yourCounts.Text = tight ? names : $"{names}\n{summary?.CountsLine}";
             }
@@ -782,7 +818,7 @@ public partial class DeckSelect : Control
             _yourFacts.Set(summary?.Colours, DeckProfiles.For(you));
             _yourCounts.Text = summary?.CountsLine ?? "Reading the deck list...";
             _yourCurve.Set(tight ? null : summary?.Curve);
-            ShowMark(_decks.FirstOrDefault(d => d.Deck == you)?.Illegal, _refusals.GetValueOrDefault(you));
+            ShowMark(YourIllegal(), _refusals.GetValueOrDefault(you));
         }
         else
         {
@@ -804,7 +840,7 @@ public partial class DeckSelect : Control
         _botDivider.Visible = !squeezed && !ForOnline;
         _seedRow.Visible = !ForOnline && !(squeezed && plan.Blocked != null);
         _start.Disabled = !plan.CanStart;
-        _viewList.Disabled = mine != null ? mine.Format.HasCommander && Answer(mine) == null : Host.ChosenDeck == null;
+        _viewList.Disabled = mine != null ? mine.Format.HasCommander && Answer(mine) == null && !CheckFailed(mine) : Host.ChosenDeck == null;
         _change.Disabled = _random.Disabled = !any;
         var broken = Host.DeckMode == DeckSelectMode.Bot ? Host.Library.Problems : [];
         _fileProblems.Visible = broken.Count > 0;
@@ -817,6 +853,11 @@ public partial class DeckSelect : Control
         _fileProblems.TooltipText = string.Join('\n', broken.Select(p => $"{p.File}: {p.Why}"));
         if (IsInsideTree()) LinkTabRing();
     }
+
+    // Why no game starts with your deck; null when one does.
+    private IllegalInFormat? YourIllegal() => Mine is { } mine
+        ? (SavedDeckOffer.OtherKind(mine, Host.Format) ?? Offered(mine)).Illegal
+        : _decks.FirstOrDefault(d => d.Deck == Host.ChosenDeck)?.Illegal;
 
     // The bots' decks in the panel: one deck or a mix for all of them, else a line for each seat.
     private void ShowBots(IReadOnlyList<DeckAvailability> all, bool any, bool apart, string? first)
@@ -886,6 +927,8 @@ public partial class DeckSelect : Control
         int? seat = null;
         var chips = new List<Button>();
         var tiles = new List<(string? Deck, DeckTile Tile)>();
+        DeckTile Mix(bool own) => new(null, () => Pick(null), randomLabel: many ? MixLabel : null, bot: true, ownDecks: own);
+        DeckTile Own(SavedDeck deck) => SavedTile(deck, () => Pick(DeckKey.Saved(deck.Id)), bot: true);
         void Show()
         {
             var seats = Seats();
@@ -917,9 +960,10 @@ public partial class DeckSelect : Control
             }
         }
 
-        var random = new DeckTile(null, () => Pick(null), randomLabel: many ? MixLabel : null, bot: true);
+        var saved = BotSaved().ToList();
+        var random = Mix(saved.Count > 0);
         tiles.Add((null, random));
-        foreach (var deck in BotSaved()) tiles.Add((DeckKey.Saved(deck.Id), SavedTile(deck, () => Pick(DeckKey.Saved(deck.Id)), bot: true)));
+        foreach (var deck in saved) tiles.Add((DeckKey.Saved(deck.Id), Own(deck)));
         foreach (var deck in Listed(_decks))
         {
             var name = deck.Deck;
@@ -928,8 +972,19 @@ public partial class DeckSelect : Control
         foreach (var (key, tile) in tiles)
         {
             grid.AddChild(tile);
-            if (key != null && _summaries.TryGetValue(key, out var s)) tile.SetSummary(s, Refusals(key));
+            if (key != null) Summarise(tile);
         }
+        // Opened while the saved decks are still being checked: each is offered once it is.
+        void Answered(SavedDeck deck)
+        {
+            var at = tiles.FindIndex(t => t.Deck == DeckKey.Saved(deck.Id));
+            if (at < 0) return;
+            var tile = Own(deck);
+            Swap(tiles[at].Tile, tile);
+            tiles[at] = (tiles[at].Deck, tile);
+        }
+        _botPickerAnswer = Answered;
+        modal.TreeExiting += () => { if (_botPickerAnswer == Answered) _botPickerAnswer = null; };
 
         if (Bots > 1)
         {
@@ -963,7 +1018,7 @@ public partial class DeckSelect : Control
     private void ViewList()
     {
         if (Mine is not { } deck) ShowDeckList(Host.ChosenDeck!);
-        else if (deck.Format.HasCommander) ShowCommanderList(deck);
+        else if (deck.Format.HasCommander && !CheckFailed(deck)) ShowCommanderList(deck);
         else ShowSavedList(deck);
     }
 
@@ -972,10 +1027,10 @@ public partial class DeckSelect : Control
     {
         if (Answer(deck) is not { } answer) return;
         var seats = SavedDeckOffer.Seats(deck.Format, Host.TableSize);
-        var id = deck.Id;
+        var (id, held) = (deck.Id, deck);
         var modal = new CommanderDeckModal(GetViewportRect().Size, answer,
             marks => DeckImport.Check(deck, deck.Format, seats, marks),
-            changed => Change(() => Host.Library.Update(id, changed)));
+            changed => Change(() => held = Host.Library.Update(held, changed)));
         AddDeckButtons(modal, id);
         AddChild(modal);
     }
@@ -1195,9 +1250,10 @@ public partial class DeckTile : Button
 
     /// <param name="bot">A tile of the bot's picker: a deck illegal in the format can't be chosen
     /// there. In your own picker it can, so that its list says why.</param>
+    /// <param name="ownDecks">The random tile draws on the player's saved decks too.</param>
     public DeckTile(string? deck, Action onPressed, DeckAvailability? availability = null,
         (string Label, IReadOnlyList<string> Cards, string Description)? imported = null, bool bot = false,
-        string? randomLabel = null)
+        string? randomLabel = null, bool ownDecks = false)
     {
         Availability = availability;
         ForBot = bot;
@@ -1263,7 +1319,8 @@ public partial class DeckTile : Button
         // A deck the format refuses says the engine's reason where it would say how it plays.
         var description = illegal != null
             ? UiKit.Label(DeckOffer.Problems(availability!), V.Warning, wrap: true)
-            : UiKit.Label(imported?.Description ?? Profile?.Description ?? (deck == null ? "Any of the built-in decks, picked when the game starts." : ""), V.Sub, wrap: true);
+            : UiKit.Label(imported?.Description ?? Profile?.Description ?? (deck != null ? ""
+                : ownDecks ? "Any deck listed here that can play, picked when the game starts." : "Any of the built-in decks, picked when the game starts."), V.Sub, wrap: true);
         description.MaxLinesVisible = Tokens.DeckDescriptionLines;
         // A saved deck's name and the engine's reason are not ours to shorten: show that there is more.
         description.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;

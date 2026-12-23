@@ -113,14 +113,22 @@ public static class DeckImport
     /// <param name="seats">The seats of the game the deck is for (<c>DeckCheck.Problems</c>).</param>
     public static DeckImportResult Check(string text, MatchFormat? format = null, IReadOnlyList<string>? commanders = null,
         int seats = 2) =>
-        Judge(DeckListParser.Parse(text), format, commanders, seats, pasted: true) with { Text = text };
+        Check(text, format, commanders, seats, EngineChecks.Real);
+
+    internal static DeckImportResult Check(string text, MatchFormat? format, IReadOnlyList<string>? commanders, int seats,
+        EngineChecks engine) =>
+        Judge(DeckListParser.Parse(text), format, commanders, seats, pasted: true, engine) with { Text = text };
 
     /// <summary>A saved deck, checked again by the same check: the engine may refuse today what it
     /// took when the deck was saved.</summary>
     /// <param name="format">The format of the game it is for.</param>
     /// <param name="seats">The seats of that game.</param>
     /// <param name="commanders">Commanders marked anew; null takes the deck's.</param>
-    public static DeckImportResult Check(SavedDeck deck, MatchFormat format, int seats, IReadOnlyList<string>? commanders = null)
+    public static DeckImportResult Check(SavedDeck deck, MatchFormat format, int seats, IReadOnlyList<string>? commanders = null) =>
+        Check(deck, format, seats, commanders, EngineChecks.Real);
+
+    internal static DeckImportResult Check(SavedDeck deck, MatchFormat format, int seats, IReadOnlyList<string>? commanders,
+        EngineChecks engine)
     {
         ArgumentNullException.ThrowIfNull(deck);
         var saved = new ParsedDeckList(deck.Name, deck.Main, deck.Sideboard, [], [], deck.Commanders.Count > 0)
@@ -128,11 +136,22 @@ public static class DeckImport
             Commanders = deck.Commanders,
         };
         // Judged as stored: nothing is guessed, moved or marked for a saved deck.
-        return Judge(saved, format, commanders ?? deck.Commanders, seats, pasted: false);
+        return Judge(saved, format, commanders ?? deck.Commanders, seats, pasted: false, engine);
+    }
+
+    /// <summary>The two questions put to the engine about a list, each for a number of seats. Tests
+    /// give other answers: no card of the pool that a deck may hold is judged by the seats every
+    /// day (#4817).</summary>
+    internal sealed record EngineChecks(
+        Func<IEnumerable<string>, int, IReadOnlyList<UnsupportedCard>> Unsupported,
+        Func<IReadOnlyList<DeckListEntry>, IReadOnlyList<DeckListEntry>, GameFormat, int, IReadOnlyList<DeckProblem>> Problems)
+    {
+        public static readonly EngineChecks Real = new(DeckSupport.Unsupported,
+            (main, side, format, seats) => DeckCheck.Problems(main, side, format, CardPool.Value, seats));
     }
 
     private static DeckImportResult Judge(ParsedDeckList parsed, MatchFormat? format, IReadOnlyList<string>? commanders, int seats,
-        bool pasted)
+        bool pasted, EngineChecks checks)
     {
         var chosen = format ?? MatchFormat.Modern;
         var notes = parsed.Notes.ToList();
@@ -177,16 +196,16 @@ public static class DeckImport
 
         var copies = Merge(main.Concat(side).Where(l => !unknownNames.Contains(l.Name)));
         var count = copies.ToDictionary(l => l.Name, l => l.Count, StringComparer.Ordinal);
-        var refused = DeckSupport.Unsupported(count.Keys, seats)
+        var refused = checks.Unsupported(count.Keys, seats)
             .Select(c => new RefusedImportCard(c.Name, count[c.Name], c.Why))
             .OrderByDescending(c => c.Copies).ThenBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
 
         // CR 100.2, 100.4, 903.5 — in the deck's format (#183), Modern unless said.
-        var engine = DeckCheck.Problems(
+        var engine = checks.Problems(
             main.Select(l => new DeckListEntry(l.Name, l.Count, marked.Any(m => Same(m, l.Name)))).ToList(),
             side.Select(l => new DeckListEntry(l.Name, l.Count)).ToList(),
-            chosen.Engine, CardPool.Value, seats);
+            chosen.Engine, seats);
 
         // A refused card is listed once, with the plain words; whatever else the engine says is shown.
         var named = refused.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
@@ -201,9 +220,7 @@ public static class DeckImport
 
         // The engine's whole answer decides, whatever the screen leaves out.
         var playable = parsed.Unreadable.Count == 0 && unknown.Count == 0 && engine.Count == 0 && refused.Count == 0;
-        var name = parsed.Name is { Length: > 0 } given
-            ? given[..Math.Min(given.Length, MaxNameLength)].Trim()
-            : DefaultName;
+        var name = DeckName.Clean(parsed.Name) is { Length: > 0 } given ? given : DefaultName;
         var deck = playable
             ? new PlayableDeck(name, Copies(main).AsReadOnly(), Copies(side).AsReadOnly(), marked.AsReadOnly(), seats)
             : null;

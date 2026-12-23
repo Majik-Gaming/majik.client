@@ -72,14 +72,19 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `commanders`, `main`, `sideboard` (`{count, name}`). The later deck builder edits these same files;
   nothing in them says a list was imported. **Version 1 is closed:** a new field raises `Version`
   (a version 1 reader ignores unknown fields and its next write drops them).
-  - A file is written whole (temporary file, flush, rename). A file that cannot be read, or has a
-    newer version, is named on the screen and never written over or removed; rename and delete
-    read the file again first.
+  - A file is written whole (temporary file of its own name, flush, rename) or not at all, and never
+    one the next start would not read (256 KB). A file that cannot be read, or has a newer version, is
+    named on the screen and never written over or removed. Two running clients may share the folder:
+    rename and delete read the file again first, and commanders marked on cards another client has
+    changed are refused (`DeckLibrary.Update`). A deck added by the other client shows after a restart.
+  - A name goes through `DeckName.Clean`, from a list, a file or the rename box: one line, no control
+    or text direction characters, at most 40, never cut inside a character.
   - A saved deck need not be playable or even have cards: an empty or unfinished one loads and is
     listed. Cards the engine refuses or no longer knows are kept.
   - A list reaches a game only as a `PlayableDeck` from `DeckImport.Check(SavedDeck, format, seats)`,
-    the same check as a pasted list, run off the main thread and memoised per deck, format and seat
-    count. The number of players is the table's (cards may be unproved at three or more seats), and
+    the same check as a pasted list, run off the main thread, one after another, and memoised per deck,
+    format and seat count (`SavedDeckChecks`; a check that fails is said on the tile and asked again
+    the next time). An answer changes only its own tile, in an open bots' picker too. The number of players is the table's (cards may be unproved at three or more seats), and
     `GameHost.Start` refuses a list checked for fewer seats than the table has. A refused deck is a
     greyed tile with the engine's reason; it can be chosen for yourself to read why, not for a bot.
   - Deck select lists saved decks first, in both pickers; "View deck list" offers Rename and Delete.

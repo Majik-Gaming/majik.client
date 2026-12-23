@@ -130,4 +130,76 @@ public sealed class MyDeckScenarios(ClientProcess client, ITestOutputHelper outp
         app.WaitUntilIdle(60);
         app.Button("Tile Kept by keys").Should().Exist();
     }
+
+    // A player with many decks: every one is listed and checked, the last can be reached and chosen
+    // by mouse and by keyboard, and given to a bot. No deck at all: the built-in ones still play.
+    [UiScenarioTheory]
+    [InlineData("1280x720", 40)]
+    [InlineData("1920x1080", 40)]
+    [InlineData("1440x900", 1)]
+    [InlineData("1280x720", 1)]
+    [InlineData("1280x720", 0)]
+    public void DeckSelect_WorksWithAnyNumberOfDecks(string size, int count)
+    {
+        var folder = Folder();
+        for (var i = 1; i <= count; i++)
+        {
+            File.WriteAllText(Path.Combine(folder, $"d{i:00}.json"),
+                $$"""{"version":1,"name":"Deck {{i:00}}","format":"commander","commanders":["Isamaru, Hound of Konda"],"main":[{"count":1,"name":"Isamaru, Hound of Konda"},{"count":99,"name":"Plains"}]}""");
+        }
+        // One the engine refuses, with a long reason and two commanders to name.
+        if (count > 0)
+        {
+            File.WriteAllText(Path.Combine(folder, "refused.json"),
+                """{"version":1,"name":"A refused one","format":"commander","commanders":["Rograkh, Son of Rohgahh","Prava of the Steel Legion"],"main":[{"count":1,"name":"Rograkh, Son of Rohgahh"},{"count":1,"name":"Prava of the Steel Legion"},{"count":1,"name":"Consider"},{"count":97,"name":"Mountain"}]}""");
+        }
+        var files = Directory.GetFiles(folder).Length;
+        var last = $"Deck {count:00}";
+        using (var app = Launch(new ScenarioOptions { DeckSelect = true, DecksDir = folder, Size = size }))
+        {
+            app.Button("Format: Modern").Click();
+            app.WaitUntilIdle();
+            app.Button("Commander").Click();
+            app.WaitUntilIdle(60);
+            app.Button("5").Click(); // checked again for this table
+            app.WaitUntilIdle(60);
+            Screen(app).Should().NotContain("Checking the deck").And.Contain($"Showing all {files + 2} decks");
+            if (count > 0) Screen(app).Should().Contain($"{files + 1} of {files + 2} available");
+            app.Layout.ShouldBeClean();
+            if (count > 0)
+            {
+                app.Button($"Tile {last}").Focus(); // the list scrolls to it
+                app.WaitUntilIdle();
+                app.Keyboard.Enter();
+                app.WaitUntilIdle();
+                app.Button("Change").Click();
+                app.WaitUntilIdle();
+                app.Button("For bot 4").Click();
+                app.Button($"Bot tile {last}").Focus();
+                app.WaitUntilIdle();
+                app.Layout.ShouldBeClean();
+                app.Keyboard.Enter();
+                app.WaitUntilIdle();
+                Screen(app).Should().Contain($"Bot 4 · {last}").And.Contain("Bot 1 · A mix of decks");
+                app.Button("Tile A refused one").Focus();
+                app.WaitUntilIdle();
+                app.Button("Tile A refused one").Click();
+                app.WaitUntilIdle();
+                app.Button("Start game").Should().BeDisabled();
+                Output.WriteLine(app.Screen.Capture($"decks-{count}-refused-{size}"));
+                app.Layout.ShouldBeClean(); // the reason, five players and a line for each bot
+                app.Button($"Tile {last}").Focus();
+                app.Keyboard.Enter();
+                app.WaitUntilIdle();
+            }
+            app.Layout.ShouldBeClean();
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+            app.WaitUntilIdle(60).Players.Should().Be(5);
+        }
+        Client.QuitAndWait(TimeSpan.FromSeconds(30));
+        Directory.GetFiles(folder).Should().HaveCount(files);
+        Directory.Delete(folder, recursive: true);
+    }
 }

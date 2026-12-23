@@ -12,6 +12,9 @@ public static class SavedDeckOffer
     /// <summary>Said while the check has not answered yet.</summary>
     public const string Checking = "Checking the deck...";
 
+    /// <summary>Said when the check itself failed: the deck starts no game.</summary>
+    public const string NotChecked = "This deck could not be checked";
+
     /// <summary>The format a saved deck is checked in: its own when it, or the game, is played with
     /// a commander, else the game's (#183: a list may be legal in more than its own).</summary>
     public static MatchFormat CheckFormat(SavedDeck deck, MatchFormat game)
@@ -32,13 +35,18 @@ public static class SavedDeckOffer
     /// game.</summary>
     /// <param name="check">The answer for <see cref="CheckFormat"/>, or null before there is
     /// one.</param>
-    public static DeckAvailability Of(SavedDeck deck, DeckImportResult? check, MatchFormat game)
+    /// <param name="failed">There will be no answer: the check failed.</param>
+    public static DeckAvailability Of(SavedDeck deck, DeckImportResult? check, MatchFormat game, bool failed = false)
     {
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(game);
         var whole = DeckAvailability.Whole(DeckKey.Saved(deck.Id), deck.Main.Sum(l => l.Count));
         var format = CheckFormat(deck, game);
-        if (check == null) return whole with { Illegal = new IllegalInFormat(format.Name, [Checking]) { Headline = Checking } };
+        if (check == null)
+        {
+            var waiting = failed ? NotChecked : Checking;
+            return whole with { Illegal = new IllegalInFormat(format.Name, [waiting]) { Headline = waiting } };
+        }
         if (check.Deck != null) return whole;
 
         var refused = check.Refused.Sum(r => r.Copies);

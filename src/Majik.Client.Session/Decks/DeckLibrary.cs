@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -35,6 +36,9 @@ public sealed class DeckLibrary
 
     private const string Extension = ".json";
     private const long MaxFileBytes = 256 * 1024;
+
+    // A file that is not UTF-8 is unreadable, not read with its letters replaced.
+    private static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -87,30 +91,42 @@ public sealed class DeckLibrary
         if (!checkedList.CanKeep) throw new ArgumentException("This list cannot be kept.", nameof(checkedList));
         var deck = Of(Guid.NewGuid().ToString("N"), checkedList.Name, checkedList);
         if (_decks.Values.FirstOrDefault(d => SameCards(d, deck)) is { } held) return held;
-        var name = deck.Name;
-        for (var n = 2; _decks.Values.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)); n++)
-        {
-            var number = $" {n}";
-            name = deck.Name[..Math.Min(deck.Name.Length, MaxNameLength - number.Length)].TrimEnd() + number;
-        }
-        return Write(deck with { Name = name });
+        return Write(deck with { Name = Free(deck.Name, deck.Id) });
     }
 
     /// <summary>Keep the commanders marked anew on a saved deck (and the cards as the check moved
     /// them).</summary>
-    public SavedDeck Update(string id, DeckImportResult checkedList)
+    /// <param name="was">The deck that was checked.</param>
+    /// <exception cref="IOException">It could not be written, or its file no longer holds the cards
+    /// of <paramref name="was"/>: another run changed them, and they are not written over.</exception>
+    public SavedDeck Update(SavedDeck was, DeckImportResult checkedList)
     {
-        var held = Current(id);
-        return Write(Of(id, held.Name, checkedList) with { FormatId = held.FormatId });
+        ArgumentNullException.ThrowIfNull(was);
+        var held = Current(was.Id);
+        if (!SameCards(held, was)) throw new IOException("Another Majik window changed this deck. Open it again to change it.");
+        return Write(Of(held.Id, held.Name, checkedList) with { FormatId = held.FormatId });
     }
 
+    /// <summary>Give a deck another name; one already taken gets a number.</summary>
     /// <exception cref="ArgumentException">The name is empty.</exception>
     /// <exception cref="IOException">It could not be written.</exception>
     public SavedDeck Rename(string id, string name)
     {
-        var trimmed = (name ?? "").Trim();
-        if (trimmed.Length == 0) throw new ArgumentException("A deck needs a name.", nameof(name));
-        return Write(Current(id) with { Name = trimmed[..Math.Min(trimmed.Length, MaxNameLength)].TrimEnd() });
+        var clean = DeckName.Clean(name);
+        if (clean.Length == 0) throw new ArgumentException("A deck needs a name.", nameof(name));
+        return Write(Current(id) with { Name = Free(clean, id) });
+    }
+
+    // The name, with a number when another deck than this one has it.
+    private string Free(string wanted, string id)
+    {
+        var name = wanted;
+        for (var n = 2; _decks.Values.Any(d => d.Id != id && string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)); n++)
+        {
+            var number = $" {n}";
+            name = DeckName.Clean(wanted, MaxNameLength - number.Length) + number;
+        }
+        return name;
     }
 
     public void Delete(string id)
@@ -144,7 +160,7 @@ public sealed class DeckLibrary
             var info = new FileInfo(path);
             if (!info.Exists) return;
             if (info.Length > MaxFileBytes) { _problems[id] = new(file, unreadable); return; }
-            var text = File.ReadAllText(path);
+            var text = File.ReadAllText(path, Strict);
             // The version first: a newer format may not read as this one at all.
             using (var document = JsonDocument.Parse(text))
             {
@@ -156,17 +172,19 @@ public sealed class DeckLibrary
                 }
             }
             var read = JsonSerializer.Deserialize<DeckFile>(text, Json);
-            if (read is not { Version: Version } || string.IsNullOrWhiteSpace(read.Name) || MatchFormat.Find(read.Format ?? "") == null
+            var name = DeckName.Clean(read?.Name);
+            if (read is not { Version: Version } || name.Length == 0 || MatchFormat.Find(read.Format ?? "") == null
                 || !Sound(read.Main) || !Sound(read.Sideboard ?? [])
                 || (read.Commanders ?? []).Any(string.IsNullOrWhiteSpace))
             {
                 _problems[id] = new(file, unreadable);
                 return;
             }
-            _decks[id] = new SavedDeck(id, read.Name.Trim()[..Math.Min(read.Name.Trim().Length, MaxNameLength)], read.Format!,
+            _decks[id] = new SavedDeck(id, name, read.Format!,
                 read.Commanders ?? [], read.Main!, read.Sideboard ?? []);
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException
+            or DecoderFallbackException)
         {
             _problems[id] = new(file, unreadable);
         }
@@ -182,18 +200,36 @@ public sealed class DeckLibrary
         {
             Directory.CreateDirectory(_folder);
             var path = PathOf(deck.Id);
-            var temporary = path + ".tmp";
             var bytes = JsonSerializer.SerializeToUtf8Bytes(
                 new DeckFile(Version, deck.Name, deck.FormatId, deck.Commanders, deck.Main, deck.Sideboard), Json);
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write))
+            // Never a file the next start would not read.
+            if (bytes.Length > MaxFileBytes) throw new IOException("This deck is too large to be saved.");
+            // A name of its own: another run may be writing the same deck.
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
             {
-                stream.Write(bytes);
-                stream.Flush(flushToDisk: true);
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                {
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, path, overwrite: true);
             }
-            File.Move(temporary, path, overwrite: true);
+            catch
+            {
+                Discard(temporary);
+                throw;
+            }
         }
         _decks[deck.Id] = deck;
         return deck;
+    }
+
+    // A temporary file that can't be removed is no deck and is never read as one.
+    private static void Discard(string temporary)
+    {
+        try { File.Delete(temporary); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private string PathOf(string id) => Path.Combine(_folder ?? "", id + Extension);
