@@ -1043,6 +1043,13 @@ public partial class Match : Control
         PlaceShownHand();
     }
 
+    /// <summary>Scenario captures: place the arena, its glass and the hidden hand from the layout
+    /// on screen now.</summary>
+    public void DebugPlaceInlay()
+    {
+        if (Vm?.View != null) UpdateInlay();
+    }
+
     // The shown player's hand over the top edge, across the battlefield column.
     private void PlaceShownHand()
     {
