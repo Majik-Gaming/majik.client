@@ -32,8 +32,9 @@ public enum BotPolicy
 /// <param name="Deck">A name from <see cref="BuiltInDecks.Names"/> or, for a format with
 /// commanders, <see cref="BuiltInDecks.CommanderNames"/>; for a bot seat also its archetype.</param>
 /// <param name="Controller">Human (answered through a session) or bot.</param>
-/// <param name="List">An imported list a human seat is dealt instead of <paramref name="Deck"/>
-/// (#185); null for a built-in deck.</param>
+/// <param name="List">A player's own list the seat is dealt instead of <paramref name="Deck"/>
+/// (#185); null for a built-in deck. A bot seat with one still gives a <paramref name="Deck"/> name
+/// as its archetype.</param>
 public sealed record SeatOptions(string Name, string Deck, SeatController Controller = SeatController.Human,
                                  PlayableDeck? List = null);
 

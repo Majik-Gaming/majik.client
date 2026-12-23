@@ -1,3 +1,4 @@
+using Majik.Client.Session.Decks;
 using Majik.Core.Api;
 using Majik.Core.CardData;
 using Majik.Core.Rules;
@@ -23,8 +24,12 @@ public sealed record CommanderCard(string Name, string Colours);
 public sealed class PlayableDeck
 {
     internal PlayableDeck(string name, IReadOnlyList<string> main, IReadOnlyList<string> sideboard,
-        IReadOnlyList<string> commanders) =>
-        (Name, Main, Sideboard, Commanders) = (name, main, sideboard, commanders);
+        IReadOnlyList<string> commanders, int seats) =>
+        (Name, Main, Sideboard, Commanders, Seats) = (name, main, sideboard, commanders, seats);
+
+    /// <summary>The number of seats the engine's check was asked for (#4817: a card may be proved
+    /// for two seats and not for more). A game of more seats does not take the deck.</summary>
+    public int Seats { get; }
 
     /// <summary>The list's own name, else "Imported deck".</summary>
     public string Name { get; }
@@ -98,16 +103,35 @@ public static class DeckImport
     /// <summary>The name of an imported deck whose list gives none.</summary>
     public const string DefaultName = "Imported deck";
 
-    private const int MaxNameLength = 40;
+    internal const int MaxNameLength = 40;
 
     /// <summary>Read and check <paramref name="text"/>. Safe to call off the main thread; the first
     /// call reads the card pool.</summary>
     /// <param name="format">The format chosen, Modern when null. A list with a commander section is
     /// a Commander deck whatever was chosen.</param>
     /// <param name="commanders">The cards the player marked; null takes the list's own.</param>
-    public static DeckImportResult Check(string text, MatchFormat? format = null, IReadOnlyList<string>? commanders = null)
+    /// <param name="seats">The seats of the game the deck is for (<c>DeckCheck.Problems</c>).</param>
+    public static DeckImportResult Check(string text, MatchFormat? format = null, IReadOnlyList<string>? commanders = null,
+        int seats = 2) =>
+        Judge(DeckListParser.Parse(text), format, commanders, seats) with { Text = text };
+
+    /// <summary>A saved deck, checked again by the same check: the engine may refuse today what it
+    /// took when the deck was saved.</summary>
+    /// <param name="format">The format of the game it is for.</param>
+    /// <param name="seats">The seats of that game.</param>
+    /// <param name="commanders">Commanders marked anew; null takes the deck's.</param>
+    public static DeckImportResult Check(SavedDeck deck, MatchFormat format, int seats, IReadOnlyList<string>? commanders = null)
     {
-        var parsed = DeckListParser.Parse(text);
+        ArgumentNullException.ThrowIfNull(deck);
+        var saved = new ParsedDeckList(deck.Name, deck.Main, deck.Sideboard, [], [], deck.Commanders.Count > 0)
+        {
+            Commanders = deck.Commanders,
+        };
+        return Judge(saved, format, commanders ?? deck.Commanders, seats);
+    }
+
+    private static DeckImportResult Judge(ParsedDeckList parsed, MatchFormat? format, IReadOnlyList<string>? commanders, int seats)
+    {
         var chosen = format ?? MatchFormat.Modern;
         var notes = parsed.Notes.ToList();
         if (parsed.HasCommander && !chosen.HasCommander)
@@ -151,7 +175,7 @@ public static class DeckImport
 
         var copies = Merge(main.Concat(side).Where(l => !unknownNames.Contains(l.Name)));
         var count = copies.ToDictionary(l => l.Name, l => l.Count, StringComparer.Ordinal);
-        var refused = DeckSupport.Unsupported(count.Keys)
+        var refused = DeckSupport.Unsupported(count.Keys, seats)
             .Select(c => new RefusedImportCard(c.Name, count[c.Name], c.Why))
             .OrderByDescending(c => c.Copies).ThenBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
@@ -160,7 +184,7 @@ public static class DeckImport
         var engine = DeckCheck.Problems(
             main.Select(l => new DeckListEntry(l.Name, l.Count, marked.Any(m => Same(m, l.Name)))).ToList(),
             side.Select(l => new DeckListEntry(l.Name, l.Count)).ToList(),
-            chosen.Engine, CardPool.Value);
+            chosen.Engine, CardPool.Value, seats);
 
         // A refused card is listed once, with the plain words; whatever else the engine says is shown.
         var named = refused.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
@@ -179,13 +203,12 @@ public static class DeckImport
             ? given[..Math.Min(given.Length, MaxNameLength)].Trim()
             : DefaultName;
         var deck = playable
-            ? new PlayableDeck(name, Copies(main).AsReadOnly(), Copies(side).AsReadOnly(), marked.AsReadOnly())
+            ? new PlayableDeck(name, Copies(main).AsReadOnly(), Copies(side).AsReadOnly(), marked.AsReadOnly(), seats)
             : null;
         return new DeckImportResult(main, side, parsed.Unreadable, unknown, problems, refused, notes, deck)
         {
             Format = chosen,
             Name = name,
-            Text = text,
             Commanders = marked.Select(Card).ToList(),
             Candidates = chosen.HasCommander ? Candidates(main.Concat(side), marked) : [],
         };

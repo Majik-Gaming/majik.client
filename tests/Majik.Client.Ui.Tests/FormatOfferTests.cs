@@ -98,17 +98,6 @@ public sealed class FormatOfferTests
         var plan = DeckOffer.Start(none, "Burn", "Burn", randomBot: false, seed: 1, label: d => d);
         plan.CanStart.Should().BeFalse();
         plan.Blocked.Should().Be("Not legal in Standard: Mountain Goat: not legal in Standard");
-        DeckOffer.StartImported(none, "Burn", randomBot: false, seed: 1).Blocked.Should()
-            .Be("No built-in deck is legal in Standard and ready, so the bot has no deck");
-    }
-
-    [Fact]
-    public void AnImportedDeckIllegalInTheFormat_IsRefusedWithTheReason()
-    {
-        var plan = DeckOffer.StartImported(Decks, "Burn", randomBot: false, seed: 1,
-            new IllegalInFormat("Pauper", ["Goblin Guide: not legal in Pauper"]));
-        plan.CanStart.Should().BeFalse();
-        plan.Blocked.Should().Be("Not legal in Pauper: Goblin Guide: not legal in Pauper");
     }
 
     [Fact]

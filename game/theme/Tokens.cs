@@ -520,6 +520,9 @@ public static class Tokens
     public const int DeckPanelShort = 880;
     public const int DeckPanelGapShort = 8;
 
+    public const int BotPickerChrome = 300;      // around the bot picker's tiles
+    public const int BotPickerChromeSeats = 360; // the same with the row of bot seats
+
     // ── Deck import (#185) ───────────────────────────────────────────────
     public const int ImportWidth = 1040;
     public const int ImportBoxWidth = 420;     // the paste box; the report takes the rest

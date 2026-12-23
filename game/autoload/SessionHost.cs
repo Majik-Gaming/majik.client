@@ -4,6 +4,7 @@ using Majik.Client.Game.Theme;
 using Majik.Client.Presentation.Cards;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Session;
+using Majik.Client.Session.Decks;
 using Majik.Client.Session.Online;
 using Majik.Client.Session.Online.Lobbies;
 using Majik.Client.Ui.Layout;
@@ -68,53 +69,54 @@ public partial class SessionHost : Node
 
     // The choices are kept per kind of deck list (60-card, Commander), so changing the format and
     // back keeps them.
-    private readonly string?[] _chosenDeck = new string?[2], _chosenBotDeck = new string?[2];
+    private readonly string?[] _chosenDeck = new string?[2];
+    private readonly Dictionary<int, string?>[] _botSeats = [new(), new()];
     private int Kind => Format.HasCommander ? 1 : 0;
 
-    /// <summary>Your deck choice on the deck-select screen (kept between visits).</summary>
+    /// <summary>The most bot seats a table has.</summary>
+    public const int MostBots = Majik.Core.Api.GameFacade.MaxSeats - 1;
+
+    /// <summary>Your built-in deck choice on the deck-select screen (kept between visits).</summary>
     public string? ChosenDeck
     {
         get => _chosenDeck[Kind];
         set => _chosenDeck[Kind] = value;
     }
 
-    /// <summary>The deck list imported this run (#185); null until one is, or when the imported
-    /// deck is <see cref="ImportedCommander"/>. Kept in memory only.</summary>
-    public PlayableDeck? ImportedDeck { get; set; }
+    /// <summary>The player's own decks on this computer (<c>user://decks</c>). Automated runs hold
+    /// them in memory unless given <c>--decks-dir=</c>, and never see the player's.</summary>
+    public DeckLibrary Library { get; private set; } = new(null);
 
-    /// <summary>The imported deck with a commander (#186), legal or not, with the engine's verdict
-    /// on it; one imported deck is held, this or <see cref="ImportedDeck"/>.</summary>
-    public DeckImportResult? ImportedCommander { get; set; }
+    /// <summary>The engine's checks of the saved decks.</summary>
+    public SavedDeckChecks SavedChecks { get; } = new();
 
-    /// <summary>Hold the checked list as the imported deck, in place of the one before.</summary>
-    public void KeepImport(DeckImportResult checkedList)
-    {
-        var commander = checkedList.Format.HasCommander;
-        ImportedCommander = commander ? checkedList : null;
-        ImportedDeck = commander ? null : checkedList.Deck;
-    }
+    /// <summary>Your choice is this saved deck, not <see cref="ChosenDeck"/>; null when it is a
+    /// built-in one.</summary>
+    public string? ChosenSaved { get; set; }
 
-    /// <summary>Your deck choice is the imported deck, not <see cref="ChosenDeck"/>.</summary>
-    public bool UseImported { get; set; }
+    /// <summary>The last imported list as it was checked, so the import box keeps its marks.</summary>
+    public DeckImportResult? LastImport { get; set; }
 
     /// <summary>The text left in the import box.</summary>
     public string ImportText { get; set; } = "";
 
-    /// <summary>The bots' deck choice on the deck-select screen.</summary>
-    public string? ChosenBotDeck
+    /// <summary>What has been chosen for each bot seat (0 = Bot 1): a deck, or null for "a mix". A
+    /// seat with no entry has the screen's default.</summary>
+    public Dictionary<int, string?> BotSeats => _botSeats[Kind];
+
+    /// <summary>Every bot plays <paramref name="deck"/>; null gives every bot "a mix".</summary>
+    public void SetBots(string? deck)
     {
-        get => _chosenBotDeck[Kind];
-        set => _chosenBotDeck[Kind] = value;
+        for (var i = 0; i < MostBots; i++) BotSeats[i] = deck;
     }
 
-    private bool? _randomBot;
-
-    /// <summary>The bots play random decks, picked when the game starts. Until it is chosen: only
-    /// at a table of more than two.</summary>
-    public bool RandomBot
+    /// <summary>Read the saved decks again from where this run keeps them.</summary>
+    public void OpenLibrary()
     {
-        get => _randomBot ?? TableSize > 2;
-        set => _randomBot = value;
+        var automated = Args.Has("autoplay") || Args.Has("gallery") || Args.Has("scenario-host") || Args.Has("cue-benchmark");
+        Library = new DeckLibrary(Args.Get("decks-dir") is { Length: > 0 } dir ? dir
+            : automated ? null : ProjectSettings.GlobalizePath("user://decks"));
+        foreach (var problem in Library.Problems) GD.PushWarning($"[decks] {problem.File}: {problem.Why}");
     }
 
     private MatchFormat _format = MatchFormat.Modern;
@@ -149,6 +151,7 @@ public partial class SessionHost : Node
         Instance = this;
         Args = CommandLine.Parse(OS.GetCmdlineUserArgs());
         Settings = Args.Has("autoplay") || Args.Has("gallery") || Args.Has("scenario-host") || Args.Has("cue-benchmark") ? new ClientSettings() : ClientSettings.Load();
+        OpenLibrary();
         Settings.ReduceMotionChanged += RefreshCardMotion;
         if (Args.Has("reduce-motion")) Settings.ReduceMotion = true;
         Table.CardNode.FreezeCues = Args.Has("freeze-cues");
@@ -571,7 +574,7 @@ public partial class SessionHost : Node
     // Every seat's deck, and the back face of every double-faced card in them (#176).
     private static IReadOnlyList<string> DeckImageNames(LocalGameOptions options) =>
         CardInfoService.Shared.WithBackFaces(
-            options.PlayerCardNames.Concat(options.OtherDecks.SelectMany(BuiltInDecks.GetCardNames)));
+            options.PlayerCardNames.Concat(Enumerable.Range(0, options.OtherDecks.Count).SelectMany(options.OtherCardNames)));
 
     /// <summary>The card names of the match being started (for the loading screen's progress).</summary>
     public IReadOnlyList<string> ImageNames { get; private set; } = [];
