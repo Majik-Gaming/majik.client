@@ -62,6 +62,23 @@ public class SimplePromptAnswererTests
         }).Should().BeOfType<CancelCastCommand>();
 
     [Fact]
+    public void PayMana_WhenAutoPayCannotPay_NamesOfferedSourcesOnce_ThenCancels()
+    {
+        ManaSourceOptionDto Treasure() => new(Guid.NewGuid(), "Treasure", ["R"], SpendsPermanent: true, CostNote: null);
+        var sources = new[] { Treasure(), Treasure(), Treasure(), Treasure() };
+        var prompt = Prompt(nameof(ChooseManaCommand), nameof(CancelCastCommand)) with
+        {
+            ManaPayment = new ManaPaymentViewDto(Guid.NewGuid(), Guid.NewGuid(), "Spell", "{2}{R}", "{2}{R}",
+                AutoPayAvailable: false, PayableSources: sources),
+        };
+        var answerer = new SimplePromptAnswerer(AnswerPolicy.Active);
+
+        answerer.Answer(prompt, State()).Should().BeOfType<ChooseManaCommand>()
+            .Which.SourceInstanceIds.Should().Equal(sources.Take(3).Select(s => s.PermanentId));
+        answerer.Answer(prompt, State()).Should().BeOfType<CancelCastCommand>("naming them did not pay it");
+    }
+
+    [Fact]
     public void Mode_WhenNoModeCanBeChosen_CancelsTheCast_IfOffered()
     {
         // CR 601.2: Drown in the Loch with neither mode choosable; the engine offers the cancel.

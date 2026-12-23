@@ -97,6 +97,9 @@ public partial class PlayerPlate : VBoxContainer
     /// <summary>"Show board" on a short plate: draw this player's side of the table.</summary>
     public event Action<Guid>? ShowClicked;
 
+    /// <summary>The short plate's "Show board" (the via-UI driver presses it).</summary>
+    public Button ShowBoardButton => _show;
+
     /// <summary>A short plate (#190): another player whose battlefield is not the one drawn. The
     /// life ring, name and status stay (the player can still be picked as a target); the library
     /// and the piles show only while a pile is lit, and "Show board" brings their side up.</summary>

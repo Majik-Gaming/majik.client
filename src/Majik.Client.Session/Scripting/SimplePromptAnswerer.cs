@@ -28,6 +28,8 @@ public sealed class SimplePromptAnswerer
     private readonly HashSet<Guid> _triedThisWindow = new();
     private readonly HashSet<string> _optionsTried = new();
     private readonly HashSet<Guid> _castThisWindow = new();
+    // Payments already tried by naming sources: a second prompt for one takes the cast back.
+    private readonly HashSet<(Guid, string)> _sourcesNamed = new();
     // The state's sequence number when each card was cast: offered again at the same number, the
     // engine refused the cast (the prompt stays, nothing happened); later, it changed nothing.
     // and the zone it was cast from: back in that zone later, the cast changed nothing (in another
@@ -95,12 +97,15 @@ public sealed class SimplePromptAnswerer
             : Has(nameof(ChooseCardsToBottomCommand)) ? Bottom(prompt, state)
             // Priority: PassPriorityCommand plus any of land / cast / activate (CR 117.3d — passing is always legal).
             : Has(nameof(PassPriorityCommand)) ? Priority(prompt, state)
-            // CR 601.2g-h: when the engine says auto-pay cannot pay (and the script cannot pick
-            // sources), take the cast back (CancelCastCommand is offered at the mana prompt).
+            // CR 601.2g-h: when the engine says auto-pay cannot pay (a source that would be lost,
+            // restricted mana), name sources from the prompt, one a symbol, as a player clicks
+            // them; if that does not pay it, take the cast back.
             // CR 107.4f: a cost of Phyrexian pips only (Mutagenic Growth, Surgical Extraction) is
             // paid with 2 life a pip while that leaves life to spare.
             : Has(nameof(ChooseManaCommand)) && prompt.ManaPayment is { AutoPayAvailable: false } lifeOnly && OnlyPhyrexian(lifeOnly)
                 ? new ChooseManaCommand([], Enumerable.Range(0, lifeOnly.PhyrexianPips!.Count).ToList())
+            : Has(nameof(ChooseManaCommand)) && NamedSources(prompt) is { } named
+                ? new ChooseManaCommand(named)
             : Has(nameof(ChooseManaCommand)) && prompt.ManaPayment is { AutoPayAvailable: false } && Has(nameof(CancelCastCommand))
                 ? new CancelCastCommand()
             // Empty source list = engine auto-pay (ManaPaymentResolver.TryAutoSelectSources).
@@ -133,6 +138,16 @@ public sealed class SimplePromptAnswerer
         return command with { PlayerId = prompt.PlayerId };
     }
 
+    // As many of the offered sources as the remaining cost has mana, the first time it is asked.
+    private IReadOnlyList<Guid>? NamedSources(PromptDto prompt)
+    {
+        if (prompt.ManaPayment is not { AutoPayAvailable: false, PayableSources: { Count: > 0 } sources } payment) return null;
+        var mana = System.Text.RegularExpressions.Regex.Matches(payment.RemainingCost, @"\{([^}]+)\}")
+            .Sum(m => int.TryParse(m.Groups[1].Value, out var generic) ? generic : 1);
+        if (mana == 0 || mana > sources.Count || !_sourcesNamed.Add((payment.StackEntryId ?? payment.SourceCardId, payment.RemainingCost))) return null;
+        return sources.Take(mana).Select(o => o.PermanentId).ToList();
+    }
+
     private GameCommand Priority(PromptDto prompt, GameStateDto state)
     {
         if (Policy == AnswerPolicy.Passive || prompt.LegalActions is not { } legal) return new PassPriorityCommand();
@@ -145,6 +160,7 @@ public sealed class SimplePromptAnswerer
             _triedThisWindow.Clear();
             _optionsTried.Clear();
             _castThisWindow.Clear();
+            _sourcesNamed.Clear();
             _castAt.Clear();
             _reachedStack.Clear();
         }

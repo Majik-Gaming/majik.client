@@ -179,6 +179,15 @@ public partial class UiDriver : Node
         return _match.PileControl(model.Groups[0].Pile);
     });
 
+    // At a table of three or more only one other battlefield is drawn (#190): a player presses
+    // "Show board" on the short plate before clicking a card over there.
+    private PlayerView? HiddenBoardOf(Guid id) => _vm!.View.Others
+        .FirstOrDefault(p => p.Id != _match!.Shown.Id && p.Battlefield.Any(c => c.InstanceId == id));
+
+    private Step ShowBoardOf(Guid id) => new("Show board", () =>
+        // A pick offered as a tile is answered in its window, which covers the plates.
+        Tile(id) == null && HiddenBoardOf(id) is { } owner ? _match!.PlateOf(owner.Id)?.ShowBoardButton : Skip);
+
     private IEnumerable<Step> Plan(PromptModel prompt, GameCommand want)
     {
         var primary = new Step("the primary action", () => _match!.Cluster.Primary, Key: Key.Space);
@@ -236,6 +245,7 @@ public partial class UiDriver : Node
                     // lit pile first, then its card.
                     if (PileHolding(id) is { } targetPile)
                         yield return new Step("the lit pile", () => InFan(id) ? Skip : targetPile) { OnlyIfUnanswered = true };
+                    yield return ShowBoardOf(id) with { OnlyIfUnanswered = true };
                     yield return PutTheFanAway(id) with { OnlyIfUnanswered = true };
                     yield return new Step($"target {NameOf(id)}", () => Player(id) ?? Card(id) ?? Tile(id), Card: id) { OnlyIfUnanswered = true };
                 }
@@ -280,6 +290,7 @@ public partial class UiDriver : Node
                     // A defender other than the default (CR 508.1b: a planeswalker, another player):
                     // click it while its attacker waits.
                     var defender = d.DefenderId;
+                    yield return ShowBoardOf(defender);
                     if (defender != _match!.Shown.Id)
                         yield return new Step($"defender {NameOf(defender)}", () => Player(defender) ?? Card(defender));
                 }
@@ -337,6 +348,7 @@ public partial class UiDriver : Node
             case ChoiceCommand c:
                 foreach (var id in c.SelectedInstanceIds)
                 {
+                    yield return ShowBoardOf(id);
                     yield return PutTheFanAway(id);
                     yield return CardOrTile(id) with { Find = () => (Control?)ByTag(id.ToString()) ?? Tile(id) ?? Card(id) ?? Player(id) };
                 }
@@ -522,12 +534,16 @@ public partial class UiDriver : Node
     // ── #164: a reveal or look notice is answered on screen like any prompt ─────────
     private int _ackStage;
     private int _ackFrames;
+    private bool _ackBlind;
+    private Node? _ackShell;
 
     /// <summary>The reveal or look notice shown, acknowledged through <see cref="UiInput"/> (a click on OK by
     /// mouse, Enter by keyboard), one stage a frame. True while a notice is shown (the caller waits).</summary>
     public bool Acknowledge(MatchScreen match)
     {
-        if (match.Reveal.Open is not { } shell) { _ackStage = 0; return false; }
+        if (match.Reveal.Open is not { } shell) { _ackShell = null; return false; }
+        // Each notice starts afresh: its own time to settle and its own half second.
+        if (!ReferenceEquals(shell, _ackShell)) { _ackShell = shell; _ackStage = 0; _ackFrames = 0; _ackBlind = false; }
         if (shell.FindChildren("*", nameof(Button), true, false).OfType<Button>()
                 .FirstOrDefault(b => b.HasMeta(ModalController.AnswerMeta) && (string)b.GetMeta(ModalController.AnswerMeta) == RevealNoticeLayer.OkTag && b.IsVisibleInTree()) is not { } ok)
             return true; // not laid out yet
@@ -545,16 +561,37 @@ public partial class UiDriver : Node
                 _ackStage = 1;
                 break;
             case 1:
-                if (!UiInput.Hits(ok, window.GuiGetHoveredControl()))
+                if (window.GuiGetHoveredControl() is var hovered && !UiInput.Hits(ok, hovered))
                 {
-                    Failures.Add(new DriverFailure(_frame, "RevealNotice", "OK on the reveal notice", ok.GetPath().ToString(), "covered: a player cannot click it", null));
-                    if (Strict) Unanswerable?.Invoke("the reveal notice's OK is covered");
+                    // Still opening, or a card in flight over it: look again for half a second.
+                    if (++_ackFrames < 33) { UiInput.Move(at); break; }
+                    // Nothing at all under the pointer (seen on the hidden desktop once the viewer has
+                    // lost): a real click tells whether the button can be pressed; only if the
+                    // notice stays is it a failure.
+                    if (hovered == null && !_ackBlind)
+                    {
+                        _ackBlind = true;
+                        GD.Print($"[via-ui] {_frame} RevealNotice: nothing reports under the pointer; clicking OK anyway");
+                        UiInput.Click(at, MouseButton.Left);
+                        Count(Exercised, "RevealNotice(unhovered)");
+                        _ackStage = 2;
+                        _ackFrames = 3;
+                        break;
+                    }
+                    var by = hovered?.GetPath().ToString() ?? "nothing that takes the mouse";
+                    var reason = $"covered by {by}: a player cannot click it";
+                    Failures.Add(new DriverFailure(_frame, "RevealNotice", "OK on the reveal notice", ok.GetPath().ToString(), reason,
+                        _capture($"fail-reveal-{_frame}")));
+                    GD.PrintErr($"[via-ui] FAIL {_frame} RevealNotice: OK {reason}");
+                    if (Strict) Unanswerable?.Invoke($"the reveal notice's OK is {reason}");
                     _ackStage = 2;
+                    _ackFrames = 3;
                     break;
                 }
                 UiInput.Click(at, MouseButton.Left);
                 Count(Exercised, "RevealNotice");
                 _ackStage = 2;
+                _ackFrames = 3;
                 break;
             default: // a click did not close it: try again after a moment
                 if (++_ackFrames > 30) { _ackStage = 0; _ackFrames = 3; }
@@ -800,6 +837,8 @@ public partial class UiDriver : Node
         {
             var node = Player(id) ?? _match!.Board.NodeOf(id);
             if (node != null && GodotObject.IsInstanceValid(node)) continue;
+            // Its board is not the one drawn: its home is that plate's "Show board".
+            if (HiddenBoardOf(id) is { } owner && _match!.PlateOf(owner.Id)?.ShowBoardButton.IsVisibleInTree() == true) continue;
             var name = v.FindCard(id)?.Name ?? v.Stack.FirstOrDefault(s => s.Id == id)?.Description ?? id.ToString();
             return $"candidate {name}";
         }
