@@ -114,3 +114,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   counters from `CounterAddedEvent`), an empty library, a concession (`MatchViewModel.YouConceded`)
   or an unexplained loss say so in the line under the word, never a guessed card. Gallery 70-73
   (`DemoGames` event streams).
+  A life loss counts as damage while damage to that player has not yet taken its life: the recorder
+  adds up each player's damage and takes their losses off it, because the engine may announce the
+  damage to everyone before any life change, with one change for each hit or one for several. A life
+  gain changes nothing; a life payment, or the next priority, step or turn, ends the wait (damage that
+  took no life, such as infect).
