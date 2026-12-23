@@ -260,15 +260,15 @@ public static class NightglassTheme
         t.SetStylebox("grabber_highlight", "HScrollBar", Box(BrassLineStrong, BrassLineStrong, 0, 4));
         t.SetStylebox("grabber_pressed", "HScrollBar", Box(Brass, Brass, 0, 4));
 
-        t.SetColor("font_color", "CheckButton", Text);
-        t.SetColor("font_hover_color", "CheckButton", Text);
-        t.SetColor("font_pressed_color", "CheckButton", Text);
-        t.SetColor("font_hover_pressed_color", "CheckButton", Text);
-        t.SetColor("font_focus_color", "CheckButton", Text);
-        t.SetFontSize("font_size", "CheckButton", 15);
-        t.SetStylebox("focus", "CheckButton", FocusRing(8));
-        foreach (var s in new[] { "normal", "hover", "pressed", "hover_pressed" })
-            t.SetStylebox(s, "CheckButton", new StyleBoxEmpty());
+        foreach (var toggle in new[] { "CheckButton", "CheckBox" })
+        {
+            foreach (var colour in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+                t.SetColor(colour, toggle, Text);
+            t.SetFontSize("font_size", toggle, 15);
+            t.SetStylebox("focus", toggle, FocusRing(8));
+            foreach (var s in new[] { "normal", "hover", "pressed", "hover_pressed" })
+                t.SetStylebox(s, toggle, new StyleBoxEmpty());
+        }
         BuildPreviewTheme(t);
         return t;
     }
