@@ -136,4 +136,18 @@ public class CardInfoServiceTests
             .Should().Equal("Delver of Secrets", "Insectile Aberration", "Lightning Bolt", "Brazen Borrower", "Wear // Tear",
                 "Sink into Stupor", "Soporific Springs");
     }
+
+    // Deck builder: the pool keeps no rules text of its own for a card of several faces.
+    [Theory]
+    [InlineData("Brazen Borrower")]
+    [InlineData("Wear // Tear")]
+    [InlineData("Delver of Secrets")]
+    public void ACardOfSeveralFaces_HasTheTextOfEachFace(string name)
+    {
+        var card = _cards.Get(name)!;
+
+        var faces = card.OracleText.Split("\n//\n");
+        faces.Should().HaveCount(2).And.OnlyContain(t => t.Length > 0);
+        _cards.GetFace(card.Name.Split(" // ")[1])!.OracleText.Should().Be(faces[1]);
+    }
 }

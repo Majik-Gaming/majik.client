@@ -94,6 +94,29 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `--cue-benchmark`) keep decks in memory unless `--decks-dir=` names a folder, so they never
     touch the player's own. `--autoplay --import=a;b` imports each list, `--import-only` then exits.
   - Gallery 89t-89v; UI scenarios `MyDeckScenarios`; `DeckLibraryTests`, `OwnDeckBotTests`.
+- Deck builder, its cards and deck logic (`Session/Decks`; the screen is not built yet). Commander
+  only. Nothing here judges a card or compares a colour: every answer and every word is the engine's.
+  - `CardBrowser` (`Shared` is a task: built once, off the main thread): names, type lines and the
+    rules text of every face, folded by `CardNames.Fold`. `Search(CardQuery)` reads only the index
+    and is run off the main thread. Every word typed is in name, type or text, a quoted run is one
+    phrase; a name that starts with what was typed comes first, then a word of it, then holding it.
+  - `PoolAnswers.Shared`, the engine's answers for the whole pool, on below-normal threads.
+    `Playable(seats)` never waits: the cards no name-only rule refuses
+    (`CardImplementation.RefusalOf`), then confirmed 200 at a time as a game builds them
+    (`DeckSupport`, whose cache they fill). `NotAllowedWith(commander)` is one
+    `DeckValidator.Check` with the whole pool as the deck; a card named by a colour identity, ban,
+    legality or not-a-deck-card problem is not allowed, with that message.
+  - `DeckEdit`: each edit is a new `SavedDeck`; the commander is a line of the main deck
+    (CR 903.5a), and removing the line removes the mark.
+  - `DeckVerdict` runs `DeckImport.Check(SavedDeck, ...)` off the main thread: one running, one
+    waiting (the newest), an answer for an older deck is dropped; the screen polls it.
+  - `DeckLibrary.Save(deck, was)` writes any deck, unfinished or empty included. When the file no
+    longer holds `was`, or is gone or unreadable, nothing is written over it and the edit is a new
+    deck named "<name> 2": the returned deck is the `was` of the next save.
+  - `MatchFormat.DeckSize` is the engine's `DeckRules().MinimumCards`.
+  - Tests: `CardBrowserTests`, `PoolAnswersTests` (`TheNameOnlyRules_AgreeWithAGamesCheck` fails
+    when the name-only short cut no longer holds), `DeckEditTests`, `DeckVerdictTests`,
+    `DeckSaveTests`.
 - Commander decks (#186; `DeckImport.Check(text, format, commanders)`, `Ui.Decks.CommanderCopy`,
   `ui/CommanderPicker`, `ui/CommanderDeckModal`): a deck has a format (`DeckImportResult.Format`); a list
   with a commander section is a Commander deck whatever was chosen. Commanders come from the list's

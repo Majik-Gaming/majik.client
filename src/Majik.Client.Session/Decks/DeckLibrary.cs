@@ -107,6 +107,40 @@ public sealed class DeckLibrary
         return Write(Of(held.Id, held.Name, checkedList) with { FormatId = held.FormatId });
     }
 
+    /// <summary>Test seam: how the bytes reach the temporary file.</summary>
+    internal Action<Stream, byte[]> Put { get; set; } = static (stream, bytes) => stream.Write(bytes);
+
+    /// <summary>The deck builder's write: any deck, unfinished or empty included. A deck is never
+    /// written over what another run wrote: when its file no longer holds
+    /// <paramref name="was"/>, or is gone or unreadable, the edit is kept as a new deck with a
+    /// number after its name. The returned deck (its id and name may be new) is the
+    /// <paramref name="was"/> of the next save.</summary>
+    /// <param name="was">The deck as this run last read or saved it; null for a new one.</param>
+    /// <exception cref="ArgumentException">The name is empty.</exception>
+    /// <exception cref="IOException">It could not be written, or the next start could not read it.</exception>
+    /// <exception cref="UnauthorizedAccessException">It could not be written.</exception>
+    public SavedDeck Save(SavedDeck deck, SavedDeck? was)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        var name = DeckName.Clean(deck.Name);
+        if (name.Length == 0) throw new ArgumentException("A deck needs a name.", nameof(deck));
+        if (!Sound(deck.Main) || !Sound(deck.Sideboard)) throw new IOException("This deck is too large to be saved.");
+        deck = deck with { Name = name };
+        if (was == null) return Write(deck with { Name = Free(name, deck.Id) });
+
+        SavedDeck? held;
+        try { held = Current(was.Id); }
+        catch (IOException) { held = null; }
+        if (held == null || !SameCards(held, was))
+        {
+            var id = Guid.NewGuid().ToString("N");
+            return Write(deck with { Id = id, Name = Numbered(name, id) });
+        }
+        // A name given by another run stands unless this edit gave one.
+        var wanted = name == was.Name ? held.Name : name;
+        return Write(deck with { Id = held.Id, Name = Free(wanted, held.Id) });
+    }
+
     /// <summary>Give a deck another name; one already taken gets a number.</summary>
     /// <exception cref="ArgumentException">The name is empty.</exception>
     /// <exception cref="IOException">It could not be written.</exception>
@@ -118,16 +152,21 @@ public sealed class DeckLibrary
     }
 
     // The name, with a number when another deck than this one has it.
-    private string Free(string wanted, string id)
+    private string Free(string wanted, string id) => Taken(wanted, id) ? Numbered(wanted, id) : wanted;
+
+    // The first of "name 2", "name 3", ... that no other deck has.
+    private string Numbered(string wanted, string id)
     {
-        var name = wanted;
-        for (var n = 2; _decks.Values.Any(d => d.Id != id && string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)); n++)
+        for (var n = 2; ; n++)
         {
             var number = $" {n}";
-            name = DeckName.Clean(wanted, MaxNameLength - number.Length) + number;
+            var name = DeckName.Clean(wanted, MaxNameLength - number.Length) + number;
+            if (!Taken(name, id)) return name;
         }
-        return name;
     }
+
+    private bool Taken(string name, string id) =>
+        _decks.Values.Any(d => d.Id != id && string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
 
     public void Delete(string id)
     {
@@ -210,7 +249,7 @@ public sealed class DeckLibrary
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
                 {
-                    stream.Write(bytes);
+                    Put(stream, bytes);
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, path, overwrite: true);

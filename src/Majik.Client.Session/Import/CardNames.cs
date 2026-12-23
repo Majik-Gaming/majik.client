@@ -50,7 +50,9 @@ internal static partial class CardNames
         return index;
     }
 
-    private static string Fold(string name)
+    /// <summary>Lower case with accents off and "ae" for the ligature: how a name is looked up,
+    /// and how the deck builder's search reads names, types and rules text.</summary>
+    internal static string Fold(string name)
     {
         var folded = new StringBuilder(name.Length);
         foreach (var c in name.Normalize(NormalizationForm.FormD))
