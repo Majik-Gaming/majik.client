@@ -169,6 +169,22 @@ public class BoardTests
         face.Peek.ImageName.Should().Be("Gurmag Angler");
     }
 
+    // CR 708.5: what the controller reads of their face-down card comes from the card's printed data, so it
+    // stays whether or not the engine lists the card's abilities and keywords on faceDownCard.
+    [Fact]
+    public void CardFace_FaceDown_ForItsController_ReadsTheCardsTextWithNoAbilitiesListed()
+    {
+        var cards = new Make.Cards(new CardInfo("Gurmag Angler", "{6}{B}", "Creature — Zombie Fish", "Delve", "5", "5"));
+        var real = Make.Card("Gurmag Angler", land: false, power: 5, toughness: 5) with { Abilities = [], Keywords = null };
+        var mine = Make.Card("Face-down permanent", land: false, power: 2, toughness: 2) with { IsFaceDown = true, FaceDownCard = real };
+
+        var peek = CardFace.From(mine, cards).Peek!;
+
+        peek.RulesText.Should().Be("Delve");
+        peek.TypeLine.Should().Be("Creature — Zombie Fish");
+        peek.PowerToughness.Should().Be("5/5");
+    }
+
     [Fact]
     public void CardFace_Hidden_HasNoImage()
     {

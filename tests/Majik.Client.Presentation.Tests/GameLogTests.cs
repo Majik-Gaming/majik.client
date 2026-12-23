@@ -669,6 +669,36 @@ public class GameLogTests
             "Face-down permanent enters the battlefield", "Grizzly Bears is turned face up");
     }
 
+    // CR 708.8: an engine that keeps one object per card tells its controller the same id before and after.
+    [Fact]
+    public void AControllersTurnUp_UnderTheIdItAlreadyKnew_IsNamedByTheCard()
+    {
+        var card = Creature("Grizzly Bears", 2, 2);
+        _session.State = State(Me, Player(Me, "Alice", battlefield: Zone(card)), Player(Bot, "Bot"));
+
+        Visible(("CardMovedEvent", new { cardId = card.InstanceId, from = "Library", to = "Battlefield", cardName = "Face-down permanent" }),
+                ("PermanentTurnedFaceUp", new { faceDownId = Guid.NewGuid(), cardId = card.InstanceId }))
+            .Should().Equal("Face-down permanent enters the battlefield", "Grizzly Bears is turned face up");
+    }
+
+    [Fact]
+    public void AControllersTurnUp_UnderTheSameId_ALaterSnapshotNames()
+    {
+        var card = Creature("Grizzly Bears", 2, 2);
+        var faceDown = Creature("Face-down permanent", 2, 2) with { InstanceId = card.InstanceId, IsFaceDown = true };
+        _session.State = State(Me, Player(Me, "Alice", battlefield: Zone(faceDown)), Player(Bot, "Bot"));
+        Visible(("CardMovedEvent", new { cardId = card.InstanceId, from = "Library", to = "Battlefield", cardName = "Face-down permanent" }),
+            ("PermanentTurnedFaceUp", new { faceDownId = Guid.NewGuid(), cardId = card.InstanceId }));
+        _vm.Log.Last().Text.Should().Be("A permanent is turned face up", "the snapshot still shows it face down");
+
+        _session.State = State(Me, Player(Me, "Alice", graveyard: Zone(card)), Player(Bot, "Bot"));
+        _session.Event("PriorityReceivedEvent", new { playerId = Bot });
+        _vm.Pump();
+
+        _vm.Log.Where(l => !l.IsMinor).Select(l => l.Text).Should().Equal(
+            "Face-down permanent enters the battlefield", "Grizzly Bears is turned face up");
+    }
+
     [Fact]
     public void ATurnedUpPermanentTheViewerHasNoNameFor_IsSaidWithoutOne()
     {

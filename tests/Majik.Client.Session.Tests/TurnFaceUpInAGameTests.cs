@@ -248,13 +248,14 @@ public sealed class TurnFaceUpInAGameTests(ITestOutputHelper output)
         alice.Log.Where(l => !l.IsMinor).Select(l => l.Text).Should().Contain($"{Hidden} is turned face up");
 
         // ── The other two seats ─────────────────────────────────────────────────────────────────────────────────
-        // A manifested permanent is known to every seat by one public id (its face-down object's); the card's own id
-        // is given to no one until it is turned up (CR 708.8), and then to everyone with that id.
-        var revealed = alice.View.TurnedUp.Should().ContainKey(aliceKnows, "its controller learns the card's id when it is turned up").WhoseValue;
-        revealed.Should().NotBe(aliceKnows);
+        // A manifested permanent is known to every seat that may not look at it by one public id (its face-down
+        // object's); the card's own id is given to none of them until it is turned up (CR 708.8).
+        var revealed = alice.View.TurnedUp.Should().ContainKey(bobKnows, "its controller gets both ids when it is turned up").WhoseValue;
+        revealed.Should().NotBe(bobKnows);
+        new[] { bobKnows, revealed }.Should().Contain(aliceKnows,
+            "its controller knows it by the public id, or, since one card is one object (CR 708.8), by the card's own throughout");
         aliceAfter.You.Battlefield.Should().Contain(c => c.InstanceId == revealed && c.Name == Hidden && !c.IsFaceDown);
-        bobKnows.Should().Be(aliceKnows);
-        caraKnows.Should().Be(aliceKnows);
+        caraKnows.Should().Be(bobKnows);
         foreach (var (name, model, tap, alias) in new[] { ("Bob", bob, taps[1], bobKnows), ("Cara", cara, taps[2], caraKnows) })
         {
             // Alice's next prompt is the boundary where the engine has published all three views.

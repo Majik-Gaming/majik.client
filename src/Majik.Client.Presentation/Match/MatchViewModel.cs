@@ -180,6 +180,13 @@ public sealed class MatchViewModel
                     _turnedUp[alias] = now;
                     turnedUp = true;
                 }
+                // CR 708.8: the card's own controller may have known this very id as a face-down
+                // permanent, so the name remembered for it is out of date: the face-up one, or none yet.
+                if (e.Type == "PermanentTurnedFaceUp" && GameLog.Id(e.Payload, "cardId") is Guid up)
+                {
+                    if (FaceUpName(up) is { } name) _names[up] = name;
+                    else _names.Remove(up);
+                }
                 _log.Add(e);
                 _recorder.Add(e);
                 if (e.Type == "LoopSafetyNetTrippedEvent")
@@ -307,11 +314,13 @@ public sealed class MatchViewModel
         foreach (var p in state.Players)
         {
             _names[p.Id] = PlayerView.Short(p.Name);
-            if (_turnedUp.Count != 0)
-                foreach (var card in p.Battlefield.Cards) _log.NameTurnUp(card);
             foreach (var zone in new[] { p.Hand, p.Battlefield, p.Graveyard, p.Exile, p.Command })
                 foreach (var c in zone?.Cards ?? [])
-                    if (c.InstanceId != Guid.Empty) _names[c.InstanceId] = c.Name;
+                    if (c.InstanceId != Guid.Empty)
+                    {
+                        _names[c.InstanceId] = c.Name;
+                        if (_turnedUp.Count != 0) _log.NameTurnUp(c);
+                    }
         }
         foreach (var s in state.Stack) _names[s.Id] = s.Description;
         Rebuild();
@@ -325,6 +334,12 @@ public sealed class MatchViewModel
     }
 
     private string? NameOf(Guid id) => _names.TryGetValue(id, out var n) ? n : null;
+
+    // The name of the card with this id where the snapshot shows it face up, in any zone.
+    private string? FaceUpName(Guid id) => _state?.Players
+        .SelectMany(p => new[] { p.Battlefield, p.Graveyard, p.Exile, p.Hand, p.Command })
+        .SelectMany(zone => zone?.Cards ?? [])
+        .FirstOrDefault(c => c.InstanceId == id && !c.IsFaceDown)?.Name;
 
     // Review focus 1: an unknown or empty-required prompt is shown, concedable, and logged.
     private void LogDefect(PromptModel prompt)
