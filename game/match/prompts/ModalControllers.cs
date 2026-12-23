@@ -667,6 +667,44 @@ public sealed class FloatingManaController(MatchScreen screen, PayManaPrompt pro
 /// eyebrow and the line under the question say so: answering no is not a cancel (#115, CR 608.2).</summary>
 public sealed class QuestionController(MatchScreen screen, PromptModel prompt) : ModalController(screen, prompt)
 {
+    private bool _always;
+
+    public override void Enter()
+    {
+        // "Always choose this": no window, one answer through the normal submit.
+        if (Screen.Always.For(Prompt) is { } remembered)
+        {
+            Cluster.Set("Answering for you", remembered.LogLine);
+            Cluster.SetPrimary("Waiting", null);
+            Cluster.SetSecondary();
+            AnswerForYou();
+            return;
+        }
+        base.Enter();
+    }
+
+    // Switched off while it waited for an earlier answer: ask.
+    private void AnswerForYou()
+    {
+        if (Screen.Always.Answer(Vm, Prompt) == AutoAnswer.Ask) base.Enter();
+    }
+
+    public override void Refresh()
+    {
+        if (Shell != null) base.Refresh();
+        // The engine refused the answer given for you: ask after all.
+        else if (Vm.LastRejection != null) base.Enter();
+        // It could not be sent while an earlier answer was in flight (an online game).
+        else AnswerForYou();
+    }
+
+    private void Answer(YesNoPrompt question, bool yes)
+    {
+        if (Vm.IsSubmitting) return;
+        if (_always) Screen.Always.Remember(question, yes);
+        Submit(Intents.YesNo(yes));
+    }
+
     protected override void Build(ModalShell shell)
     {
         shell.PanelWidth = 620;
@@ -679,8 +717,9 @@ public sealed class QuestionController(MatchScreen screen, PromptModel prompt) :
                 shell.Set(OptionalChoice.Eyebrow(q.SourceCardName, resolving), q.Question, ResolvingLine ?? "");
                 if (q.SourceCardName is { Length: > 0 } src)
                     shell.Body.AddChild(Centred(new CardTile(CardFace.FromName(src, Cards), Tokens.CardModal)));
-                shell.AddButton(yes, V.Primary, () => Submit(Intents.YesNo(true)));
-                shell.AddButton(no, V.Secondary, () => Submit(Intents.YesNo(false)));
+                if (q.AbilityKey != null) shell.Body.AddChild(Centred(AlwaysBox()));
+                shell.AddButton(yes, V.Primary, () => Answer(q, true));
+                shell.AddButton(no, V.Secondary, () => Answer(q, false));
                 break;
             case ChoicePrompt c:
                 shell.Set(OptionalChoice.Eyebrow(null, resolving), c.Text, ResolvingLine ?? "");
@@ -689,6 +728,31 @@ public sealed class QuestionController(MatchScreen screen, PromptModel prompt) :
                 break;
         }
     }
+
+    private Control AlwaysBox()
+    {
+        var box = new CheckBox
+        {
+            Text = "Always choose this  (A)",
+            ButtonPressed = _always,
+            FocusMode = Control.FocusModeEnum.All,
+            Shortcut = new Shortcut { Events = [new InputEventKey { Keycode = Key.A }] },
+            ShortcutInTooltip = false,
+            TooltipText = "The button you press is the answer each later time this ability asks, for the rest of the game.",
+        };
+        box.Toggled += on => _always = on;
+        // Space is not a ui_accept key here (it is the big button): on the focused box it ticks
+        // the box, and must not answer the question.
+        box.GuiInput += e =>
+        {
+            if (e is not InputEventKey { Keycode: Key.Space, Pressed: true } key) return;
+            if (!key.Echo) box.ButtonPressed = !box.ButtonPressed;
+            box.AcceptEvent();
+        };
+        return Tagged(box, AlwaysTag);
+    }
+
+    public const string AlwaysTag = "always-choose";
 
     private static Control Centred(Control c)
     {

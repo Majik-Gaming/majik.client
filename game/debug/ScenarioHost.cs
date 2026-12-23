@@ -334,12 +334,13 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "treasure-pile")
+        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "treasure-pile" or "always-choose")
         {
             var (session, options) = position switch
             {
                 "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
                 "treasure-pile" => Majik.Client.Session.Scripting.TreasurePilePosition.Start(seed),
+                "always-choose" => Majik.Client.Session.Scripting.AlwaysChoosePosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
                 "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
                 _ => DeclarationReviewPosition.Start(seed),
@@ -930,6 +931,7 @@ public partial class ScenarioHost : Node
     {
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
+        ["A"] = Key.A, ["R"] = Key.R,
     };
 
     private JsonObject? KeyPress(Op op)

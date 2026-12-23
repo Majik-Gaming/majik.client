@@ -24,6 +24,22 @@ public partial class LogPanel : PanelContainer
     public event Action? WidthToggled;
 
     private readonly Button _widen;
+    private readonly Button _answers;
+
+    /// <summary>The "Answers" button: show what is answered for you.</summary>
+    public event Action? AnswersPressed;
+
+    /// <summary>The button, shown while any answer is given for you (the Tab ring).</summary>
+    public Button AnswersButton => _answers;
+
+    public int Answers
+    {
+        set
+        {
+            _answers.Visible = value > 0;
+            _answers.Text = $"Auto {value}  (R)";
+        }
+    }
 
     /// <summary>Wide (the widen button pressed) or compact (board E's narrow column).</summary>
     public bool Wide
@@ -69,7 +85,11 @@ public partial class LogPanel : PanelContainer
         _widen.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         var title = Label("Log", V.Eyebrow);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        AddChild(VBox(8, HBox(4, title, _widen), _text, _newEntries));
+        _answers = Button("", V.ChipSmall, () => AnswersPressed?.Invoke());
+        _answers.TooltipText = "Answers given for you (\"always choose this\"): see them and switch them off";
+        _answers.Visible = false;
+        _answers.FocusMode = FocusModeEnum.All;
+        AddChild(VBox(8, HBox(4, title, _answers, _widen), _text, _newEntries));
     }
 
     private bool AtEnd
