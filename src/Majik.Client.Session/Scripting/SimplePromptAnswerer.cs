@@ -160,6 +160,7 @@ public sealed class SimplePromptAnswerer
             _triedThisWindow.Clear();
             _optionsTried.Clear();
             _castThisWindow.Clear();
+            _sourcesNamed.Clear();
             _castAt.Clear();
             _reachedStack.Clear();
         }

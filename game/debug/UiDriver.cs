@@ -185,7 +185,8 @@ public partial class UiDriver : Node
         .FirstOrDefault(p => p.Id != _match!.Shown.Id && p.Battlefield.Any(c => c.InstanceId == id));
 
     private Step ShowBoardOf(Guid id) => new("Show board", () =>
-        HiddenBoardOf(id) is { } owner ? _match!.PlateOf(owner.Id)?.ShowBoardButton : Skip);
+        // A pick offered as a tile is answered in its window, which covers the plates.
+        Tile(id) == null && HiddenBoardOf(id) is { } owner ? _match!.PlateOf(owner.Id)?.ShowBoardButton : Skip);
 
     private IEnumerable<Step> Plan(PromptModel prompt, GameCommand want)
     {
@@ -534,12 +535,15 @@ public partial class UiDriver : Node
     private int _ackStage;
     private int _ackFrames;
     private bool _ackBlind;
+    private Node? _ackShell;
 
     /// <summary>The reveal or look notice shown, acknowledged through <see cref="UiInput"/> (a click on OK by
     /// mouse, Enter by keyboard), one stage a frame. True while a notice is shown (the caller waits).</summary>
     public bool Acknowledge(MatchScreen match)
     {
-        if (match.Reveal.Open is not { } shell) { _ackStage = 0; _ackBlind = false; return false; }
+        if (match.Reveal.Open is not { } shell) { _ackShell = null; return false; }
+        // Each notice starts afresh: its own time to settle and its own half second.
+        if (!ReferenceEquals(shell, _ackShell)) { _ackShell = shell; _ackStage = 0; _ackFrames = 0; _ackBlind = false; }
         if (shell.FindChildren("*", nameof(Button), true, false).OfType<Button>()
                 .FirstOrDefault(b => b.HasMeta(ModalController.AnswerMeta) && (string)b.GetMeta(ModalController.AnswerMeta) == RevealNoticeLayer.OkTag && b.IsVisibleInTree()) is not { } ok)
             return true; // not laid out yet
@@ -571,6 +575,7 @@ public partial class UiDriver : Node
                         UiInput.Click(at, MouseButton.Left);
                         Count(Exercised, "RevealNotice(unhovered)");
                         _ackStage = 2;
+                        _ackFrames = 3;
                         break;
                     }
                     var by = hovered?.GetPath().ToString() ?? "nothing that takes the mouse";
@@ -580,11 +585,13 @@ public partial class UiDriver : Node
                     GD.PrintErr($"[via-ui] FAIL {_frame} RevealNotice: OK {reason}");
                     if (Strict) Unanswerable?.Invoke($"the reveal notice's OK is {reason}");
                     _ackStage = 2;
+                    _ackFrames = 3;
                     break;
                 }
                 UiInput.Click(at, MouseButton.Left);
                 Count(Exercised, "RevealNotice");
                 _ackStage = 2;
+                _ackFrames = 3;
                 break;
             default: // a click did not close it: try again after a moment
                 if (++_ackFrames > 30) { _ackStage = 0; _ackFrames = 3; }
