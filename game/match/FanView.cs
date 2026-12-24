@@ -593,6 +593,8 @@ public partial class FanView : Control
         if (!Active) return;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
         {
+            // A press the pointer did not travel to (a touch) is read where it landed, as a move is.
+            if (click.Position.DistanceSquaredTo(_pointer) > 1) PointerAt(click.Position);
             var under = Under(click.Position);
             if (_pick!.Taken(under) is int i)
             {

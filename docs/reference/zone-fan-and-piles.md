@@ -14,7 +14,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   click all take. It looks at no card's current place, so it holds while cards move and cannot flicker.
   The magnifier is anchored and only grows a card from its foot, never lifts it, so that card is also the
   one drawn under the pointer once it has arrived. A click takes the card previewed (`FanPick.Taken`),
-  which the keys may have moved under a resting pointer. Choosable cards rise and glow
+  which the keys may have moved under a resting pointer; a press the pointer did not travel to (a touch) is
+  read where it landed first. Choosable cards rise and glow
   cyan, the rest dim (all choosable: none rise or dim); the selected one is gold. Click or Enter selects, "Take
   <name>" / Space confirms, "Find nothing" declines (only where `LibraryPickPrompt.CanDecline`: engine #5199), Esc does nothing (it cancels only a cast the engine lists),
   wheel and left / right step through every card. The screen owns the fan (`Match.OpenFan`): the next search of

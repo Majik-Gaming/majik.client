@@ -253,6 +253,7 @@ public partial class ScenarioHost : Node
         "hover" => Hover(op),
         "hand-points" => HandPoints(op),
         "fan-points" => FanPoints(op),
+        "slow-motion" => SlowMotion(op),
         "key" => KeyPress(op),
         "focus" => Focus(op),
         "wait" => Wait(op),
@@ -869,13 +870,15 @@ public partial class ScenarioHost : Node
     private const int SettleFrames = 30;
 
     /// <summary>A click where the last one was, the pointer not moved: what a player does to take
-    /// several of a pile. What is under it now is the board's business.</summary>
+    /// several of a pile. What is under it now is the board's business. With "at", a click at that
+    /// window point with no move before it: a touch.</summary>
     private JsonObject? ClickAgain(Op op)
     {
         if (op.Stage == 0)
         {
             var right = (string?)op.Req["button"] == "right";
             if (op.Frames < (right ? 3 : SettleFrames)) return null;
+            if (op.Req["at"] is JsonArray at) _clickedAt = new Vector2((float)at[0]!, (float)at[1]!);
             UiInput.Click(_clickedAt, right ? MouseButton.Right : MouseButton.Left);
             Remember(_actions, "click again in place");
             op.Stage = 1;
@@ -1053,6 +1056,16 @@ public partial class ScenarioHost : Node
             points.Add(new JsonObject { ["id"] = cards[i].Key.ToString(), ["name"] = cards[i].Face.Name, ["x"] = at.X, ["y"] = at.Y });
         }
         return Ok(new JsonObject { ["points"] = points });
+    }
+
+    // "on": motion as a player has it, with game time all but stopped, so cards sent on their way
+    // stay where they were for as long as a scenario looks. Off again restores both.
+    private JsonObject SlowMotion(Op op)
+    {
+        var on = (bool?)op.Req["on"] ?? false;
+        SessionHost.Instance.Settings.ReduceMotion = !on;
+        Engine.TimeScale = on ? 1e-6 : 1;
+        return Ok();
     }
 
     // Per fan card, left to right, the window point "up" its resting place on the arc.

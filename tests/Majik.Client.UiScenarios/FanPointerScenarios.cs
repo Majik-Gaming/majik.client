@@ -107,6 +107,53 @@ public sealed class FanPointerScenarios(ClientProcess client, ITestOutputHelper 
         app.FanAnswers().Selected.Should().Be(next.Id);
     }
 
+    // While the cards are on their way the card drawn under the pointer may still be another; the
+    // preview and a click already agree, and a pointer resting there swaps nothing.
+    [UiScenarioFact]
+    public void CardsInMotion_AClickTakesTheCardPreviewed()
+    {
+        using var app = Launch(Fan(SixtyCards, "1440x900"));
+        var points = app.FanPoints(0.8f);
+        var choosable = points.Select((p, i) => (p, i)).Where(c => c.p.Choosable).ToList();
+        var from = choosable[0];
+        var to = choosable.First(c => c.i >= from.i + 3).p;
+        app.PointerTo(from.p.X, from.p.Y);
+
+        app.SlowMotion(true);
+        try
+        {
+            app.PointerTo(to.X, to.Y);
+            var a = app.FanAnswers();
+            a.Previewed.Should().Be(to.Id);
+            a.Taken.Should().Be(to.Id);
+            a.Drawn.Should().NotBe(to.Id, "the card has not arrived, or this scenario shows nothing");
+            app.PointerTo(to.X, to.Y);
+            app.FanAnswers().Previewed.Should().Be(to.Id);
+            app.ClickAgain();
+            app.FanAnswers().Selected.Should().Be(to.Id);
+        }
+        finally
+        {
+            app.SlowMotion(false);
+        }
+    }
+
+    // A touch sends a press with no move before it: it takes the card pressed, not the one the
+    // magnifier was left on.
+    [UiScenarioFact]
+    public void APressThePointerDidNotTravelTo_TakesTheCardPressed()
+    {
+        using var app = Launch(Fan(SixtyCards, "1440x900"));
+        var choosable = app.FanPoints(0.8f).Where(p => p.Choosable).ToList();
+        app.PointerTo(choosable[0].X, choosable[0].Y);
+        app.ClickAgain();
+
+        app.Tap(choosable[^1].X, choosable[^1].Y);
+
+        app.FanAnswers().Previewed.Should().Be(choosable[^1].Id);
+        app.FanAnswers().Selected.Should().Be(choosable[^1].Id);
+    }
+
     // Several picks: the chosen cards stand higher, and the answer stays one.
     [UiScenarioFact]
     public void APickOfSeveral_EveryPointAnswersWithOneCard()

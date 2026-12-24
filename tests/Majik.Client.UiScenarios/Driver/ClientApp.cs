@@ -362,6 +362,12 @@ public sealed class ClientApp : IDisposable
         Call("fan-points", new JsonObject { ["up"] = up })["points"]!.AsArray()
             .Select(p => new FanPoint(Guid.Parse((string)p!["id"]!), (string)p["name"]!, (float)p["x"]!, (float)p["y"]!, (bool)p["choosable"]!)).ToList();
 
+    /// <summary>Motion on, the cards all but stopped where they are (false: motion off again).</summary>
+    public void SlowMotion(bool on) => Act("slow-motion", null, new JsonObject { ["on"] = on });
+
+    /// <summary>A click at a window point the pointer did not travel to (a touch).</summary>
+    public void Tap(float x, float y) => Act("click-again", null, new JsonObject { ["at"] = new JsonArray(x, y) });
+
     /// <summary>What the open fan answers where the pointer rests.</summary>
     public FanAnswers FanAnswers()
     {

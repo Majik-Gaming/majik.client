@@ -155,6 +155,21 @@ public class FanLayoutTests
         wrong.Should().BeEmpty($"{wrong.Count} points wrong, the first: {string.Join("; ", wrong.Take(5))}");
     }
 
+    // Two zones leave a gap on the arc (two graveyards).
+    [Theory]
+    [MemberData(nameof(Canvases))]
+    public void EveryPoint_AcrossGroups_MeansTheCardDrawnOnTop(float w, float h)
+    {
+        var wrong = new List<string>();
+        foreach (var (a, b) in new[] { (1, 1), (1, 19), (6, 7), (20, 40), (30, 30) })
+        {
+            var fan = new FanLayout(FanGeometry.For(w, h), [new FanGroup(a), new FanGroup(b)]);
+            foreach (var (risen, selected) in States(a + b))
+                Check(fan, risen, selected, w, h, wrong);
+        }
+        wrong.Should().BeEmpty($"{wrong.Count} points wrong, the first: {string.Join("; ", wrong.Take(5))}");
+    }
+
     [Theory]
     [InlineData(806, 720)]
     [InlineData(1304, 1080)]
