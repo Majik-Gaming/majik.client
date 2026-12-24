@@ -699,9 +699,13 @@ public partial class CardNode : Control
     // stay near their canonical on-screen size.
     private void ApplyTextScale()
     {
-        var k = Mathf.Clamp(1f / _scale, 1f, 1.45f);
+        // A preview's fonts never follow the scale it is drawn at: they set its frame's height, and its
+        // owner picks the scale from that height (FanView, PreviewPanel, the deck builder). Following
+        // it, two sizes can each ask for the other, without end.
+        var scale = _preview ? 1f : _scale;
+        var k = Mathf.Clamp(1f / scale, 1f, 1.45f);
         // The name keeps a readable size even on a land (mockup: 12.5 px on a 72 px card).
-        var kName = Mathf.Clamp(1f / _scale, 1f, 1.9f);
+        var kName = Mathf.Clamp(1f / scale, 1f, 1.9f);
         _costPips.PipSize = Mathf.Round(15 * k);
         foreach (var (label, size) in new[] { (_name, 13), (_cost, 12), (_type, 12), (_typePt, 12) })
         {
