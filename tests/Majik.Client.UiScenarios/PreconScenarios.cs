@@ -116,6 +116,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         app.Button($"Add {Bogles} (AAA)").Should().NotExist();
         Add(app, Hounds);
         Screen(app).Should().Contain($"Added {Hounds}. All 100 cards can be played in a game of 2 players.");
+        app.Button("Open in the deck builder").Should().NotExist();
         app.Layout.ShouldBeClean();
         app.Button("Choose this deck").Click();
         app.WaitUntilIdle(60);
@@ -158,14 +159,19 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
             .And.Contain("Zzyzx of Nowhere").And.Contain("Qwyjibo Behemoth");
         Output.WriteLine(app.Screen.Capture("precon-not-ready"));
         app.Layout.ShouldBeClean();
-        app.Button("Choose this deck").Click();
+        // A deck no game can start with is not offered to play, only to mend.
+        app.Button("Choose this deck").Should().NotExist();
+        app.Button("Open in the deck builder").Should().HaveFocus();
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Broken}").Click();
         app.WaitUntilIdle(60);
         app.Button("Start game").Should().BeDisabled();
-        app.Button($"Tile {Broken}").Should().Exist();
 
         Open(app);
         Add(app, Broken);
         Screen(app).Should().Contain($"Already in My decks as {Broken}.");
+        app.Button("Choose this deck").Should().NotExist();
         app.Button("Open in the deck builder").Click();
         app.WaitForScreen("DeckBuilder", 60);
         app.WaitUntilIdle(60);

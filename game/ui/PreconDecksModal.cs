@@ -74,7 +74,7 @@ public partial class PreconDecksModal : ModalShell
         _again = AddButton(PreconCopy.TryAgain, V.Secondary, AskForList);
         _cancel = AddButton("Cancel", V.Secondary, () => { Tell(""); Offer(); _search.GrabFocus(); });
         _copy = AddButton(PreconCopy.AddCopy, V.Primary, Keep);
-        _open = AddButton(BuilderCopy.OpenInBuilder, V.Secondary, () => { var id = _deck!; Close(); open(id); });
+        _open = AddButton(BuilderCopy.OpenInBuilder, V.Primary, () => { var id = _deck!; Close(); open(id); });
         _choose = AddButton(PreconCopy.Choose, V.Primary, () => { var id = _deck!; Close(); choose(id); });
         Offer();
         TreeExiting += Stop;
@@ -102,16 +102,19 @@ public partial class PreconDecksModal : ModalShell
         _say.Visible = text.Length > 0;
     }
 
-    // The footer: Close alone unless said otherwise.
+    // The footer: Close alone unless said otherwise. A deck is offered to play only when the check
+    // has nothing against it; one with something to fix is offered to the deck builder instead.
     private void Offer(bool again = false, bool ask = false, string? deck = null, bool fix = false)
     {
         _deck = deck;
         _close.Visible = !ask;
         _again.Visible = again;
         _cancel.Visible = _copy.Visible = ask;
-        _choose.Visible = deck != null;
+        _choose.Visible = deck != null && !fix;
         _open.Visible = deck != null && fix;
     }
+
+    private void FocusOffer() => (_choose.Visible ? _choose : _open).CallDeferred(Control.MethodName.GrabFocus);
 
     private void AskForList()
     {
@@ -248,7 +251,7 @@ public partial class PreconDecksModal : ModalShell
                 if (RowOf(entry) is { } there) there.Held.Visible = true;
                 Tell(_note + PreconCopy.AlreadyThere(decision.Deck.Name, list, _seats));
                 Offer(deck: decision.Deck.Id, fix: !PreconCopy.IsReady(list));
-                _choose.CallDeferred(Control.MethodName.GrabFocus);
+                FocusOffer();
                 break;
             case PreconStep.Ask:
                 Tell(_note + PreconCopy.Ask(decision.Deck!.Name));
@@ -284,7 +287,7 @@ public partial class PreconDecksModal : ModalShell
         if (RowOf(entry) is { } row) row.Held.Visible = true;
         Tell(_note + PreconCopy.Added(deck.Name, list, _seats));
         Offer(deck: deck.Id, fix: !PreconCopy.IsReady(list));
-        _choose.CallDeferred(Control.MethodName.GrabFocus);
+        FocusOffer();
         _changed();
     }
 }
