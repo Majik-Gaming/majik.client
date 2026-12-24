@@ -319,6 +319,7 @@ public partial class Keycap : Control
     private bool _dropped;
     private string _fittedFor = "";
     private float _labelShift;
+    private bool _left;
 
     public string? Key
     {
@@ -345,7 +346,13 @@ public partial class Keycap : Control
 
     public override void _EnterTree()
     {
-        if (GetParent() is Button b) b.Draw += CheckText;
+        if (GetParent() is not Button b) return;
+        b.Draw += CheckText;
+        // Entering again (a closing modal or fan is reparented with its buttons): leaving gave the
+        // fit back, so fit again before the next frame.
+        if (!_left) return;
+        _left = false;
+        Callable.From(Refit).CallDeferred();
     }
 
     public override void _ExitTree()
@@ -353,6 +360,7 @@ public partial class Keycap : Control
         if (GetParent() is not Button b) return;
         b.Draw -= CheckText;
         Restore(b);
+        _left = true;
     }
 
     // What fitting changed on the button: the label's size and the copied boxes that shift it.

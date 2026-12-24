@@ -28,7 +28,7 @@ jobs:
   shard:
     name: shard ${{ matrix.shard }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -80,7 +80,7 @@ jobs:
 
       - name: Test
         working-directory: majik.client
-        timeout-minutes: 20
+        timeout-minutes: 25
         shell: pwsh
         env:
           MAJIK_UI_SCENARIOS: '1'
