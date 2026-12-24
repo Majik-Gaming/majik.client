@@ -84,9 +84,6 @@ public sealed record AuditNode(string Path, AuditRole Role, Box Rect)
     /// <summary>A land pile or attached group (cards in it may overlap).</summary>
     public string? Group { get; init; }
 
-    /// <summary>A hand card raised and enlarged because the pointer or keyboard focus is on it.</summary>
-    public bool Raised { get; init; }
-
     /// <summary>This node is a screen column ("stack", "log"): columns never intersect.</summary>
     public string? Column { get; init; }
 
@@ -503,8 +500,6 @@ public static class LayoutAuditRules
         ("revealed cards in the shown player's hand overlap like the backs beside them (HiddenHandLayout, #33)", (a, b) => a.Zone == BoardZone.ShownHand && b.Zone == BoardZone.ShownHand),
         ("stack column entries cascade by design (StackLayout)", (a, b) => a.Zone == BoardZone.Stack && b.Zone == BoardZone.Stack),
         ("a modal sits over the dimmed board", (a, b) => a.InModal != b.InModal),
-        ("the hovered or focused hand card is raised and enlarged over the board on purpose (a transient preview that follows the pointer)",
-            (a, b) => a.Raised || b.Raised),
         ("cards of one land pile overlap by design (LandGroups), and so do the cards of a row too long even at the minimum scale (RowLayout.Overlapping)",
             (a, b) => a.Group != null && a.Group == b.Group),
     ];

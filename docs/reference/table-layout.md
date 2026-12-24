@@ -63,11 +63,16 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   13 px floor (`FontBodyMin`); smaller breaks the legibility audit at 1280x720. A covered hand card with an image never gets a name tab
   (its strip shows the printed name, or only the cost chip); a painted frame gets one only when
   the whole name fits, never a cut name (`Ui.Board.HandTab`, `TextFit`).
-- Picking in the hand (#354452091): while any prompt but priority picks a card in your hand
-  (`PickHomes.PicksInHand`: a discard, a choice, a target), the fan stays put
-  (`HandFanLayout.ArrangePicking`). Hover neither raises, enlarges nor reorders a card, and a picked
-  card only rises straight up, so a click takes exactly the card under the pointer in a hand of any
-  size. The hover preview still shows the card, kept off the whole fan.
+- The hand never moves under the pointer or keys (#354452091, #354566261), at every size and in
+  every prompt. A raised card covered its neighbours' strips, so a click could take another card
+  than the one pointed at (even with 7 cards). The card under the pointer, or focused, is only
+  ringed (the keyboard focus ring, `CardNode.SetHovered`); the floating preview shows it in full,
+  above the whole fan unless that would take it below `Tokens.PreviewDocked` wide (a long text-only
+  card in a small window), when it stands beside the card. It never takes the mouse. A hand that moves under a resting pointer (a draw, a play, a resize) is
+  hit-tested again, and a pointer moved onto a card takes the keys' focus, so there is one ring. While a prompt picks a card in the hand (`PickHomes.PicksInHand`: a
+  discard, a choice, a target) a picked card rises straight up, and only picked cards are raised
+  (`HandFanLayout.ArrangePicking`). Guard: `HandPointerScenarios` (7 to 20 cards, three window
+  sizes).
 - Hover preview (#77, owner decision 2026-12-03): `PreviewPanel` (`match/LogPanel.cs`) floats beside the hovered
   card, over the board and arrows and under modals, about `Tokens.PreviewFloatScale` (1.7) times
   the old docked preview (`Tokens.PreviewDocked`, 200), shrinking only to fit, and hides when the
@@ -93,8 +98,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   inside the window (a curve that would leave bows the other way, then less; a target at the window's edge is aimed at its visible
   part; an entry hidden under its source is aimed at the part showing). Audit rules `arrow-on-target` and `arrow-clipped` (hard);
   gallery 45c-45j show each target kind.
-  Hand cards are `Tokens.CardHand` (156x218, also the canonical card size); the hovered or
-  focused one is raised, upright and `HandFanLayout.HoverScale` larger. A hand card shows a cost
+  Hand cards are `Tokens.CardHand` (156x218, also the canonical card size). A hand card shows a cost
   chip only when its own cost corner is under the next card (`HandTab.CostCovered`). Button
   labels are the action; the key is a keycap at the LEFT edge, vertically centred on the face, full-strength ink on a visible fill and border (#147, `Ui.Interaction.KeycapStyle`; `Tokens.FontKeycap` 16, small 14; `Ui.Interaction.KeyHint`
   splits "Pass  ·  Space"); the label never runs into it (#23, `KeycapFit`: centred on the button when it clears the keycap, else centred in the space right of it, else shrunk to

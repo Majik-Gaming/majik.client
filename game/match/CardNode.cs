@@ -215,14 +215,12 @@ public partial class CardNode : Control
         AddChild(_sourceRing);
         FocusEntered += () =>
         {
-            var width = Mathf.Clamp(Mathf.RoundToInt(2 / _scale), 2, 5);
-            _focusRing.AddThemeStyleboxOverride("panel", NightglassTheme.FocusRing(Mathf.RoundToInt(Canonical.X * Tokens.CardCornerFraction) + 4, width));
-            _focusRing.Visible = true;
+            ShowRing();
             Hovered?.Invoke(this, true);
         };
         FocusExited += () =>
         {
-            _focusRing.Visible = false;
+            ShowRing();
             Hovered?.Invoke(this, false);
         };
         FocusMode = FocusModeEnum.None;
@@ -422,6 +420,31 @@ public partial class CardNode : Control
     private bool? _keyboardFocusable;
     private readonly Panel _focusRing = new() { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
     private readonly Panel _sourceRing = new() { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+
+    private bool _hovered;
+
+    /// <summary>Ring this hand card as the one under the pointer: the same ring keyboard focus draws.
+    /// The card itself stays where it is (<c>HandFanLayout</c>).</summary>
+    public void SetHovered(bool on)
+    {
+        if (_hovered == on) return;
+        _hovered = on;
+        ShowRing();
+    }
+
+    /// <summary>Whether the pointer / focus ring is drawn.</summary>
+    public bool Ringed => _focusRing.Visible;
+
+    private void ShowRing()
+    {
+        var on = _hovered || HasFocus();
+        if (on)
+        {
+            var width = Mathf.Clamp(Mathf.RoundToInt(2 / _scale), 2, 5);
+            _focusRing.AddThemeStyleboxOverride("panel", NightglassTheme.FocusRing(Mathf.RoundToInt(Canonical.X * Tokens.CardCornerFraction) + 4, width));
+        }
+        _focusRing.Visible = on;
+    }
 
     /// <summary>Ring this permanent as the source of the hovered stack object (ember: the stack).</summary>
     public void SetSourceMark(bool on)
