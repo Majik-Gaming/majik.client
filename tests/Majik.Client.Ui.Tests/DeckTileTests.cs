@@ -10,12 +10,12 @@ public class DeckTileTests
         new CardInfo("Mountain", "", "Basic Land — Mountain", "", null, null) { ColorIdentity = "R" },
         new CardInfo("Steam Vents", "", "Land — Island Mountain", "", null, null) { ColorIdentity = "UR" },
         new CardInfo("Mishra's Bauble", "{0}", "Artifact", "", null, null),
-        new CardInfo("Goblin Guide", "{R}", "Creature — Goblin Scout", "", "2", "2") { Colors = "R", ColorIdentity = "R" },
-        new CardInfo("Mutagenic Growth", "{G/P}", "Instant", "", null, null) { Colors = "G", ColorIdentity = "G" },
-        new CardInfo("Boros Charm", "{R}{W}", "Instant", "", null, null) { Colors = "RW", ColorIdentity = "RW" },
-        new CardInfo("Fireball", "{X}{R}", "Sorcery", "", null, null) { Colors = "R", ColorIdentity = "R" },
-        new CardInfo("Reaper King", "{2/W}{2/U}{2/B}{2/R}{2/G}", "Artifact Creature — Scarecrow", "", "6", "6") { ColorIdentity = "WUBRG" },
-        new CardInfo("Emrakul, the Promised End", "{13}", "Legendary Creature — Eldrazi", "", "13", "13"));
+        new CardInfo("Goblin Guide", "{R}", "Creature — Goblin Scout", "", "2", "2") { Colors = "R", ColorIdentity = "R", ManaValue = 1 },
+        new CardInfo("Mutagenic Growth", "{G/P}", "Instant", "", null, null) { Colors = "G", ColorIdentity = "G", ManaValue = 1 },
+        new CardInfo("Boros Charm", "{R}{W}", "Instant", "", null, null) { Colors = "RW", ColorIdentity = "RW", ManaValue = 2 },
+        new CardInfo("Fireball", "{X}{R}", "Sorcery", "", null, null) { Colors = "R", ColorIdentity = "R", ManaValue = 1 },
+        new CardInfo("Reaper King", "{2/W}{2/U}{2/B}{2/R}{2/G}", "Artifact Creature — Scarecrow", "", "6", "6") { ColorIdentity = "WUBRG", ManaValue = 10 },
+        new CardInfo("Emrakul, the Promised End", "{13}", "Legendary Creature — Eldrazi", "", "13", "13") { ManaValue = 13 });
 
     [Fact]
     public void Curve_CountsSpellsByManaValue_LandsLeftOut_SixAndUpTogether()
@@ -30,16 +30,21 @@ public class DeckTileTests
         s.Curve.Sum().Should().Be(s.CardCount - s.Lands);
     }
 
+    // CR 202.3b, 202.3d: a double-faced card has no cost of its own, so the card data's mana value
+    // is read, never the printed cost.
     [Theory]
-    [InlineData("{2}{U}{U}", 4)]
-    [InlineData("{X}{X}{R}", 1)]
-    [InlineData("{G/P}", 1)]
-    [InlineData("{2/W}", 2)]
-    [InlineData("{W/U}{W/U}", 2)]
-    [InlineData("", 0)]
-    [InlineData("{1}{R} // {3}{R}{R}", 2)]
-    public void ManaValue_OfAPrintedCost(string cost, int expected) =>
-        DeckSummary.ManaValue(cost).Should().Be(expected);
+    [InlineData("Delver of Secrets // Insectile Aberration", 1)]
+    [InlineData("Sink into Stupor // Soporific Springs", 3)]
+    [InlineData("Fire // Ice", 4)]
+    [InlineData("Fireball", 1)]
+    [InlineData("Emrakul, the Promised End", 6)]
+    public void Curve_UsesTheCardDatasManaValue(string card, int bucket)
+    {
+        var curve = DeckSummary.From("Test", [card], new CardInfoService()).Curve;
+
+        curve[bucket].Should().Be(1);
+        curve.Sum().Should().Be(1);
+    }
 
     [Fact]
     public void Pips_AreTheSpellsColourIdentity_NotTheLands()

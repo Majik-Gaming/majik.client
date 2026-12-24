@@ -32,6 +32,7 @@ public sealed class CardInfoService : ICardInfoService
                     Colors = Letters(e.Colors),
                     ColorIdentity = Letters(e.ColorIdentity),
                     Loyalty = e.Loyalty,
+                    ManaValue = e.Cmc ?? 0,
                     // The pool keeps a card's top-level fields: a double-faced card has no cost
                     // of its own, a split, flip or adventure card has.
                     IsDoubleFaced = e.Name.Contains(" // ", StringComparison.Ordinal) && string.IsNullOrEmpty(e.ManaCost),
@@ -85,6 +86,7 @@ public sealed class CardInfoService : ICardInfoService
             Colors = whole.Colors,
             ColorIdentity = whole.ColorIdentity,
             Loyalty = first ? whole.Loyalty : null,
+            ManaValue = whole.ManaValue,
             IsDoubleFaced = whole.IsDoubleFaced,
             FaceOfCard = whole.Name,
             IsBackFace = !first,

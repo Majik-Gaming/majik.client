@@ -132,7 +132,59 @@ public class CardBrowserTests
     [Fact]
     public void ACard_HasItsManaValue_Colours_AndWhetherItMayCommand()
     {
-        Index.Value.Find("Wear // Tear")!.Should().Be(new IndexedCard("Wear // Tear", 3, "WR", false, "Instant", "{1}{R}"));
+        Index.Value.Find("Wear // Tear")!.Should().Be(new IndexedCard("Wear // Tear", 3, "WR", false, "Instant", "{1}{R}", CardTypes.Instant));
         Index.Value.Find("No Such Card").Should().BeNull();
+    }
+
+    private static IReadOnlyList<string> Filtered(CardFilter filter, string text = "") =>
+        Index.Value.Search(new CardQuery(text, Filter: filter));
+
+    // Deck builder 2: a card's types are those of every face, from the type lines alone.
+    [Fact]
+    public void Land_FindsACreatureLand_AndACardWithALandOnItsBack()
+    {
+        var lands = Filtered(new CardFilter(CardTypes.Land));
+
+        lands.Should().Contain("Dryad Arbor").And.Contain("Sink into Stupor // Soporific Springs").And.Contain("Forest")
+            .And.NotContain("Lightning Bolt");
+        Filtered(new CardFilter(CardTypes.Enchantment)).Should().Contain("Rancor")
+            .And.NotContain("Naturalize", "it only says the word in its text");
+    }
+
+    [Fact]
+    public void SeveralTypes_MeanAnyOfThem_AndKindsCombine()
+    {
+        var either = Filtered(new CardFilter(CardTypes.Instant | CardTypes.Sorcery));
+        either.Should().Contain("Lightning Bolt").And.Contain("Lava Spike").And.NotContain("Grizzly Bears");
+
+        var legends = Filtered(new CardFilter(CardTypes.Creature, Legendary: true));
+        legends.Should().Contain("Isamaru, Hound of Konda").And.NotContain("Grizzly Bears");
+        Filtered(new CardFilter(Legendary: true)).Should().Contain("Jace, the Mind Sculptor");
+    }
+
+    // CR 903.4: "colours" is the card's colour identity within those chosen.
+    [Fact]
+    public void Colours_AreAnIdentityWithinThoseChosen()
+    {
+        var colourless = Filtered(new CardFilter(Colours: "C"));
+        colourless.Should().Contain("Sol Ring").And.NotContain("Plains").And.NotContain("Lightning Bolt")
+            .And.OnlyContain(n => Index.Value.Find(n)!.ColorIdentity == "");
+
+        var whiteBlue = Filtered(new CardFilter(Colours: "WU"));
+        whiteBlue.Should().Contain("Plains").And.Contain("Counterspell").And.Contain("Absorb").And.Contain("Sol Ring")
+            .And.NotContain("Lightning Bolt").And.NotContain("Lightning Helix");
+    }
+
+    // CR 202.3: both halves of a split card, the front face of a double-faced one, X as 0.
+    [Theory]
+    [InlineData("Fire // Ice", 4)]
+    [InlineData("Delver of Secrets // Insectile Aberration", 1)]
+    [InlineData("Fireball", 1)]
+    [InlineData("Emrakul, the Promised End", 7)]
+    [InlineData("Forest", 0)]
+    public void ManaValue_IsTheCardDatas_SevenAndUpTogether(string card, int bucket)
+    {
+        Filtered(new CardFilter(ManaValues: 1 << bucket)).Should().Contain(card);
+        Filtered(new CardFilter(ManaValues: 0xFF & ~(1 << bucket))).Should().NotContain(card);
     }
 }

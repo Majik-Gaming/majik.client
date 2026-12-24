@@ -266,6 +266,68 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         Finish(folder);
     }
 
+    /// <summary>Filters by mouse and keyboard, and a card the engine refuses: found, said why, not
+    /// added, taken out of a saved deck, which then plays. Without a renderer (no picture is
+    /// compared; the gallery has the layout).</summary>
+    [UiScenarioFact]
+    public void ARefusedCard_IsFoundAndSaidWhy_NotAdded_AndTheDeckPlaysWithoutIt()
+    {
+        // Refused by the engine, colourless and legal in Commander. Another card when it is proved.
+        const string Mask = "Illusionary Mask";
+        var folder = Folder();
+        File.WriteAllText(Path.Combine(folder, "hounds.json"),
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{Legend}}"],"main":[{"count":1,"name":"{{Legend}}"},{"count":98,"name":"Plains"},{"count":1,"name":"{{Mask}}"}]}""");
+        using (var app = Launch(new ScenarioOptions { DeckSelect = true, DecksDir = folder, Size = "1280x720", Headless = true }))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain("Not ready").And.Contain("not supported");
+            app.Button($"Add one {Mask}").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain($"{Mask} can't be added").And.Contain("100 / 100");
+
+            app.Button("Enchantment").Click();
+            Search(app, "illusionary mask");
+            Screen(app).Should().Contain("No card matches");
+            app.Button("Works in the game").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("No card matches"); // an artifact, and still filtered out
+            app.Button("Clear filters").Click();
+            app.WaitUntilIdle(60);
+            app.Button($"Card {Mask}").Should().Exist();
+
+            // By keyboard: a type on, along the row to another (any of the two), then all cleared.
+            app.Button("Creature").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("No card matches");
+            app.Keyboard.Press("Right").Press("Right").Press("Right").Enter();
+            app.WaitUntilIdle(60);
+            app.Button($"Card {Mask}").Should().Exist();
+            app.Button("Works in the game").Focus();
+            app.Keyboard.Press("Right").Press("Right").Enter(); // "Clear filters", the row's third
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("1 card");
+
+            app.Button($"Remove one {Mask}").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Add one Plains").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("Ready to play");
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        Saved(folder).Should().Contain("\"count\": 99").And.NotContain(Mask);
+        Finish(folder);
+    }
+
     [UiScenarioFact]
     public void Escape_ClearsTheSearch_BeforeItLeaves()
     {

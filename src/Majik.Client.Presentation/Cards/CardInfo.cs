@@ -17,6 +17,10 @@ public sealed record CardInfo(string Name, string ManaCost, string TypeLine, str
     /// <summary>Printed colour identity as letters ("UR" for Steam Vents); tints a land's frame.</summary>
     public string ColorIdentity { get; init; } = "";
 
+    /// <summary>The card's mana value as the card data has it (CR 202.3): the front face of a
+    /// double-faced card, both halves of a split card, X as 0.</summary>
+    public int ManaValue { get; init; }
+
     /// <summary>Printed starting loyalty (planeswalkers), else null.</summary>
     public int? Loyalty { get; init; }
 

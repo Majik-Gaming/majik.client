@@ -4,21 +4,54 @@ using Majik.Core.Rules;
 
 namespace Majik.Client.Session.Decks;
 
+/// <summary>The card types a search can ask for.</summary>
+[Flags]
+public enum CardTypes
+{
+    None = 0, Creature = 1, Instant = 2, Sorcery = 4, Artifact = 8, Enchantment = 16, Planeswalker = 32, Land = 64, Battle = 128,
+}
+
+/// <summary>What the filters leave. Several of one kind mean any of them; the kinds combine.</summary>
+/// <param name="Colours">The colour identity (CR 903.4) must be within these: letters of "WUBRG",
+/// and "C", which alone leaves only colourless cards. Empty: any.</param>
+/// <param name="ManaValues">Bit n for mana value n (CR 202.3), bit 7 for 7 and more. 0: any.</param>
+public sealed record CardFilter(CardTypes Types = CardTypes.None, string Colours = "", int ManaValues = 0, bool Legendary = false)
+{
+    public const int ManaValueBuckets = 8;
+
+    public bool Any => Types != CardTypes.None || Colours.Length > 0 || ManaValues != 0 || Legendary;
+
+    public bool Takes(IndexedCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (Types != CardTypes.None && (card.Types & Types) == 0) return false;
+        if (Legendary && !card.Legendary) return false;
+        if (ManaValues != 0 && (ManaValues & (1 << Math.Clamp(card.ManaValue, 0, ManaValueBuckets - 1))) == 0) return false;
+        if (Colours.Length == 0) return true;
+        foreach (var colour in card.ColorIdentity)
+            if (!Colours.Contains(colour, StringComparison.Ordinal)) return false;
+        return true;
+    }
+}
+
 /// <summary>One search of the card pool.</summary>
 /// <param name="Text">What was typed: every word must be in the card's name, type line or rules
 /// text; words in quotes are one phrase.</param>
 /// <param name="Among">Only these names; null for every card.</param>
 /// <param name="Except">Without these names (the values are not read).</param>
 /// <param name="CommandersOnly">Only cards the engine says may be a commander.</param>
+/// <param name="Filter">The filters; null for none.</param>
 public sealed record CardQuery(string Text = "", IReadOnlySet<string>? Among = null,
-    IReadOnlyDictionary<string, string>? Except = null, bool CommandersOnly = false);
+    IReadOnlyDictionary<string, string>? Except = null, bool CommandersOnly = false, CardFilter? Filter = null);
 
 /// <summary>What the index keeps of a card besides its words.</summary>
 /// <param name="ColorIdentity">CR 903.4, letters in WUBRG order.</param>
 /// <param name="TypeLine">The type line of its first face.</param>
 /// <param name="ManaCost">The mana cost of its first face; empty when it has none.</param>
+/// <param name="Types">The card types of every face.</param>
+/// <param name="Legendary">A face of it is legendary.</param>
 public sealed record IndexedCard(string Name, int ManaValue, string ColorIdentity, bool CanBeCommander,
-    string TypeLine = "", string ManaCost = "");
+    string TypeLine = "", string ManaCost = "", CardTypes Types = CardTypes.None, bool Legendary = false);
 
 /// <summary>
 /// The deck builder's search over the card pool: names, type lines and the rules text of every
@@ -78,6 +111,7 @@ public sealed partial class CardBrowser
             if (query.CommandersOnly && !card.CanBeCommander) continue;
             if (query.Among != null && !query.Among.Contains(card.Name)) continue;
             if (query.Except != null && query.Except.ContainsKey(card.Name)) continue;
+            if (query.Filter != null && !query.Filter.Takes(card)) continue;
             if (!HasAll(entry.Text, words)) continue;
             ranks[Rank(entry.Text.AsSpan(0, entry.NameLength), typed, words)].Add(card.Name);
         }
@@ -115,8 +149,25 @@ public sealed partial class CardBrowser
         var typeLine = (row.TypeLine ?? "").Split(" // ")[0];
         var cost = row.ManaCost is { Length: > 0 } whole ? whole.Split(" // ")[0]
             : row.Faces.Count > 0 ? row.Faces[0].ManaCost ?? "" : "";
-        return new Entry(new IndexedCard(row.Name, row.Cmc ?? 0, identity, DeckValidator.CanBeCommander(row), typeLine, cost),
+        var (types, legendary) = TypesOf(row);
+        return new Entry(new IndexedCard(row.Name, row.Cmc ?? 0, identity, DeckValidator.CanBeCommander(row), typeLine, cost, types, legendary),
             $"{name}\n{CardNames.Fold($"{row.TypeLine}\n{text}")}", name.Length);
+    }
+
+    // The words before the dash of each face's type line (CR 205.1a), never its rules text.
+    private static (CardTypes, bool) TypesOf(CardEntity row)
+    {
+        var types = CardTypes.None;
+        var legendary = false;
+        foreach (var line in row.Faces.Select(f => f.TypeLine ?? "").Append(row.TypeLine ?? "").SelectMany(l => l.Split(" // ")))
+        {
+            foreach (var word in line.Split('—')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (word == "Legendary") legendary = true;
+                else if (Enum.TryParse<CardTypes>(word, out var type)) types |= type;
+            }
+        }
+        return (types, legendary);
     }
 
     // A quoted run, closed or not, else a run without spaces or quotes.

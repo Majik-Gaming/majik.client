@@ -9,8 +9,14 @@ public sealed record DeckEntry(int Count, string Name, string TypeLine, string M
     /// <summary>Printed colour identity letters ("RW"); empty when unknown or colourless.</summary>
     public string ColorIdentity { get; init; } = "";
 
-    public bool IsLand => TypeLine.Contains("Land", StringComparison.Ordinal);
-    public bool IsCreature => TypeLine.Contains("Creature", StringComparison.Ordinal);
+    /// <summary>The card data's mana value (CR 202.3).</summary>
+    public int ManaValue { get; init; }
+
+    // Out of play only the front face counts (CR 712.8a): a spell with a land on its back is no land.
+    private string FrontType => TypeLine.Split(" // ")[0];
+
+    public bool IsLand => FrontType.Contains("Land", StringComparison.Ordinal);
+    public bool IsCreature => FrontType.Contains("Creature", StringComparison.Ordinal);
 }
 
 /// <summary>What the deck-select screen reads from a built-in deck's list and the printed card
@@ -25,6 +31,9 @@ public sealed record DeckSummary(string Name, int CardCount, int Lands, int Crea
     public const int CurveBuckets = 7;
 
     public IReadOnlyList<int> Curve { get; init; } = new int[CurveBuckets];
+
+    /// <summary>The curve's bucket for a mana value.</summary>
+    public static int Bucket(int manaValue) => Math.Clamp(manaValue, 0, CurveBuckets - 1);
 
     /// <summary>"60 cards · 20 lands · 16 creatures · 24 other".</summary>
     public string CountsLine => $"{CardCount} cards · {Lands} lands · {Creatures} creatures · {Others} other";
@@ -43,6 +52,7 @@ public sealed record DeckSummary(string Name, int CardCount, int Lands, int Crea
                 return new DeckEntry(g.Count(), g.Key, info?.TypeLine ?? "", info?.ManaCost ?? "")
                 {
                     ColorIdentity = info?.ColorIdentity ?? "",
+                    ManaValue = info?.ManaValue ?? 0,
                 };
             })
             // Creatures, then other spells, then lands; most copies first, then by name.
@@ -54,7 +64,7 @@ public sealed record DeckSummary(string Name, int CardCount, int Lands, int Crea
         var creatures = entries.Where(e => !e.IsLand && e.IsCreature).Sum(e => e.Count);
         var curve = new int[CurveBuckets];
         foreach (var e in entries.Where(e => !e.IsLand && e.TypeLine.Length > 0))
-            curve[Math.Min(ManaValue(e.ManaCost), CurveBuckets - 1)] += e.Count;
+            curve[Bucket(e.ManaValue)] += e.Count;
         // The colours of mana its spells ask for. Lands are left out (a dual land is not a colour
         // the deck plays) and so are hybrid and Phyrexian symbols, which can be paid another way
         // (Mutagenic Growth in a red deck), unless they are all the deck has.
@@ -91,31 +101,6 @@ public sealed record DeckSummary(string Name, int CardCount, int Lands, int Crea
             }
         }
         return new string("WUBRG".Where(seen.Contains).ToArray());
-    }
-
-    /// <summary>The mana value of a printed cost (CR 202.3): a number counts its value, X counts
-    /// 0, a hybrid symbol with a number ({2/W}) counts that number, every other symbol counts 1.
-    /// A card with two faces ("{1}{R} // {3}{R}{R}") counts its front face (CR 712.8b, out of play).</summary>
-    public static int ManaValue(string cost)
-    {
-        ArgumentNullException.ThrowIfNull(cost);
-        var front = cost.Split("//")[0];
-        var total = 0;
-        var start = -1;
-        for (var i = 0; i < front.Length; i++)
-        {
-            if (front[i] == '{') start = i + 1;
-            else if (front[i] == '}' && start >= 0)
-            {
-                var symbol = front[start..i];
-                start = -1;
-                var head = symbol.Split('/')[0];
-                if (int.TryParse(head, out var n)) total += n;
-                else if (symbol is "X" or "Y" or "Z") { }
-                else total += 1;
-            }
-        }
-        return total;
     }
 }
 
