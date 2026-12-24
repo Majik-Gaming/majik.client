@@ -1,0 +1,425 @@
+using Majik.Client.Session;
+using Majik.Client.Session.Decks;
+
+namespace Majik.Client.Ui.Decks;
+
+public enum ResultsState
+{
+    /// <summary>The engine has not answered enough to offer any card.</summary>
+    Loading,
+
+    /// <summary>A check stopped and there is nothing to offer (<see cref="DeckBuilderModel.ResultsFailure"/>).</summary>
+    Failed,
+
+    Ready,
+}
+
+public enum VerdictState { None, Checking, Ready, NotReady, Failed }
+
+/// <summary>What is said of the deck: a headline and the engine's reasons, unchanged.</summary>
+public sealed record BuilderVerdict(VerdictState State, string Headline, IReadOnlyList<string> Reasons);
+
+/// <summary>A line of the deck column.</summary>
+/// <param name="Problem">The engine's reason against this card, or null.</param>
+public sealed record DeckRow(string Name, int Count, IndexedCard? Card, string? Problem);
+
+public sealed record DeckSection(string Title, int Count, IReadOnlyList<DeckRow> Rows);
+
+/// <summary>
+/// The deck builder without its screen: the deck being built, the search, the verdict and the
+/// saving. The screen calls <see cref="Tick"/> every frame and draws what changed
+/// (<see cref="Version"/>, <see cref="ResultsVersion"/>). It judges nothing: every offered card,
+/// every reason and the deck size are the engine's.
+/// </summary>
+public sealed class DeckBuilderModel : IDisposable
+{
+    /// <summary>A deck is saved this long after its last change.</summary>
+    public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>A card is shown large only after the pointer or the keyboard rests on it this long,
+    /// so that moving and scrolling fetch no picture.</summary>
+    public static readonly TimeSpan RestDelay = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>"Checking..." is said only for a check that takes longer than this.</summary>
+    public static readonly TimeSpan CheckingDelay = TimeSpan.FromMilliseconds(250);
+
+    private readonly IBuilderEngine _engine;
+    private readonly TimeProvider _time;
+    private readonly Func<SavedDeck, SavedDeck?, SavedDeck> _save;
+
+    private SavedDeck? _was;
+    private bool _dirty;
+    private bool _saveFailed; // since the last change: not tried again by itself
+    private DateTimeOffset _editedAt;
+    private bool _changingCommander;
+
+    private IReadOnlyList<string> _notAllowedFor = [];
+    private Task<IReadOnlyDictionary<string, string>>? _notAllowed;
+    private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, bool Commanders) _asked;
+    private Task<IReadOnlyList<string>>? _search;
+    private CancellationTokenSource? _cancel;
+    private string? _searchFailure;
+
+    private DeckAnswer? _answer;
+    private DateTimeOffset? _checkingSince;
+
+    private string? _pointed;
+    private DateTimeOffset _pointedAt;
+
+    /// <param name="deck">The saved deck to change, or null for a new one.</param>
+    /// <param name="seats">The players of the game it is built for.</param>
+    /// <param name="save">How a deck is written; <see cref="DeckLibrary.Save"/> when null.</param>
+    public DeckBuilderModel(DeckLibrary library, SavedDeck? deck, int seats, IBuilderEngine engine, TimeProvider time,
+        Func<SavedDeck, SavedDeck?, SavedDeck>? save = null)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(time);
+        _engine = engine;
+        _time = time;
+        _save = save ?? library.Save;
+        _was = deck;
+        Deck = deck ?? new SavedDeck("", "", MatchFormat.Commander.Id, [], [], []);
+        Seats = seats;
+        if (deck != null) Ask();
+    }
+
+    public SavedDeck Deck { get; private set; }
+
+    public int Seats { get; }
+
+    /// <summary>Changes when anything but the list of results changes.</summary>
+    public int Version { get; private set; }
+
+    public int ResultsVersion { get; private set; }
+
+    /// <summary>Changes when the results answer another question. While it stays, a new list is the
+    /// old one without the cards a check took out, and the player keeps their place in it.</summary>
+    public int ResultsQuestion { get; private set; }
+
+    public string Query { get; private set; } = "";
+
+    public IReadOnlyList<string> Results { get; private set; } = [];
+
+    public ResultsState ResultsState { get; private set; } = ResultsState.Loading;
+
+    public string? ResultsFailure { get; private set; }
+
+    /// <summary>Not every offered card is checked as a game builds it yet.</summary>
+    public bool Confirming { get; private set; }
+
+    /// <summary>A search is on its way.</summary>
+    public bool Searching => _search != null;
+
+    /// <summary>Why the last write failed; null when it did not.</summary>
+    public string? SaveError { get; private set; }
+
+    /// <summary>There are changes no file holds.</summary>
+    public bool Unsaved => _dirty;
+
+    /// <summary>The deck has a file.</summary>
+    public bool HasFile => _was != null;
+
+    /// <summary>Something the player should know of the saving.</summary>
+    public string? Notice { get; private set; }
+
+    /// <summary>A card is pointed at and will be shown large when the rest is long enough.</summary>
+    public bool Resting => _pointed != null && _pointed != Previewed;
+
+    /// <summary>The card shown large, or null before any was rested on.</summary>
+    public string? Previewed { get; private set; }
+
+    public bool ChoosingCommander => _changingCommander || Deck.Commanders.Count == 0;
+
+    public bool CanKeepCommander => _changingCommander && Deck.Commanders.Count > 0;
+
+    /// <summary>The index, once built.</summary>
+    public CardBrowser? Cards => _engine.Cards.IsCompletedSuccessfully ? _engine.Cards.Result : null;
+
+    public int CardCount => Deck.Main.Sum(l => l.Count);
+
+    /// <summary>"94 / 100": the cards of the deck, of as many as the engine's rules take.</summary>
+    public string CountText => $"{CardCount} / {MatchFormat.Commander.DeckSize}";
+
+    public BuilderVerdict Verdict { get; private set; } = new(VerdictState.None, "", []);
+
+    public int Copies(string name) => DeckEdit.Copies(Deck, name);
+
+    public void Search(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        _pointed = null; // typing is not resting on a card
+        Query = text;
+    }
+
+    public void Add(string name) => Change(DeckEdit.Add(Deck, name));
+
+    public void RemoveOne(string name) => Change(DeckEdit.RemoveOne(Deck, name));
+
+    public void SetCount(string name, int count) => Change(DeckEdit.SetCount(Deck, name, count));
+
+    public void RemoveFromSideboard(string name) => Change(DeckEdit.RemoveOneFromSideboard(Deck, name));
+
+    public void ChooseCommander(string name)
+    {
+        _changingCommander = false;
+        Query = "";
+        var next = DeckEdit.SetCommander(Deck, name);
+        if (next.Name.Length == 0) next = next with { Name = DeckName.Clean(name) };
+        Change(next);
+        Version++;
+    }
+
+    public void ChangeCommander()
+    {
+        _changingCommander = true;
+        Query = "";
+        Version++;
+    }
+
+    public void CancelCommanderChange()
+    {
+        if (!CanKeepCommander) return;
+        _changingCommander = false;
+        Query = "";
+        Version++;
+    }
+
+    /// <summary>The pointer or the keyboard is on this card; null when on none.</summary>
+    public void Point(string? name)
+    {
+        if (name == _pointed) return;
+        _pointed = name;
+        _pointedAt = _time.GetUtcNow();
+    }
+
+    /// <summary>Try again what failed: the write, the check of the cards, the check of the deck.</summary>
+    public void Retry()
+    {
+        if (SaveError != null) Save();
+        if (ResultsFailure != null)
+        {
+            if (_searchFailure != null) (_searchFailure, _asked) = (null, default);
+            else if (_notAllowed is { IsFaulted: true }) _notAllowed = null;
+            else _engine.Retry(Seats);
+            ResultsFailure = null;
+        }
+        if (Verdict.State == VerdictState.Failed) Ask();
+        Version++;
+    }
+
+    /// <summary>Write now what has not been written. False when something is left to lose.</summary>
+    public bool Flush()
+    {
+        if (_dirty) Save();
+        return !_dirty;
+    }
+
+    public void Tick()
+    {
+        var now = _time.GetUtcNow();
+        if (_dirty && !_saveFailed && now - _editedAt >= SaveDelay) Save();
+        if (Resting && now - _pointedAt >= RestDelay)
+        {
+            Previewed = _pointed;
+            Version++;
+        }
+        TickSearch();
+        TickVerdict(now);
+    }
+
+    public void Dispose()
+    {
+        _cancel?.Cancel();
+        _cancel?.Dispose();
+        _cancel = null;
+    }
+
+    private void Change(SavedDeck next)
+    {
+        if (ReferenceEquals(next, Deck)) return;
+        Deck = next;
+        _editedAt = _time.GetUtcNow();
+        _dirty = true;
+        _saveFailed = false;
+        Ask();
+        Version++;
+    }
+
+    private void Ask()
+    {
+        _engine.Ask(Deck, Seats);
+        _checkingSince = null;
+    }
+
+    private void Save()
+    {
+        // A new deck gets its file with its commander. One that had a commander and lost it before
+        // it could be written holds cards, and they are not dropped.
+        if (_was == null && Deck.Main.Count == 0)
+        {
+            _dirty = false;
+            return;
+        }
+        try
+        {
+            var saved = _save(Deck, _was);
+            if (_was != null && saved.Id != _was.Id) Notice = BuilderCopy.KeptAs(saved.Name);
+            // The same cards: the check of them still stands.
+            Deck = saved;
+            _was = saved;
+            _dirty = false;
+            _saveFailed = false;
+            SaveError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _saveFailed = true;
+            SaveError = ex.Message;
+        }
+        Version++;
+    }
+
+    private void TickSearch()
+    {
+        var cards = _engine.Cards;
+        var playable = _engine.Playable(Seats);
+        var commanders = ChoosingCommander ? [] : Deck.Commanders;
+        if (_notAllowed == null || !commanders.SequenceEqual(_notAllowedFor))
+        {
+            _notAllowedFor = commanders;
+            _notAllowed = _engine.NotAllowedWith(commanders);
+            Version++;
+        }
+
+        var failure = cards.IsFaulted ? cards.Exception!.GetBaseException().Message
+            : _notAllowed.IsFaulted ? _notAllowed.Exception!.GetBaseException().Message
+            : playable?.Failed ?? _searchFailure;
+        if (failure != ResultsFailure)
+        {
+            ResultsFailure = failure;
+            Version++;
+        }
+        var confirming = playable is { Confirmed: false, Failed: null };
+        if (confirming != Confirming)
+        {
+            Confirming = confirming;
+            Version++;
+        }
+
+        if (!cards.IsCompletedSuccessfully || playable == null || !_notAllowed.IsCompletedSuccessfully
+            || (failure != null && playable.Names.Count == 0))
+        {
+            Show(failure != null ? ResultsState.Failed : ResultsState.Loading, []);
+            _cancel?.Cancel();
+            _search = null;
+            _asked = default;
+            return;
+        }
+
+        var asked = (Query, (IReadOnlySet<string>?)playable.Names, (IReadOnlyDictionary<string, string>?)_notAllowed.Result, ChoosingCommander);
+        if (asked != _asked)
+        {
+            // The list of another question must not stay under this one.
+            if (asked.Item4 != _asked.Commanders) Show(ResultsState.Loading, []);
+            if (asked.Query != _asked.Text || asked.Item3 != _asked.Except || asked.Item4 != _asked.Commanders) ResultsQuestion++;
+            _searchFailure = null;
+            _asked = asked;
+            _cancel?.Cancel();
+            _cancel?.Dispose();
+            _cancel = new CancellationTokenSource();
+            var (browser, token) = (cards.Result, _cancel.Token);
+            var query = new CardQuery(Query, playable.Names, _notAllowed.Result, ChoosingCommander);
+            _search = Task.Run(() => browser.Search(query, token), token);
+        }
+        if (_search is { IsCompleted: true } done)
+        {
+            _search = null;
+            if (done.IsCompletedSuccessfully) Show(ResultsState.Ready, done.Result);
+            else if (done.IsFaulted)
+            {
+                _searchFailure = done.Exception.GetBaseException().Message;
+                Show(ResultsState.Failed, []);
+            }
+        }
+    }
+
+    private void Show(ResultsState state, IReadOnlyList<string> results)
+    {
+        if (state == ResultsState && results.SequenceEqual(Results)) return;
+        ResultsState = state;
+        Results = results;
+        ResultsVersion++;
+    }
+
+    private void TickVerdict(DateTimeOffset now)
+    {
+        var latest = _engine.Answer;
+        if (latest != _answer)
+        {
+            _answer = latest;
+            Version++;
+        }
+        var current = latest != null && latest.Seats == Seats && ReferenceEquals(latest.Deck.Main, Deck.Main)
+            && ReferenceEquals(latest.Deck.Commanders, Deck.Commanders) && ReferenceEquals(latest.Deck.Sideboard, Deck.Sideboard);
+        BuilderVerdict verdict;
+        if (current)
+        {
+            _checkingSince = null;
+            verdict = Of(latest!);
+        }
+        else if (_engine.Checking && now - (_checkingSince ??= now) >= CheckingDelay)
+            verdict = new BuilderVerdict(VerdictState.Checking, BuilderCopy.CheckingVerdict, Verdict.Reasons);
+        else verdict = Verdict;
+        if (verdict.State == Verdict.State && verdict.Headline == Verdict.Headline && verdict.Reasons.SequenceEqual(Verdict.Reasons)) return;
+        Verdict = verdict;
+        Version++;
+    }
+
+    private BuilderVerdict Of(DeckAnswer answer)
+    {
+        if (answer.Result is not { } result)
+            return new BuilderVerdict(VerdictState.Failed, BuilderCopy.CheckFailed, [answer.Failure ?? ""]);
+        if (result.Deck != null) return new BuilderVerdict(VerdictState.Ready, BuilderCopy.Ready(Seats), []);
+        var reasons = result.Illegalities.Concat(result.Refused.Select(r => $"{r.Copies} {r.Name}: {r.Why}")).ToList();
+        return new BuilderVerdict(VerdictState.NotReady, BuilderCopy.NotReady, reasons);
+    }
+
+    /// <summary>The deck as the column lists it: the commander, then creatures, spells and lands,
+    /// each by mana value and name; a sideboard when the file holds one.</summary>
+    public IReadOnlyList<DeckSection> Sections
+    {
+        get
+        {
+            var cards = Cards;
+            var notAllowed = _notAllowed is { IsCompletedSuccessfully: true } done && !ChoosingCommander ? done.Result : null;
+            var refused = _answer?.Result?.Refused.ToDictionary(r => r.Name, r => r.Why, StringComparer.OrdinalIgnoreCase);
+            var unknown = _answer?.Result?.Unknown.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            DeckRow Row(DeckListLine l) => new(l.Name, l.Count, cards?.Find(l.Name),
+                refused?.GetValueOrDefault(l.Name) ?? notAllowed?.GetValueOrDefault(l.Name)
+                ?? (unknown?.Contains(l.Name) == true ? "unknown card" : null));
+            bool Commands(DeckListLine l) => Deck.Commanders.Contains(l.Name, StringComparer.OrdinalIgnoreCase);
+
+            var main = Deck.Main.Where(l => !Commands(l)).Select(Row).ToList();
+            var sections = new List<DeckSection>();
+            void Section(string title, IEnumerable<DeckRow> rows)
+            {
+                var list = rows.ToList();
+                if (list.Count > 0) sections.Add(new DeckSection(title, list.Sum(r => r.Count), list));
+            }
+            IEnumerable<DeckRow> Of(string kind) => main.Where(r => Kind(r.Card) == kind)
+                .OrderBy(r => r.Card?.ManaValue ?? 0).ThenBy(r => r.Name, StringComparer.Ordinal);
+
+            Section("Commander", Deck.Main.Where(Commands).Select(Row));
+            foreach (var kind in new[] { "Creatures", "Spells", "Lands", "Cards" }) Section(kind, Of(kind));
+            Section("Sideboard", Deck.Sideboard.Select(Row));
+            return sections;
+        }
+    }
+
+    // A card's section, from its type line's first face; "Cards" until the index knows it.
+    private static string Kind(IndexedCard? card) => card == null ? "Cards"
+        : card.TypeLine.Contains("Land", StringComparison.Ordinal) ? "Lands"
+        : card.TypeLine.Contains("Creature", StringComparison.Ordinal) ? "Creatures"
+        : "Spells";
+}

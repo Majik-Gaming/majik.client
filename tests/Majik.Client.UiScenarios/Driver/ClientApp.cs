@@ -384,11 +384,21 @@ public sealed class GameState(JsonObject o)
     public string? Phase => (string?)o["phase"];
     public bool ModalOpen => (bool?)o["modalOpen"] ?? false;
     public string? Preview => (string?)o["preview"];
+
+    /// <summary>Where the floating preview is drawn, in window pixels; null when none shows.</summary>
+    public Majik.Client.Ui.Layout.Box? PreviewRect => o["previewRect"] is JsonArray r
+        ? new((float)r[0]!, (float)r[1]!, (float)r[2]!, (float)r[3]!) : null;
     public IReadOnlyList<string> Stack => Strings(o["stack"]);
     public IReadOnlyList<string> Log => Strings(o["log"]);
     public IReadOnlyList<string> Commands => Strings(o["commands"]);
     public PlayerState You => new(o["you"]?.AsObject() ?? new JsonObject());
     public PlayerState Opponent => new(o["opponent"]?.AsObject() ?? new JsonObject());
+    /// <summary>Every other player, in turn order (id, name).</summary>
+    public IReadOnlyList<(Guid Id, string Name)> Others => (o["others"]?.AsArray() ?? []).Select(x => (Guid.Parse((string)x!["id"]!), (string)x["name"]!)).ToList();
+    /// <summary>Whose side of the table is drawn, pinned (or null) and whose turn it is.</summary>
+    public string? Shown => (string?)o["shown"];
+    public string? Pinned => (string?)o["pinned"];
+    public string? Active => (string?)o["active"];
 
     internal static IReadOnlyList<string> Strings(JsonNode? n) => n?.AsArray().Select(x => (string)x!).ToList() ?? [];
 
@@ -501,6 +511,14 @@ public sealed class UiElement(ClientApp app, Selector selector)
     public UiElement Hover()
     {
         app.Act("hover", Selector);
+        return this;
+    }
+
+    /// <summary>The pointer travels to a point of the element (fractions of its size, where it is
+    /// now) and rests there; <see cref="ClientApp.ClickAgain"/> then clicks without moving.</summary>
+    public UiElement PointAt(float x, float y)
+    {
+        app.Act("hover", Selector, new JsonObject { ["x"] = x, ["y"] = y });
         return this;
     }
 

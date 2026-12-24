@@ -221,4 +221,28 @@ public class PickHomesTests
         var (r, view3) = Build(b.State(), reveal);
         PickHomes.Unhomed(r, view3).Should().ContainSingle();
     }
+
+    [Fact]
+    public void PicksInHand_IsAnyPromptPickingAHandCardOnTheBoard_NotPriority()
+    {
+        var b = new Board();
+        PromptDto Choice(CardSnapshotDto card) => Dto(nameof(ChoiceCommand)) with
+        {
+            ChoiceView = new ChoiceViewDto("PickOne", 1, 1),
+            ChoiceOptions = [new ChoiceOptionDto(card.InstanceId, "Card", card.Name)],
+            Candidates = [card],
+        };
+        var (discard, view) = Build(b.State(), Choice(b.MyHand));
+        PickHomes.PicksInHand(discard, view).Should().BeTrue();
+
+        var (target, view1) = Build(b.State(), Targets(b.MyHand));
+        PickHomes.PicksInHand(target, view1).Should().BeTrue();
+
+        var (other, view2) = Build(b.State(), Targets(b.TheirGrave));
+        PickHomes.PicksInHand(other, view2).Should().BeFalse();
+
+        var (priority, view3) = Build(b.State(), Dto(nameof(PassPriorityCommand)) with { LegalActions = new LegalActionsDto([], [b.MyHand.InstanceId], []) });
+        PickHomes.PicksInHand(priority, view3).Should().BeFalse();
+        PickHomes.PicksInHand(null, view3).Should().BeFalse();
+    }
 }

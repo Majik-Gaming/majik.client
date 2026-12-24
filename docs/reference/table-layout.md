@@ -63,6 +63,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   13 px floor (`FontBodyMin`); smaller breaks the legibility audit at 1280x720. A covered hand card with an image never gets a name tab
   (its strip shows the printed name, or only the cost chip); a painted frame gets one only when
   the whole name fits, never a cut name (`Ui.Board.HandTab`, `TextFit`).
+- Picking in the hand (#354452091): while any prompt but priority picks a card in your hand
+  (`PickHomes.PicksInHand`: a discard, a choice, a target), the fan stays put
+  (`HandFanLayout.ArrangePicking`). Hover neither raises, enlarges nor reorders a card, and a picked
+  card only rises straight up, so a click takes exactly the card under the pointer in a hand of any
+  size. The hover preview still shows the card, kept off the whole fan.
 - Hover preview (#77, owner decision 2026-12-03): `PreviewPanel` (`match/LogPanel.cs`) floats beside the hovered
   card, over the board and arrows and under modals, about `Tokens.PreviewFloatScale` (1.7) times
   the old docked preview (`Tokens.PreviewDocked`, 200), shrinking only to fit, and hides when the

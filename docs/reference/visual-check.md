@@ -70,6 +70,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   answered by itself (auto-pass), and anything not played this way (other decks, cards the games
   never drew, online play).
 
+`-Saved <name> -DecksDir <folder>` plays your seat with a saved deck of that folder, and
+`-BotDecks 'a;b;c'` names each bot seat's deck (a saved name works).
+
 `-Seats 4` (Commander) puts three bots at the table with a mix of decks; `--spread-attacks` divides
 the scripted player's attackers among them and `--table-log` prints each turn's time, memory, life
 and commander tax, and who is attacked.

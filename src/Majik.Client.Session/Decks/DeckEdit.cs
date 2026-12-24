@@ -11,6 +11,18 @@ public static class DeckEdit
 
     public static SavedDeck RemoveOne(SavedDeck deck, string name) => SetCount(deck, name, Copies(deck, name) - 1);
 
+    /// <summary>One copy fewer in the sideboard, which the builder only takes from.</summary>
+    public static SavedDeck RemoveOneFromSideboard(SavedDeck deck, string name)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        var side = deck.Sideboard.ToList();
+        var at = side.FindIndex(l => Same(l.Name, name));
+        if (at < 0) return deck;
+        if (side[at].Count > 1) side[at] = side[at] with { Count = side[at].Count - 1 };
+        else side.RemoveAt(at);
+        return deck with { Sideboard = side };
+    }
+
     /// <summary>The copies of the card in the main deck.</summary>
     public static int Copies(SavedDeck deck, string name)
     {

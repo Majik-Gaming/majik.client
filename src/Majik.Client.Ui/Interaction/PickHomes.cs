@@ -119,6 +119,16 @@ public static class PickHomes
         return Candidates(prompt).Where(id => HomeOf(id, prompt, view).Kind == PickHomeKind.Board).Distinct().ToList();
     }
 
+    /// <summary>Whether <paramref name="prompt"/> picks cards in the viewer's hand, on the board (a
+    /// discard, a choice, a target). Priority is normal play, not a pick.</summary>
+    public static bool PicksInHand(PromptModel? prompt, MatchView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (prompt is null or PriorityPrompt) return false;
+        var hand = view.You.Hand.Select(c => c.InstanceId).ToHashSet();
+        return OnBoardCandidates(prompt, view).Any(hand.Contains);
+    }
+
     /// <summary>The candidates with no clickable home: must always be empty (the guard).</summary>
     public static IReadOnlyList<PickHome> Unhomed(PromptModel prompt, MatchView view) =>
         Candidates(prompt).Select(id => HomeOf(id, prompt, view)).Where(h => h.Kind == PickHomeKind.None).ToList();

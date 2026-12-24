@@ -7,6 +7,28 @@ public class LayoutTests
 {
     private static readonly Box Region = new(100, 50, 800, 170);
 
+    // A pick in the hand: no card moves sideways or changes order, whatever is picked.
+    [Theory]
+    [InlineData(13, 0)]
+    [InlineData(13, 6)]
+    [InlineData(16, 0)]
+    [InlineData(16, 15)]
+    public void PickingInTheHand_KeepsEveryPlace_APickedCardOnlyRises(int count, int one)
+    {
+        var band = new Box(0, 700, 900, 200);
+        var none = HandFanLayout.ArrangePicking(new bool[count], band, 140, 195, visibleBottom: 900);
+        var picked = new bool[count];
+        picked[one] = true;
+        var p = HandFanLayout.ArrangePicking(picked, band, 140, 195, visibleBottom: 900);
+
+        for (var i = 0; i < count; i++)
+        {
+            var moved = i == one ? HandFanLayout.LiftPlayable : 0;
+            p[i].Should().Be(none[i] with { Rect = none[i].Rect with { Y = none[i].Rect.Y - moved } });
+            p[i].Z.Should().Be(i);
+        }
+    }
+
     [Fact]
     public void Row_ThatFits_KeepsBaseSize_AndIsCentred()
     {

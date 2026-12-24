@@ -23,8 +23,8 @@ permissions:
 
 jobs:
   # The runner has no GPU and draws in software, so a scenario takes many times longer than on a
-  # desktop: the tests are dealt out over 12 runners (tools/scenario-shard.ps1) to keep a pull
-  # request's wait near that of ci.yml.
+  # desktop: the tests are dealt out over 12 runners (tools/scenario-shard.ps1). The slowest shard
+  # still takes about 20 minutes, against about 4 for ci.yml.
   shard:
     name: shard ${{ matrix.shard }}
     runs-on: windows-latest

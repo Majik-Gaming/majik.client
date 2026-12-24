@@ -70,6 +70,7 @@ public partial class DeckSelect : Control
     private VBoxContainer _panelRows = null!;
     private Control _youDivider = null!, _botDivider = null!, _seedRow = null!;
     private Button _import = null!;
+    private Button _new = null!, _edit = null!;
     private Button _format = null!;
     private GridContainer _grid = null!;
 
@@ -178,6 +179,8 @@ public partial class DeckSelect : Control
         _import = Button("Import a deck list", null, () => OpenImport(), 44);
         _import.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         _import.Visible = Host.DeckMode == DeckSelectMode.Bot;
+        _new = Button(BuilderCopy.NewDeck, null, () => OpenBuilder(null), 44);
+        _new.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }.Expand(true, true);
         // Room for the selected tile's glow, which the scroll container would otherwise clip.
         var pad = Margin(grid, 20, 16, 20, 16).Expand();
@@ -190,7 +193,7 @@ public partial class DeckSelect : Control
         var heading = VBox(6, _eyebrow, Label("Choose your deck", V.Title)).Expand();
         if (ForOnline) heading.AddChild(Label(OnlineCopy.FormatWhenHosting, V.Sub));
         var left = VBox(18,
-            HBox(12, heading, _format, _import),
+            HBox(12, heading, _format, _new, _import),
             filters, scroll, VBox(2, _showing, _fileProblems)).Expand(true, true);
 
         // ── Right: your match ───────────────────────────────────────────
@@ -205,6 +208,8 @@ public partial class DeckSelect : Control
         _yourRefused.MouseFilter = MouseFilterEnum.Stop; // a label shows its tooltip only when it takes the pointer
         _viewList = Button("View deck list", null, ViewList, 44);
         _viewList.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _edit = Button(BuilderCopy.Edit, null, () => OpenBuilder(Mine?.Id), 44);
+        _edit.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _botDeck = Label("", V.ModalTitle);
         _botFacts = new DeckFacts();
         // A saved deck's name can be longer than the panel is wide.
@@ -246,7 +251,7 @@ public partial class DeckSelect : Control
         _botDivider = botDivider;
         _panelRows = VBox(Tokens.DeckPanelGap,
             HBox(8, _panelTitle, _seatRow),
-            VBox(4, Label("You play", V.Muted), _yourDeck, _yourFacts, _yourCounts, _yourCurve, Margin(HBox(12, _viewList, _yourRefused), 0, 4, 0, 0)),
+            VBox(4, Label("You play", V.Muted), _yourDeck, _yourFacts, _yourCounts, _yourCurve, Margin(HBox(12, _viewList, _edit, _yourRefused), 0, 4, 0, 0)),
             _youDivider,
             botBox,
             botDivider,
@@ -558,11 +563,11 @@ public partial class DeckSelect : Control
     /// (as on the match screen, one explicit ring rather than tree order).</summary>
     private void LinkTabRing()
     {
-        var ring = new List<Control> { _format, _import, _search };
+        var ring = new List<Control> { _format, _new, _import, _search };
         ring.AddRange(_chips);
         ring.AddRange(_tiles.Where(t => t.Visible));
         ring.AddRange(_seatChips);
-        ring.AddRange([_viewList, _change, _random]);
+        ring.AddRange([_viewList, _edit, _change, _random]);
         ring.AddRange(_firstChips);
         ring.AddRange([_seed, _start, _back]);
         // A deck that can't be chosen (or a disabled button) is not a stop.
@@ -602,6 +607,13 @@ public partial class DeckSelect : Control
         Press(DeckKey.Saved(id));
         Refresh();
         return true;
+    }
+
+    // The deck builder (Commander), on a saved deck or a new one.
+    private void OpenBuilder(string? id)
+    {
+        Host.BuilderDeck = id;
+        Host.GoTo(Screens.DeckBuilder);
     }
 
     /// <summary>Open the import box (#185).</summary>
@@ -840,6 +852,11 @@ public partial class DeckSelect : Control
         _botDivider.Visible = !squeezed && !ForOnline;
         _seedRow.Visible = !ForOnline && !(squeezed && plan.Blocked != null);
         _start.Disabled = !plan.CanStart;
+        // The builder makes and changes Commander decks, for a game against the bots. In another
+        // format the button says so; the deck it makes brings its format with it.
+        _new.Visible = !ForOnline;
+        _new.Text = Host.Format == MatchFormat.Commander ? BuilderCopy.NewDeck : BuilderCopy.NewCommanderDeck;
+        _edit.Visible = mine?.Format == MatchFormat.Commander;
         _viewList.Disabled = mine != null ? mine.Format.HasCommander && Answer(mine) == null && !CheckFailed(mine) : Host.ChosenDeck == null;
         _change.Disabled = _random.Disabled = !any;
         var broken = Host.DeckMode == DeckSelectMode.Bot ? Host.Library.Problems : [];

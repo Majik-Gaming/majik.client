@@ -40,7 +40,8 @@ public static class CombatCopy
     /// <summary>Whether a card's tag marks it as an attacking creature ("Attacking", or an
     /// attacker's block rule): the board steps it toward the combat line.</summary>
     public static bool MarksAttacker(string? tag) =>
-        tag is "Attacking" or "Must be blocked" or "Can't be blocked" or "1 blocker max"
+        tag?.StartsWith("→ ", StringComparison.Ordinal) == true
+        || tag is "Attacking" or "Must be blocked" or "Can't be blocked" or "1 blocker max"
         || tag?.EndsWith(" blockers", StringComparison.Ordinal) == true
         || tag?.EndsWith(" blockers max", StringComparison.Ordinal) == true;
 }

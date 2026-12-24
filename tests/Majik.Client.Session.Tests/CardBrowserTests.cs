@@ -132,7 +132,7 @@ public class CardBrowserTests
     [Fact]
     public void ACard_HasItsManaValue_Colours_AndWhetherItMayCommand()
     {
-        Index.Value.Find("Wear // Tear")!.Should().Be(new IndexedCard("Wear // Tear", 3, "WR", false));
+        Index.Value.Find("Wear // Tear")!.Should().Be(new IndexedCard("Wear // Tear", 3, "WR", false, "Instant", "{1}{R}"));
         Index.Value.Find("No Such Card").Should().BeNull();
     }
 }

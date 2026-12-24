@@ -69,6 +69,18 @@ public abstract class PromptController : IBoardOverlay
     /// <summary>Esc.</summary>
     public virtual void Cancel() { }
 
+    /// <summary>A key the screen did not take; true when the prompt used it.</summary>
+    public virtual bool KeyPressed(Key key) => false;
+
+    /// <summary>A choice is half made: the shown board stays where it is (table layout design).</summary>
+    public virtual bool HalfMade => false;
+
+    /// <summary>The player is waiting to be answered (not passed by the client itself).</summary>
+    public virtual bool Asks => true;
+
+    /// <summary>The player whose attackers are being blocked: their board is shown (CR 509.1).</summary>
+    public virtual Guid? BlockingAgainst => null;
+
     public virtual void CardClicked(CardNode node) { }
 
     public virtual void PlayerClicked(Guid playerId) { }
@@ -172,6 +184,8 @@ public abstract class PromptController : IBoardOverlay
 public sealed class WaitingController(MatchScreen screen) : PromptController(screen)
 {
     public override bool? Picked(Guid permanentId) => null;
+
+    public override bool Asks => false;
 
     public override void Enter()
     {

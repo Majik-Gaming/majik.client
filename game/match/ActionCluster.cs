@@ -10,6 +10,9 @@ namespace Majik.Client.Game.Table;
 /// <summary>A secondary action under the big button.</summary>
 public sealed record SecondaryAction(string Text, Action OnPressed, bool Enabled = true, bool Toggled = false, string? Tooltip = null);
 
+/// <summary>One thing that can be attacked, as a button (CR 508.1b).</summary>
+public sealed record DefenderChoice(Guid Id, string Name, string? Key, bool Chosen, bool Enabled, Action OnPressed);
+
 /// <summary>
 /// The action cluster (bottom right): what is being asked, a hint, an optional info panel,
 /// a refusal line, the phase track with stop toggles, one large contextual button and a row of
@@ -24,6 +27,8 @@ public partial class ActionCluster : VBoxContainer
     private readonly PanelContainer _info;
     private readonly RichTextLabel _infoText;
     private readonly Label _rejection;
+    private readonly HFlowContainer _defenders;
+    private readonly Dictionary<Button, Action> _defenderActions = new();
     private readonly Button[] _stops;
     private readonly Button _primary;
     private readonly HBoxContainer _secondary;
@@ -79,6 +84,10 @@ public partial class ActionCluster : VBoxContainer
         AddChild(_hint);
         AddChild(_info);
         AddChild(_rejection);
+        _defenders = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.End, Visible = false };
+        _defenders.AddThemeConstantOverride("h_separation", 8);
+        _defenders.AddThemeConstantOverride("v_separation", 8);
+        AddChild(_defenders);
         AddChild(track);
         AddChild(_primary);
         AddChild(_secondary);
@@ -100,7 +109,7 @@ public partial class ActionCluster : VBoxContainer
     public IEnumerable<Button> Secondary => _secondary.GetChildren().OfType<Button>();
 
     /// <summary>The cluster's controls in Tab order: the big button, the secondary buttons, the phase stops.</summary>
-    public IEnumerable<Control> TabOrder => new Control[] { _primary }.Concat(Secondary).Concat(_stops)
+    public IEnumerable<Control> TabOrder => Defenders.Cast<Control>().Append(_primary).Concat(Secondary).Concat(_stops)
         .Where(c => c.IsVisibleInTree() && c.FocusMode == FocusModeEnum.All && c is not BaseButton { Disabled: true } && !c.IsQueuedForDeletion());
 
     public void Set(string heading, string hint, string? infoBbcode = null)
@@ -120,6 +129,59 @@ public partial class ActionCluster : VBoxContainer
         _infoText.Text = infoBbcode ?? "";
         _info.Visible = !string.IsNullOrEmpty(infoBbcode);
     }
+
+    /// <summary>The defender buttons, in their key order.</summary>
+    public IEnumerable<Button> Defenders => _defenders.GetChildren().OfType<Button>().Where(b => !b.IsQueuedForDeletion());
+
+    /// <summary>The keyboard is on a defender button: leave it there.</summary>
+    public bool DefenderFocused => Defenders.Any(b => b.HasFocus());
+
+    /// <summary>What can be attacked, the one the next creature goes at pressed; none hides the row.
+    /// A button is reused while its place holds, so a refresh keeps the keyboard focus on it.</summary>
+    public void SetDefenders(params DefenderChoice[] choices)
+    {
+        var existing = Defenders.ToList();
+        var changed = existing.Count != choices.Length;
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var c = choices[i];
+            Button b;
+            if (i < existing.Count) b = existing[i];
+            else
+            {
+                b = Button("", V.Chip, () => { }, Tokens.PillHeight);
+                b.Pressed += () => { if (_defenderActions.TryGetValue(b, out var act)) act(); };
+                _defenders.AddChild(b);
+            }
+            _defenderActions[b] = c.OnPressed;
+            b.Text = c.Name;
+            // Room for the name and its number key beside it.
+            var words = b.GetThemeFont("font").GetStringSize(c.Name, HorizontalAlignment.Left, -1, b.GetThemeFontSize("font_size")).X;
+            b.CustomMinimumSize = new Vector2(Math.Max(Tokens.DefenderMinWidth, words + Tokens.DefenderKeyRoom), Tokens.PillHeight);
+            b.SetMeta(DefenderMeta, c.Id.ToString());
+            var cap = b.GetChildren().OfType<Keycap>().FirstOrDefault();
+            if (c.Key == null) cap?.QueueFree();
+            else if (cap == null) b.AddChild(new Keycap { Key = c.Key, Small = true });
+            else cap.Key = c.Key;
+            if (b.Disabled == c.Enabled) changed = true;
+            b.Disabled = !c.Enabled;
+            // Which one is chosen is its look: the attack ember.
+            b.ThemeTypeVariation = c.Chosen ? V.DefenderChosen : V.Chip;
+            b.TooltipText = $"Attack {c.Name}";
+        }
+        foreach (var extra in existing.Skip(choices.Length))
+        {
+            _defenderActions.Remove(extra);
+            if (extra.HasFocus()) extra.ReleaseFocus();
+            _defenders.RemoveChild(extra);
+            extra.QueueFree();
+        }
+        _defenders.Visible = choices.Length > 0;
+        if (changed) TabOrderChanged?.Invoke();
+    }
+
+    /// <summary>A defender button's metadata: the id it chooses (the click driver finds it by it).</summary>
+    public const string DefenderMeta = "defender";
 
     /// <summary>The engine's refusal, already readable (<see cref="Majik.Client.Ui.Interaction.RejectionText"/>).</summary>
     public void SetRejection(string? text)
@@ -307,8 +369,6 @@ public partial class Keycap : Control
         if (GetParent() is Button b && FitKey(b) != _fittedFor) Callable.From(Refit).CallDeferred();
     }
 
-    private static string FitKey(Button b) => $"{b.Text}|{b.Size.X}|{b.ThemeTypeVariation}";
-
     private int _inset => Small ? Tokens.KeycapInsetSmall : Tokens.KeycapInset;
 
     private Vector2 CapSize(Font font)
@@ -350,6 +410,9 @@ public partial class Keycap : Control
         var pad = Math.Max(_inset, button.GetThemeStylebox("normal").ContentMarginRight);
         return Majik.Client.Ui.Interaction.KeycapFit.CentredWidth(label, CapSize(GetThemeDefaultFont()).X, _inset, Tokens.KeycapGap, pad);
     }
+
+    // The fit copies the look's styles as overrides, so a change of look fits again too.
+    private static string FitKey(Button b) => $"{b.Text}|{b.Size.X}|{b.ThemeTypeVariation}";
 
     // Fitting changes the button's margins and font, which can resize it and call back here: a
     // content-sized button would recurse until the stack overflowed.

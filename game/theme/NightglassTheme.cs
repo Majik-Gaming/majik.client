@@ -45,6 +45,7 @@ public static class NightglassTheme
 
         public const string Primary = "PrimaryButton";
         public const string Attack = "AttackButton";
+        public const string DefenderChosen = "DefenderChosenButton";
         public const string Block = "BlockButton";
         public const string Secondary = "SecondaryButton";
         public const string NumberStep = "NumberStepButton";
@@ -61,6 +62,7 @@ public static class NightglassTheme
         public const string ChipSmall = "ChipSmallButton";
         public const string Destructive = "DestructiveButton";
         public const string Icon = "IconButton";
+        public const string Count = "CountLineEdit";
         public const string StopNowYours = "StopNowYoursToggle";
         public const string StopNowTheirs = "StopNowTheirsToggle";
         public const string LifeRing = "LifeRingButton";
@@ -182,6 +184,8 @@ public static class NightglassTheme
         Skin(t, V.Icon, Tokens.Buttons.Icon, TextSoft, 12, 10, ui, CapHeightInter);
         Skin(t, V.Primary, Tokens.Buttons.Primary, TextOnGold, FontPrimary, 28, buttonCaps, CapHeightMarcellus, lit: true);
         Skin(t, V.Attack, Tokens.Buttons.Combat, TextOnEmber, FontPrimary, 28, buttonCaps, CapHeightMarcellus, lit: true);
+        // The defender the next creature goes at (CR 508.1b): the attack ember, at a chip's size.
+        Skin(t, V.DefenderChosen, Tokens.Buttons.Combat, TextOnEmber, 13, 16, ui, CapHeightInter, lit: true);
         Skin(t, V.Block, Tokens.Buttons.Block, TextOnGreen, FontPrimary, 28, buttonCaps, CapHeightMarcellus, lit: true);
         // The life sphere: PlayerPlate gives it its look (its ring and glow follow the prompt).
         Skin(t, V.LifeRing, Tokens.Buttons.Life(true, Rgb(0xb8894a), 2, null), Text, FontLife, 0, numerals, CapHeightInter);
@@ -223,6 +227,15 @@ public static class NightglassTheme
         t.SetColor("font_placeholder_color", "LineEdit", TextMuted);
         t.SetColor("caret_color", "LineEdit", Brass);
         t.SetFontSize("font_size", "LineEdit", 14);
+
+        // A small number typed in a row (the deck builder's count of a card).
+        var count = Box(ButtonSurface, BrassLine, 1, 10);
+        count.ContentMarginLeft = count.ContentMarginRight = 6;
+        count.ContentMarginTop = count.ContentMarginBottom = 4;
+        t.SetTypeVariation(V.Count, "LineEdit");
+        t.SetStylebox("normal", V.Count, count);
+        t.SetStylebox("read_only", V.Count, count);
+        t.SetStylebox("focus", V.Count, FocusRing(10));
 
         // Several lines (the deck list paste box, #185): the same field with square corners.
         var box = Box(ButtonSurface, BrassLine, 1, 14);

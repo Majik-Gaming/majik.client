@@ -132,9 +132,13 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 
 - Combat options (engine #3702, `Session.Prompts.CombatChecks`, `Ui.Interaction.AttackPlan` /
   `BlockPlan`, words in `CombatCopy`): attacks and blocks come only from `AttackOptions` / `BlockOptions`.
-  An attacker that may attack a planeswalker (`DefenderIds`, CR 508.1b) is armed when sent in: click the
-  planeswalker (cyan) or the plate; it attacks the player by default. Must-attack creatures are tagged
-  "Must attack". Attackers show their offered block rule, such as "2+ blockers" or "1 blocker max".
+  With more than one legal defender (players, planeswalkers, battles; CR 508.1b) the cluster shows a button
+  for each (`Ui.Interaction.AttackDefenders`), keys 1-9; a life total or planeswalker click does the same.
+  A creature clicked attacks the chosen one at once (the first in turn order to begin with, never the
+  board shown); an attacker clicked again is armed and the next pick moves it alone. "Attack <name> with
+  all" sends every eligible creature there. Attackers are tagged "→ name", also at a table where only one
+  defender is legal (one defender in a two-player game: "Attacking", as
+  before). Must-attack creatures are tagged "Must attack". Attackers show their offered block rule, such as "2+ blockers" or "1 blocker max".
   When an attacker's `MaxBlockers` is reached, it stops glowing as a target for an additional blocker.
   Players can still remove an existing pair. A restored proposal above the cap shows the reason and
   disables confirmation until corrected (CR 509.1b). The primary stays
