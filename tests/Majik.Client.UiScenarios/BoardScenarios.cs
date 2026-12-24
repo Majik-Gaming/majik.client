@@ -520,6 +520,27 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
     }
 
     [UiScenarioFact]
+    public void ActionButtons_ReusedForAnotherPrompt_KeepNothingOfTheLastOne()
+    {
+        // The big button and the small ones are reused from prompt to prompt, and a keycap shifts
+        // its button's label with copies of the button's boxes. Pay mana after an attack used to keep
+        // the attack's ember, and Yield in Cancel's place its off-centre label.
+        using (var attack = Launch(On(Boards.AttackRequirements)))
+        {
+            attack.Board.Card("Mogg Flunkies").Click();
+            attack.Board.Card("Juggernaut").Click();
+            attack.Prompt.Should().WithPrimary("Attack with 2");
+        }
+        using (var pay = Launch(On(Boards.PayManaAbility) with { AutoPayMana = false }))
+        {
+            pay.Prompt.Should().BePayMana();
+            pay.Screen.RegionShouldMatchGolden("pay-button-after-attack", pay.Primary);
+        }
+        using var priority = Launch(On(Boards.OwnSpellOnStack));
+        priority.Screen.RegionShouldMatchGolden("yield-after-cancel", priority.Button("Yield  ·  F6"));
+    }
+
+    [UiScenarioFact]
     public void OrderTwoTriggers()
     {
         using var app = Launch(On(Boards.OrderTriggers));

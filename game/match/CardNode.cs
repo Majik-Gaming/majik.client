@@ -1652,7 +1652,7 @@ public partial class CardNode : Control
         if (!_art.Visible || _bottomStrip || Face.Source != null) MarkFaceDirty();
         var glow = _glowKind;
         _glowKind = (CardGlow)(-1);
-        SetLook(glow == (CardGlow)(-1) ? CardGlow.None : glow, _dim);
+        SetLook(glow == (CardGlow)(-1) ? CardGlow.None : glow, _dim, _slight);
         UpdateBadges();
     }
 

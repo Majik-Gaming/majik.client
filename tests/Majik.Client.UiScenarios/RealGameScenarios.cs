@@ -160,26 +160,13 @@ public sealed class RealGameScenarios(ClientProcess client, ITestOutputHelper ou
     [UiScenarioFact]
     public void Attackers_One_All_None()
     {
-        using var app = Launch(Game);
+        // A placed position: a seeded game does not promise two creatures before the bot wins.
+        using var app = Launch(new ScenarioOptions { Position = "attackers", Seed = 1 });
         app.Mulligan.Keep();
-        // Two creatures on the battlefield, then the next combat of ours.
-        for (var n = 0; n < 2; n++)
-        {
-            var c = PlayUntilPlayable(app, x => x.IsCreature, maxPrompts: 160);
-            app.Hand.Card(c.Id).Click();
-            app.WaitUntilStackEmpty();
-        }
-        GameState s;
-        for (var i = 0; ; i++)
-        {
-            s = app.WaitUntilIdle(60);
-            if (s.PromptKind == "Attackers" || i > 60) break;
-            app.Primary.Click();
-            app.WaitForPrompt(timeoutS: 60);
-        }
+        app.PassUntil(s => s.PromptKind == "Attackers");
         app.Prompt.Should().BeAttackers();
         var attackers = app.State.You.Battlefield.Where(c => c.IsCreature && c.IsPlayable).ToList();
-        attackers.Should().NotBeEmpty();
+        attackers.Should().HaveCount(2);
         app.Board.Card(attackers[0].Id).Should().Glow(Glow.Playable);
 
         // One: click it (ember), then click it again to take it back (none), then all.
@@ -205,13 +192,11 @@ public sealed class RealGameScenarios(ClientProcess client, ITestOutputHelper ou
         GameState s = app.State;
         for (var i = 0; i < 120; i++)
         {
-            s = app.WaitUntilIdle(60);
+            s = app.AcknowledgeReveals();
             if (s.PromptKind == "Priority" && s.Stack.Count > 0) break;
             if (s.Ended != null) break;
-            // Over seven cards at cleanup (CR 514.1, engine #3714): pick the discards in the hand.
-            for (var k = 0; s.PromptKind == "Choice" && !s.PrimaryEnabled && k < 10; k++, s = app.State)
-                app.Hand.At(k).Click();
-            app.Primary.Click();
+            if (s.PromptKind == "Choice") DiscardInHand(app, s);
+            else app.Primary.Click();
             app.WaitForPrompt(timeoutS: 60);
         }
         s.Stack.Should().NotBeEmpty("the bot casts a spell within the first turns");

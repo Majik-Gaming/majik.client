@@ -269,6 +269,20 @@ public sealed class ClientApp : IDisposable
 
     public UiElement Cancel => Button("Cancel");
 
+    /// <summary>Answer every reveal or look notice on screen with its OK button, as a player must
+    /// (#164: it covers the action buttons until then), and return the settled state.</summary>
+    public GameState AcknowledgeReveals(double timeoutS = 60)
+    {
+        var s = WaitUntilIdle(timeoutS);
+        var ok = new UiElement(this, new Selector { Tag = "reveal-ok" });
+        while (ok.Exists)
+        {
+            ok.Click();
+            s = WaitUntilIdle(timeoutS);
+        }
+        return s;
+    }
+
     public UiElement Plate(string owner) => new(this, new Selector { Plate = owner });
 
     /// <summary>A player's graveyard or exile pile ("Grave" / "Exile"): a click opens it in the fan.</summary>
@@ -326,7 +340,7 @@ public sealed class ClientApp : IDisposable
     {
         for (var i = 0; i < maxPasses; i++)
         {
-            var s = WaitUntilIdle(60);
+            var s = AcknowledgeReveals();
             if (until(s) || s.Ended != null) return s;
             if (s.PromptKind != "Priority") throw Failed($"passing stopped at a {s.PromptKind} prompt: {s.PromptText}");
             Primary.Click();

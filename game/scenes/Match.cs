@@ -585,6 +585,12 @@ public partial class Match : Control
 
         _outer = Margin(HBox(18, left, _centre, right), 14, MarginTop, 14, MarginBottom).Full();
         AddChild(_outer);
+        // The containers sort after a render, so the hidden hand also follows the column itself: a
+        // long button label widens the right side, and the next prompt gives the width back.
+        _centre.ItemRectChanged += () =>
+        {
+            if (Vm?.View != null) CallDeferred(MethodName.PlaceShownHand);
+        };
 
         Board = new BoardView
         {
@@ -1117,11 +1123,23 @@ public partial class Match : Control
         var a = _shownFront.GetGlobalRect();
         var b = _yourFront.GetGlobalRect();
         var c = _centre.GetGlobalRect();
-        var o = _arena.GetGlobalRect().Position;
         UpdateArena(a, b, c, (a.End.Y + b.Position.Y) / 2);
         UpdateGlass();
-        // The shown player's hand over the top edge, across the battlefield column.
-        _shownHand.Position = new Vector2(c.Position.X - o.X, 0);
+        PlaceShownHand();
+    }
+
+    /// <summary>Scenario captures: place the arena, its glass and the hidden hand from the layout
+    /// on screen now.</summary>
+    public void DebugPlaceInlay()
+    {
+        if (Vm?.View != null) UpdateInlay();
+    }
+
+    // The shown player's hand over the top edge, across the battlefield column.
+    private void PlaceShownHand()
+    {
+        var c = _centre.GetGlobalRect();
+        _shownHand.Position = new Vector2(c.Position.X - _arena.GetGlobalRect().Position.X, 0);
         _shownHand.Size = new Vector2(c.Size.X, HiddenHandRow.Peek + 4);
         _shownHand.SetHand(Shown.HandRevealed);
     }
@@ -1180,7 +1198,8 @@ public partial class Match : Control
         foreach (var plate in _otherPlates) yield return plate.GetGlobalRect();
         yield return YourPlate.GetGlobalRect();
         if (_previewHint.Visible) yield return _previewHint.GetGlobalRect();
-        if (_stackCaption.Visible) yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
+        // The caption only turns transparent with an empty stack and stays where the last spell was.
+        if (Vm?.View is { Stack.Count: > 0 }) yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
         yield return _log.GetGlobalRect();
         yield return Cluster.GetGlobalRect();
     }

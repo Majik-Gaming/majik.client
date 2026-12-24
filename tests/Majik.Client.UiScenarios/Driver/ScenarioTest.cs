@@ -38,7 +38,7 @@ public abstract class ScenarioTest(ClientProcess client, ITestOutputHelper outpu
         var landTurn = -1;
         for (var i = 0; i < maxPrompts; i++)
         {
-            var s = app.WaitUntilIdle(60);
+            var s = app.AcknowledgeReveals();
             if (s.Ended != null) throw app.Failed($"the game ended ({s.Ended}) before a wanted card was playable");
             switch (s.PromptKind)
             {
@@ -60,6 +60,9 @@ public abstract class ScenarioTest(ClientProcess client, ITestOutputHelper outpu
                     // Shock lands: pay 2 life to have it untapped (we want the mana).
                     app.Button("Pay 2 life").Click();
                     break;
+                case "Choice" when s.PromptText?.StartsWith("Discard", StringComparison.Ordinal) == true:
+                    DiscardInHand(app, s);
+                    break;
                 case "Priority":
                 case "Attackers":
                 case "Blockers":
@@ -72,6 +75,15 @@ public abstract class ScenarioTest(ClientProcess client, ITestOutputHelper outpu
             app.WaitForPrompt(timeoutS: 60);
         }
         throw app.Failed($"no wanted card became playable within {maxPrompts} prompts");
+    }
+
+    /// <summary>Over seven cards at cleanup (CR 514.1, engine #3714): pick the discards in the hand,
+    /// then confirm with the big button.</summary>
+    protected static void DiscardInHand(ClientApp app, GameState s)
+    {
+        for (var k = 0; !s.PrimaryEnabled && k < 10; k++, s = app.State)
+            app.Hand.At(k).Click();
+        app.Primary.Click();
     }
 
     /// <summary>Damage a burn spell of the Prowess deck deals to one target (printed text).</summary>

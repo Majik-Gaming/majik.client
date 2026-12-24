@@ -15,6 +15,14 @@ public static class DeclarationReviewPosition
         return (LocalGameSession.Start(options, Hooks(0)), options);
     }
 
+    /// <summary>Two creatures of yours ready to attack on your first turn (CR 302.6), with nothing
+    /// that restricts or taxes the attack.</summary>
+    public static (LocalGameSession Session, LocalGameOptions Options) StartAttackers(int seed)
+    {
+        var options = new LocalGameOptions("You", "Burn", "Burn", seed, AutoPass: false, MaxTurns: 2, FirstSeat: 0);
+        return (LocalGameSession.Start(options, PlaceCombat(0, ["Memnite", "Savannah Lions"], ["Wastes"])), options);
+    }
+
     internal static SessionTestHooks Hooks(int attackerSeat) =>
         PlaceCombat(attackerSeat, ["Juggernaut", "Wastes", "Wastes"], ["Propaganda", "Jace Beleren"]);
 

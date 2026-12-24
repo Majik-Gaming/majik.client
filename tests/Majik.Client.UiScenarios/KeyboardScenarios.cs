@@ -65,7 +65,7 @@ public sealed class KeyboardScenarios(ClientProcess client, ITestOutputHelper ou
         GameState s;
         for (var i = 0; ; i++)
         {
-            s = app.WaitUntilIdle(60);
+            s = app.AcknowledgeReveals();
             if ((s.PromptKind == "Attackers" && s.You.Battlefield.Any(c => c.Id == creature.Id && c.IsPlayable)) || i > 80) break;
             app.Keyboard.Space();
             app.WaitForPrompt(timeoutS: 60);
