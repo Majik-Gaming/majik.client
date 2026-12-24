@@ -51,6 +51,7 @@ public partial class PreconDecksModal : ModalShell
         Action changed, Action<string> choose, Action<string> open)
     {
         (_source, _library, _added, _seats, _changed) = (source, library, added, seats, changed);
+        Name = "PreconDecks"; // as the layout audit names it
         Set("Commander", PreconCopy.Title, PreconCopy.Source);
         PanelWidth = Mathf.Min(760, screen.X - 64);
 

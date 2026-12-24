@@ -194,10 +194,15 @@ public partial class DeckSelect : Control
         _fileProblems.SetMeta("deck_file_problems", true);
         _fileProblems.MouseFilter = MouseFilterEnum.Stop;
         _eyebrow = Label(ForOnline ? "Play online" : "Play against the bot", V.Eyebrow);
-        var heading = VBox(6, _eyebrow, Label("Choose your deck", V.Title)).Expand();
+        var heading = VBox(6, _eyebrow, Label("Choose your deck", V.Title));
         if (ForOnline) heading.AddChild(Label(OnlineCopy.FormatWhenHosting, V.Sub));
+        // The buttons take what the title leaves, on the right, and wrap in a narrow window.
+        var actions = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.End, SizeFlagsVertical = SizeFlags.ShrinkEnd }.Expand();
+        actions.AddThemeConstantOverride("h_separation", 12);
+        actions.AddThemeConstantOverride("v_separation", 8);
+        foreach (var action in new[] { _format, _new, _import, _getPrecons }) actions.AddChild(action);
         var left = VBox(18,
-            HBox(12, heading, _format, _new, _import, _getPrecons),
+            HBox(12, heading, actions),
             filters, scroll, VBox(2, _showing, _fileProblems)).Expand(true, true);
 
         // ── Right: your match ───────────────────────────────────────────

@@ -19,15 +19,15 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     private sealed record Deck(string File, string Name, string Code, string Released, string Commander, params Card[] Main);
 
     private static Deck Simple(string name, string legend, string land, string code = "AAA", string released = "2024-01-02") =>
-        new(name.Replace(" ", "") + "_" + code, name, code, released, legend, new Card(land, 99));
+        new(name.Replace(" ", "")[..Math.Min(100, name.Replace(" ", "").Length)] + "_" + code, name, code, released, legend, new Card(land, 99));
 
     private static readonly Deck[] Lists =
     [
         Simple(Hounds, "Isamaru, Hound of Konda", "Plains", released: "2024-03-01"),
         Simple(Bogles, "Yargle and Multani", "Swamp", released: "2024-02-01"),
-        // A card nobody has, and one a game refuses (Rograkh's ability is not proved).
+        // Two names no card has. (A card a game refuses changes with the engine: PreconCopyTests.)
         new("InventedTrouble_AAA", Broken, "AAA", "2024-01-01", "Lady Orca",
-            new("Mountain", 97), new("Zzyzx of Nowhere", 1), new("Rograkh, Son of Rohgahh", 1)),
+            new("Mountain", 97), new("Zzyzx of Nowhere", 1), new("Qwyjibo Behemoth", 1)),
     ];
 
     private sealed class Site : IDisposable
@@ -41,16 +41,24 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
             {
                 data = decks.Select(d => new { code = d.Code, fileName = d.File, name = d.Name, releaseDate = d.Released, type = "Commander Deck" }),
             }));
-            foreach (var d in decks)
-                Write(d.File + ".json", JsonSerializer.Serialize(new
-                {
-                    data = new
-                    {
-                        name = d.Name,
-                        commander = new[] { new { name = d.Commander, count = 1 } },
-                        mainBoard = d.Main.Select(c => new { name = c.Name, count = c.Count }),
-                    },
-                }));
+            foreach (var d in decks) Write(d);
+        }
+
+        /// <summary>Publish another list for a deck.</summary>
+        public void Write(Deck d) => Write(d.File + ".json", JsonSerializer.Serialize(new
+        {
+            data = new
+            {
+                name = d.Name,
+                commander = new[] { new { name = d.Commander, count = 1 } },
+                mainBoard = d.Main.Select(c => new { name = c.Name, count = c.Count }),
+            },
+        }));
+
+        /// <summary>The deck files are asked for again.</summary>
+        public void ForgetCache()
+        {
+            foreach (var file in Directory.GetFiles(Cache).Where(f => Path.GetFileName(f) != "added.json")) File.Delete(file);
         }
 
         private void Write(string file, string text)
@@ -129,5 +137,184 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         game.Players.Should().Be(4);
         game.You.Life.Should().Be(40); // CR 903.7
         Screen(app).Should().Contain(Bogles);
+    }
+
+    [UiScenarioFact]
+    public void ADeckWithCardsNobodyCanPlay_SaysHowMany_AndTheyAreUnderToFix()
+    {
+        using var site = new Site(Lists);
+        using var app = Launch(site.Options());
+        Open(app);
+        Add(app, Broken);
+        Screen(app).Should().Contain($"Added {Broken}. 98 of 100 cards can be played. The other 2 are under \"To fix\" in the deck builder.")
+            .And.Contain("Zzyzx of Nowhere").And.Contain("Qwyjibo Behemoth");
+        Output.WriteLine(app.Screen.Capture("precon-not-ready"));
+        app.Layout.ShouldBeClean();
+        app.Button("Choose this deck").Click();
+        app.WaitUntilIdle(60);
+        app.Button("Start game").Should().BeDisabled();
+        app.Button($"Tile {Broken}").Should().Exist();
+
+        Open(app);
+        Add(app, Broken);
+        Screen(app).Should().Contain($"Already in My decks as {Broken}.");
+        app.Button("Open in the deck builder").Click();
+        app.WaitForScreen("DeckBuilder", 60);
+        app.WaitUntilIdle(60);
+        Screen(app).Should().Contain("To fix").And.Contain("Zzyzx of Nowhere").And.Contain("Qwyjibo Behemoth");
+    }
+
+    [UiScenarioFact]
+    public void TheSameDeckTwice_IsNotCopied_AndAChangedOneOnlyWhenAsked()
+    {
+        using var site = new Site(Lists);
+        using var app = Launch(site.Options());
+        Open(app);
+        Add(app, Hounds);
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        Open(app);
+        Screen(app).Should().Contain("In My decks");
+        Add(app, Hounds);
+        Screen(app).Should().Contain($"Already in My decks as {Hounds}.");
+        app.Button("Choose this deck").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Hounds}").Should().Exist();
+        Screen(app).Should().NotContain($"{Hounds} 2");
+
+        app.Button("View deck list").Click();
+        app.WaitUntilIdle();
+        app.Button("Rename").Click();
+        app.WaitUntilIdle();
+        app.Type("My own pack", replace: true);
+        app.Button("Save name").Click();
+        app.WaitUntilIdle(60);
+
+        // The same cards under another name are the same deck.
+        Open(app);
+        Add(app, Hounds);
+        Screen(app).Should().Contain("Already in My decks as My own pack.");
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+
+        // Another list of the same precon: asked, and the player's deck is left as it is.
+        site.Write(Simple(Hounds, "Isamaru, Hound of Konda", "Mountain", released: "2024-03-01"));
+        site.ForgetCache();
+        Open(app);
+        Add(app, Hounds);
+        Screen(app).Should().Contain("You already have My own pack. Add another copy?");
+        app.Button("Cancel").Should().HaveFocus();
+        app.Layout.ShouldBeClean();
+        app.Button("Cancel").Click();
+        app.WaitUntilIdle();
+        Screen(app).Should().NotContain("Add another copy?");
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Hounds}").Should().NotExist();
+
+        Open(app);
+        Add(app, Hounds);
+        app.Button("Add a copy").Click();
+        app.WaitUntilIdle(60);
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Hounds}").Should().Exist();
+        app.Button("Tile My own pack").Should().Exist();
+    }
+
+    [UiScenarioFact]
+    public void ADamagedDownload_SaysSo_AndNothingIsSaved()
+    {
+        using var site = new Site(Lists);
+        var deck = Lists[0].File + ".json";
+        File.WriteAllText(Path.Combine(site.Source, deck + ".sha256"), new string('0', 64));
+        File.Delete(Path.Combine(site.Source, Lists[1].File + ".json"));
+        using var app = Launch(site.Options());
+        Open(app);
+        Add(app, Hounds);
+        Screen(app).Should().Contain("The download arrived damaged: it does not match its checksum.");
+        app.Layout.ShouldBeClean();
+        Add(app, Bogles);
+        Screen(app).Should().Contain("MTGJSON answered with an error (404).");
+        app.Button("Choose this deck").Should().NotExist();
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Hounds}").Should().NotExist();
+        Directory.GetFiles(site.Cache).Should().ContainSingle("only the list of decks was saved");
+    }
+
+    [UiScenarioFact]
+    public void NoList_SaysSo_AndTryAgainAsksAgain()
+    {
+        using var site = new Site(Lists);
+        var index = Path.Combine(site.Source, "DeckList.json");
+        File.Move(index, index + ".away");
+        using var app = Launch(site.Options());
+        Open(app);
+        Screen(app).Should().Contain("MTGJSON answered with an error (404).");
+        app.Layout.ShouldBeClean();
+        File.Move(index + ".away", index);
+        app.Button("Try again").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Add {Hounds} (AAA)").Should().Exist();
+    }
+
+    // At the smallest window the panel beside the decks runs off the bottom, with or without the
+    // new button (#354206614): there only what the audit says of the precon box counts.
+    private static void BoxIsClean(ClientApp app, string size)
+    {
+        if (size != "1024x640")
+        {
+            app.Layout.ShouldBeClean();
+            return;
+        }
+        app.WaitUntilIdle();
+        app.Call("audit", new System.Text.Json.Nodes.JsonObject { ["name"] = app.TestName })["findings"]!.AsArray()
+            .Select(f => f!.ToJsonString()).Where(f => f.Contains("PreconDecks", StringComparison.Ordinal))
+            .Should().BeEmpty();
+    }
+
+    // As many decks as MTGJSON lists today, with names as long as the index may hold.
+    [UiScenarioTheory]
+    [InlineData("1024x640")]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    [InlineData("3440x1440")]
+    public void AFullList_FitsTheWindow_AndWorksByKeyboard(string size)
+    {
+        var many = Enumerable.Range(1, 205)
+            .Select(i => Simple($"Invented Deck {i:000}", "Isamaru, Hound of Konda", "Plains", code: "BBB",
+                released: $"{2000 + i % 24}-01-02"))
+            .Append(Simple("Invented " + new string('W', 180), "Isamaru, Hound of Konda", "Plains", released: "2030-01-02"))
+            .ToArray();
+        using var site = new Site(many);
+        using var app = Launch(site.Options(size));
+        // At the smallest window the panel beside the decks runs off the bottom, with or without
+        // this button (#354206614): there only the precon box is audited.
+        if (size != "1024x640") app.Layout.ShouldBeClean(); // deck select with the new button
+        app.Button("Get precon decks").Should().Exist();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        app.Button("Get precon decks").Focus();
+        app.Keyboard.Enter();
+        app.WaitUntilIdle(60);
+        Output.WriteLine($"206 rows listed in {watch.ElapsedMilliseconds} ms");
+        Screen(app).Should().Contain("WWWW").And.NotContain("could not be read");
+        BoxIsClean(app, size);
+        Output.WriteLine(app.Screen.Capture($"precon-list-{size}"));
+        app.Type("deck 057", replace: true);
+        app.WaitUntilIdle();
+        app.Button("Add Invented Deck 056 (BBB)").Should().NotExist();
+        app.Keyboard.Tab(); // the box's clear button
+        app.Button("Add Invented Deck 057 (BBB)").Focus();
+        app.Keyboard.Enter();
+        app.WaitUntilIdle(60);
+        Screen(app).Should().Contain("Added Invented Deck 057. All 100 cards can be played.");
+        app.Button("Choose this deck").Should().HaveFocus();
+        BoxIsClean(app, size);
+        Output.WriteLine(app.Screen.Capture($"precon-ready-{size}"));
+        app.Keyboard.Escape();
+        app.WaitUntilIdle();
+        app.Button("Choose this deck").Should().NotExist();
+        app.Button("Get precon decks").Should().Exist();
     }
 }
