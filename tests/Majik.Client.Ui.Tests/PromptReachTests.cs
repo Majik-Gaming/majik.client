@@ -1,5 +1,6 @@
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
+using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Interaction;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
@@ -54,6 +55,37 @@ public class PromptReachTests
         p.ToString().Should().Be("Targets prompt for Agatha's Soul Cauldron: Thoughtseize (Library of You) has no clickable home");
         // Its only candidate is unreachable and it cannot be cancelled: nothing on screen answers it.
         problems[1].Choice.Should().Be(PromptReach.NoAction);
+    }
+
+    // Twenty Treasure tokens, any of which may be picked: piled, only the top one and the sliver
+    // behind it have a control.
+    private static (PromptDto Dto, GameStateDto State) Treasures()
+    {
+        var tokens = Enumerable.Range(0, 20).Select(_ => Card("Treasure") with { Types = ["Artifact"], IsToken = true }).ToArray();
+        var state = State();
+        state = state with { Players = [state.Players[0] with { Battlefield = Z(tokens) }, state.Players[1]] };
+        return (Dto(nameof(ChooseTargetsCommand)) with { Candidates = tokens }, state);
+    }
+
+    [Fact]
+    public void EveryMemberOfAPile_IsReachable()
+    {
+        var (dto, state) = Treasures();
+        Check(dto, state).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void APileWhosePicksStayInIt_IsReported()
+    {
+        var (dto, state) = Treasures();
+        var prompt = PromptClassifier.Classify(dto);
+
+        // The board as it was: what is picked did not leave the pile.
+        var problems = PromptReach.Check(prompt, MatchViewBuilder.Build(state, Me, prompt), state,
+            (row, _) => LandGroups.Group(row));
+
+        problems.Should().HaveCount(18);
+        problems[0].ToString().Should().EndWith("Treasure (under a pile on the Battlefield of You) has no clickable home");
     }
 
     [Fact]

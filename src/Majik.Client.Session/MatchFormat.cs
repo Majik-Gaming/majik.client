@@ -32,6 +32,10 @@ public sealed class MatchFormat
     /// <c>DeckRules.HasCommander</c>.</summary>
     public bool HasCommander => Engine.DeckRules().HasCommander;
 
+    /// <summary>The cards a deck of this format needs, commanders included (Commander: exactly
+    /// these, CR 903.5a): the engine's <c>DeckRules.MinimumCards</c>.</summary>
+    public int DeckSize => Engine.DeckRules().MinimumCards;
+
     /// <summary>The offered format with this <see cref="Id"/>, or null.</summary>
     public static MatchFormat? Find(string? id) => All.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.Ordinal));
 

@@ -39,7 +39,7 @@ public partial class CardTile : Control
         // A card the engine refuses (#52): grey and tagged, here as in the hand.
         _refusedTag = RefusedCard.ModalTag(face);
         _card.SetRefused(_refusedTag != null);
-        if (_refusedTag != null) _card.SetBadges(_refusedTag, CardGlow.None, 0);
+        if (_refusedTag != null) _card.SetBadges(_refusedTag, CardGlow.None, null);
         Ready += () => GetTree().ProcessFrame += RestorePreview;
         if (onClick == null) _card.MouseDefaultCursorShape = CursorShape.Arrow;
     }
@@ -75,14 +75,16 @@ public partial class CardTile : Control
     {
         _card.SetLook(glow, dim);
         // The prompt's own tag ("Bottom") wins; a refused card keeps its tag otherwise.
-        if (tag != null) _card.SetBadges(tag, glow, 0);
-        else _card.SetBadges(_refusedTag, CardGlow.None, 0);
+        if (tag != null) _card.SetBadges(tag, glow, null);
+        else _card.SetBadges(_refusedTag, CardGlow.None, null);
     }
 }
 
 /// <summary>Base for the modal patterns: one <see cref="ModalShell"/> over the board, rebuilt on change.</summary>
 public abstract class ModalController : PromptController
 {
+    public override bool? Picked(Guid permanentId) => null;
+
     protected ModalController(MatchScreen screen, PromptModel prompt) : base(screen) => Prompt = prompt;
 
     protected PromptModel Prompt { get; }
@@ -825,6 +827,8 @@ public static class DefectLog
 /// Esc does nothing.</summary>
 public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) : PromptController(screen)
 {
+    public override bool? Picked(Guid permanentId) => null;
+
     private FanView? _fan;
     private Button? _take;
 
