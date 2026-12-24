@@ -238,7 +238,16 @@ public partial class ActionCluster : VBoxContainer
             _secondaryActions[b] = a.OnPressed;
             b.Text = label;
             var cap = b.GetChildren().OfType<Keycap>().FirstOrDefault();
-            if (key == null) cap?.QueueFree();
+            if (key == null)
+            {
+                // Out of the button now, not at the end of the frame: that gives back its label and
+                // boxes, and the slot's next key never lands on a keycap already on its way out.
+                if (cap != null)
+                {
+                    b.RemoveChild(cap);
+                    cap.QueueFree();
+                }
+            }
             else if (cap == null) b.AddChild(new Keycap { Key = key, Small = true });
             else cap.Key = key;
             if (b.Disabled == a.Enabled) changed = true;
@@ -310,6 +319,7 @@ public partial class Keycap : Control
     private bool _dropped;
     private string _fittedFor = "";
     private float _labelShift;
+    private bool _left;
 
     public string? Key
     {
@@ -336,15 +346,32 @@ public partial class Keycap : Control
 
     public override void _EnterTree()
     {
-        if (GetParent() is Button b) b.Draw += CheckText;
+        if (GetParent() is not Button b) return;
+        b.Draw += CheckText;
+        // Entering again (a closing modal or fan is reparented with its buttons): leaving gave the
+        // fit back, so fit again before the next frame.
+        if (!_left) return;
+        _left = false;
+        Callable.From(Refit).CallDeferred();
     }
 
     public override void _ExitTree()
     {
-        if (GetParent() is Button b) b.Draw -= CheckText;
+        if (GetParent() is not Button b) return;
+        b.Draw -= CheckText;
+        Restore(b);
+        _left = true;
     }
 
-    // The label changed under the keycap (SetPrimary): fit again.
+    // What fitting changed on the button: the label's size and the copied boxes that shift it.
+    private static void Restore(Button button)
+    {
+        button.RemoveThemeFontSizeOverride("font_size");
+        foreach (var state in States) button.RemoveThemeStyleboxOverride(state);
+    }
+
+    // The label, the width or the button's style changed under the keycap (SetPrimary): fit again.
+    // The shifted boxes are copies, so a new style shows only after they are copied from it.
     private void CheckText()
     {
         if (GetParent() is Button b && FitKey(b) != _fittedFor) Callable.From(Refit).CallDeferred();
@@ -409,8 +436,7 @@ public partial class Keycap : Control
     {
         if (GetParent() is not Button button || !IsInsideTree()) return;
         _fittedFor = FitKey(button);
-        button.RemoveThemeFontSizeOverride("font_size");
-        foreach (var state in States) button.RemoveThemeStyleboxOverride(state);
+        Restore(button);
         _dropped = false;
         _labelShift = 0;
         if (_key != null && button.Text.Length > 0 && Size.X > 0)

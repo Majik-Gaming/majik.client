@@ -351,10 +351,11 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose")
+        if (position is "attackers" or "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose")
         {
             var (session, options) = position switch
             {
+                "attackers" => DeclarationReviewPosition.StartAttackers(seed),
                 "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
                 "attack-table" => Majik.Client.Session.Scripting.AttackTablePosition.Start(seed),
                 "treasure-pile" => Majik.Client.Session.Scripting.TreasurePilePosition.Start(seed),
@@ -394,6 +395,8 @@ public partial class ScenarioHost : Node
             _demo.RejectWith = null;
             _demo.SearchAgain = false;
             Match?.DebugReset();
+            // A prompt that takes no focus itself would keep the last scenario's focus ring.
+            GetViewport().GuiReleaseFocus();
             _demo.Show(scene.Item2, scene.Item3);
             Remember(_actions, $"board {name}");
             op.Stage = 1;
@@ -1083,6 +1086,15 @@ public partial class ScenarioHost : Node
 
     private JsonObject? Capture(Op op)
     {
+        // The arena and its glass are placed once after a render, while the containers may still be
+        // sorting, so they keep a trace of the screen before. Place them from the settled layout, so
+        // a golden does not depend on which scenario ran first.
+        if (op.Stage == 0)
+        {
+            Match?.DebugPlaceInlay();
+            op.Stage = 1;
+            op.Frames = 0;
+        }
         // Two frames so the last input's redraw is in the image.
         if (op.Frames < 2) return null;
         var path = Save((string?)op.Req["name"] ?? "capture");

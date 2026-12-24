@@ -259,6 +259,21 @@ public sealed class EngineAdoptionScenarios(ClientProcess client, ITestOutputHel
     }
 
     [UiScenarioFact]
+    public void TheTableTakesBackItsWidth_AfterALongButtonLabel()
+    {
+        // "Target Goblin Guide trigger" widens the right column. The next prompt gives the width
+        // back, and the hidden hand has to move with the table, not stay over that player's lands.
+        using (var wide = Launch(On(Boards.TargetAbilityOnStack)))
+        {
+            wide.Stack.Card("Goblin Guide trigger").Click();
+            wide.Prompt.Should().WithPrimary("Target Goblin Guide trigger");
+        }
+        using var app = Launch(On(Boards.BlockMaximum));
+        app.Prompt.Should().BeBlockers();
+        app.Layout.ShouldBeClean();
+    }
+
+    [UiScenarioFact]
     public void PayMana_ForAnAbility_LightsItsSource()
     {
         // Engine #3701: an activated ability's mana prompt has no stack entry; its source glows ember.
