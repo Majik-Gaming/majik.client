@@ -68,7 +68,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   than the one pointed at (even with 7 cards). The card under the pointer, or focused, is only
   ringed (the keyboard focus ring, `CardNode.SetHovered`); the floating preview shows it in full,
   above the whole fan unless that would take it below `Tokens.PreviewDocked` wide (a long text-only
-  card in a small window), when it stands beside the card. It never takes the mouse. While a prompt picks a card in the hand (`PickHomes.PicksInHand`: a
+  card in a small window), when it stands beside the card. It never takes the mouse. A hand that moves under a resting pointer (a draw, a play, a resize) is
+  hit-tested again, and a pointer moved onto a card takes the keys' focus, so there is one ring. While a prompt picks a card in the hand (`PickHomes.PicksInHand`: a
   discard, a choice, a target) a picked card rises straight up, and only picked cards are raised
   (`HandFanLayout.ArrangePicking`). Guard: `HandPointerScenarios` (7 to 20 cards, three window
   sizes).

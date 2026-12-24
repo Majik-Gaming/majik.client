@@ -175,8 +175,28 @@ public partial class BoardView : Control
         if (pass > _pending) _pending = pass;
     }
 
+    // Where the hand's cards were drawn last frame, and whether the hover below is from their moving.
+    private int _handDrawn;
+    private bool _handMovedHover;
+
+    // Godot looks for the card under the pointer only when the pointer moves. A hand that moves under
+    // a resting one (a card drawn or played, the window resized, a slide) is looked at again, so the
+    // card ringed and previewed stays the one a click takes.
+    private void FollowRestingPointer()
+    {
+        var drawn = new HashCode();
+        foreach (var n in HandCards) drawn.Add((n.Key, n.Position, n.Rotation, n.Scale));
+        var now = drawn.ToHashCode();
+        if (now == _handDrawn) return;
+        _handDrawn = now;
+        _handMovedHover = true;
+        GetViewport().UpdateMouseCursorState();
+        _handMovedHover = false;
+    }
+
     public override void _Process(double delta)
     {
+        FollowRestingPointer();
         if (_pending == Pass.None || _view == null) return;
         var pass = _pending;
         _pending = Pass.None;
@@ -840,6 +860,11 @@ public partial class BoardView : Control
                 if (_hoverKey is Guid was) NodeOf(was)?.SetHovered(false);
                 _hoverKey = node.Key;
                 node.SetHovered(true);
+                // One held card: a pointer moved onto a card takes the keys' focus with it, so Enter
+                // acts on the card ringed and previewed. A hand moving by itself takes no focus.
+                if (!_handMovedHover && node.FocusMode == FocusModeEnum.All && !node.HasFocus()
+                    && GetViewport().GuiGetFocusOwner() is CardNode { Zone: BoardZone.Hand })
+                    node.GrabFocus();
             }
         }
         else

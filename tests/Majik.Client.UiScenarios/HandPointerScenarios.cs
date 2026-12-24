@@ -117,13 +117,33 @@ public sealed class HandPointerScenarios(ClientProcess client, ITestOutputHelper
         app.State.You.Hand.Select(c => c.Id).Should().NotContain(points[place].Id, "a click plays the land pointed at");
         app.State.You.Battlefield.Should().ContainSingle();
 
-        // The pointer has not moved.
+        // The pointer has not moved: what is held is read before the click, which would update it.
+        var resting = app.State;
         app.RightClickAgain();
         var under = app.State.Clicked!.Value;
         under.Should().NotBe(points[place].Id);
-        app.State.Hovered.Should().Be(under);
-        app.State.Previewed.Should().Be(under);
-        app.State.Ringed.Should().Contain(under);
+        resting.Hovered.Should().Be(under);
+        resting.Previewed.Should().Be(under);
+        resting.Ringed.Should().Equal(under);
+    }
+
+    // The keys' focus and the pointer are one held card: a second ring would leave Enter taking a
+    // card other than the one previewed.
+    [UiScenarioFact]
+    public void APointerOverAnotherCard_TakesTheKeysFocusWithIt()
+    {
+        using var app = Launch(Hand(16, "1440x900"));
+        ToPriority(app);
+        Park(app);
+        var points = app.HandPoints(0.5f, 0.3f);
+
+        app.Hand.Card(points[0].Id).Focus();
+        app.PointerTo(points[1].X, points[1].Y);
+        app.State.Ringed.Should().Equal(points[1].Id);
+        app.State.Previewed.Should().Be(points[1].Id);
+        app.Keyboard.Enter();
+        app.WaitUntilIdle();
+        app.State.Clicked.Should().Be(points[1].Id);
     }
 
     [UiScenarioFact]
