@@ -12,4 +12,8 @@
     <ProjectReference Include="..\Majik.Client.Presentation\Majik.Client.Presentation.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Decks\ReadyPrecons.tsv" LogicalName="ReadyPrecons.tsv" />
+  </ItemGroup>
+
 </Project>

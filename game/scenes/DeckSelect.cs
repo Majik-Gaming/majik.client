@@ -71,6 +71,7 @@ public partial class DeckSelect : Control
     private Control _youDivider = null!, _botDivider = null!, _seedRow = null!;
     private Button _import = null!;
     private Button _new = null!, _edit = null!;
+    private Button _getPrecons = null!;
     private Button _format = null!;
     private GridContainer _grid = null!;
 
@@ -179,6 +180,9 @@ public partial class DeckSelect : Control
         _import = Button("Import a deck list", null, () => OpenImport(), 44);
         _import.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         _import.Visible = Host.DeckMode == DeckSelectMode.Bot;
+        _getPrecons = Button(PreconCopy.Button, null, () => OpenPrecons(), 44);
+        _getPrecons.SizeFlagsVertical = SizeFlags.ShrinkEnd;
+        _getPrecons.Visible = Host.DeckMode == DeckSelectMode.Bot;
         _new = Button(BuilderCopy.NewDeck, null, () => OpenBuilder(null), 44);
         _new.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }.Expand(true, true);
@@ -193,7 +197,7 @@ public partial class DeckSelect : Control
         var heading = VBox(6, _eyebrow, Label("Choose your deck", V.Title)).Expand();
         if (ForOnline) heading.AddChild(Label(OnlineCopy.FormatWhenHosting, V.Sub));
         var left = VBox(18,
-            HBox(12, heading, _format, _new, _import),
+            HBox(12, heading, _format, _new, _import, _getPrecons),
             filters, scroll, VBox(2, _showing, _fileProblems)).Expand(true, true);
 
         // ── Right: your match ───────────────────────────────────────────
@@ -563,7 +567,7 @@ public partial class DeckSelect : Control
     /// (as on the match screen, one explicit ring rather than tree order).</summary>
     private void LinkTabRing()
     {
-        var ring = new List<Control> { _format, _new, _import, _search };
+        var ring = new List<Control> { _format, _new, _import, _getPrecons, _search };
         ring.AddRange(_chips);
         ring.AddRange(_tiles.Where(t => t.Visible));
         ring.AddRange(_seatChips);
@@ -626,6 +630,24 @@ public partial class DeckSelect : Control
         var seats = SavedDeckOffer.Seats(Host.Format, Host.TableSize);
         var modal = new ImportDeckModal(GetViewportRect().Size, Host.Format, seats, Host.ImportText, marks,
             text => Host.ImportText = text, Keep, OpenInBuilder);
+        AddChild(modal);
+        return modal;
+    }
+
+    /// <summary>Open the precon list (#355566487). Nothing is asked of the network before this.</summary>
+    public PreconDecksModal OpenPrecons()
+    {
+        var (source, added) = Host.Precons;
+        var modal = new PreconDecksModal(GetViewportRect().Size, source, Host.Library, added,
+            SavedDeckOffer.Seats(MatchFormat.Commander, Host.TableSize), SavedDecksChanged,
+            id =>
+            {
+                _search.Text = "";
+                SetChip(null);
+                ChooseSaved(id);
+                _start.CallDeferred(Control.MethodName.GrabFocus);
+            },
+            OpenBuilder);
         AddChild(modal);
         return modal;
     }
@@ -1227,7 +1249,8 @@ public partial class DeckSelect : Control
     /// <summary>Debug (scenarios): the deck lists are read and no open box is checking a list.</summary>
     public bool Settled => Loaded && _checks.Values.All(c => c.IsCompleted) && _checked.Count == _checks.Count
         && !GetChildren().OfType<ImportDeckModal>().Any(m => m.Busy)
-        && !GetChildren().OfType<CommanderDeckModal>().Any(m => m.Busy);
+        && !GetChildren().OfType<CommanderDeckModal>().Any(m => m.Busy)
+        && !GetChildren().OfType<PreconDecksModal>().Any(m => m.Busy);
 
     /// <summary>Debug (gallery): show the bot's deck picker.</summary>
     public void OpenBotDeckPicker() => ChangeBotDeck();

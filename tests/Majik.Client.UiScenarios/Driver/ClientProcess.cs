@@ -52,6 +52,7 @@ public sealed class ClientProcess : IDisposable
 
     public string? Size { get; private set; }
     private string? _decksDir;
+    private (string?, string?) _precons;
     internal bool Headless { get; private set; }
 
     public static string RepoRoot { get; } = FindRoot();
@@ -77,11 +78,13 @@ public sealed class ClientProcess : IDisposable
     /// client fills with its own errors.</summary>
     public string? LastSwept { get; private set; }
 
-    public void EnsureStarted(string size, bool headless, string? decksDir = null)
+    public void EnsureStarted(string size, bool headless, string? decksDir = null, string? preconSource = null, string? preconCache = null)
     {
-        if (_process is { HasExited: false } && Size == size && Headless == headless && _decksDir == decksDir) return;
+        if (_process is { HasExited: false } && Size == size && Headless == headless && _decksDir == decksDir
+            && _precons == (preconSource, preconCache)) return;
         Stop();
         _decksDir = decksDir;
+        _precons = (preconSource, preconCache);
         if (!File.Exists(GodotPath)) throw new InvalidOperationException($"Godot not found at {GodotPath}; run tools/get-godot.ps1.");
         var shots = Path.Combine(ArtifactsRoot, "_shots");
         Directory.CreateDirectory(shots);
@@ -107,6 +110,8 @@ public sealed class ClientProcess : IDisposable
         foreach (var a in new[] { "--path", Path.Combine(RepoRoot, "game"), "--", "--scenario-host", "--offline", $"--resolution={size}", $"--scenario-out={shots}" })
             psi.ArgumentList.Add(a);
         if (decksDir != null) psi.ArgumentList.Add($"--decks-dir={decksDir}");
+        if (preconSource != null) psi.ArgumentList.Add($"--precon-source={preconSource}");
+        if (preconCache != null) psi.ArgumentList.Add($"--precon-cache={preconCache}");
         _output.Clear();
         LastSwept = null;
         var port = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
