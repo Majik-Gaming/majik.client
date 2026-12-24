@@ -8,6 +8,7 @@ $checker = Join-Path (Split-Path -Parent $PSScriptRoot) 'Test-ReleaseZip.ps1'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Notice = 'Magic: The Gathering is a trademark of Wizards of the Coast. Majik is not affiliated with, endorsed by or sponsored by Wizards of the Coast.'
+$Licences = "Copyright (c) 2018 - Present, Zach Halpern`n`nPermission is hereby granted, free of charge"
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("majik-zip-tests-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $work | Out-Null
 
@@ -24,7 +25,7 @@ function New-TestZip([string]$Name, [hashtable]$Files) {
     $path
 }
 
-$alpha = @{ 'README.txt' = $Notice; 'LICENSE' = 'x'; 'NOTICE' = 'x'; 'Majik.exe' = 'x'; 'Majik.pck' = 'x'
+$alpha = @{ 'README.txt' = $Notice; 'LICENSE' = 'x'; 'NOTICE' = $Licences; 'Majik.exe' = 'x'; 'Majik.pck' = 'x'
             'data_Majik.Client.Game_windows_x86_64/a.dll' = 'x' }
 $epic = $alpha + @{ 'EOSSDK-Win64-Shipping.dll' = 'x'; 'EPIC-TERMS.txt' = 'x'; 'PRIVACY.txt' = 'x'
                     'ThirdPartyNotices/EOS/ThirdPartySoftwareNotice.txt' = 'x' }
@@ -36,6 +37,8 @@ $cases = [ordered]@{
     'good: alpha zip without Epic'        = @((New-TestZip alpha $alpha), $true)
     'good: Epic zip with every file'      = @((New-TestZip epic $epic), $true)
     'refuse: README lacks the notice'     = @((New-TestZip nonotice (With $alpha @{ 'README.txt' = 'hello' })), $false)
+    'refuse: NOTICE lacks the MTGJSON notice' = @((New-TestZip nomtgjson (With $alpha @{ 'NOTICE' = 'x' })), $false)
+    'refuse: no NOTICE'                   = @((New-TestZip nolicences (Without $alpha 'NOTICE')), $false)
     'refuse: no README'                   = @((New-TestZip noreadme (Without $alpha 'README.txt')), $false)
     'refuse: Epic zip lacks EPIC-TERMS'   = @((New-TestZip noterms (Without $epic 'EPIC-TERMS.txt')), $false)
     'refuse: Epic zip lacks PRIVACY'      = @((New-TestZip noprivacy (Without $epic 'PRIVACY.txt')), $false)

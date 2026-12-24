@@ -223,3 +223,32 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   joined game names the host's format on the loading screen and as the log's first line
   (`SessionHost.IsJoinedGame`, `MatchViewModel.Note`). Gallery 89h-89j. The lobby does not carry the
   format (#217; `release/PRIVACY.txt` lists what a lobby holds).
+
+## Precon decks
+
+"Get precon decks" on deck select (against the bots) lists MTGJSON's Commander decks and adds the one
+chosen to "My decks". Pieces: `Session/Precons/MtgjsonJson` (reads the files),
+`Presentation/Precons/PreconSource` (download, checksum, cache under `user://cache/precon`),
+`Ui/Decks/PreconList`, `PreconAdd`, `PreconCopy` (order, what "Add" does, words),
+`game/ui/PreconDecksModal`.
+
+- **Network.** Only on a click: the list when the box opens (at most one new copy a day), a deck when
+  "Add" is pressed (30 days). Nothing about the player is sent. `--offline` serves only saved files;
+  an old copy is shown with its date. Closing the box or pressing another "Add" cancels the request.
+- **Downloaded words** are untrusted: they go to a plain `Label` or `Button` only.
+- **Adding** saves through `DeckLibrary`, never over a saved deck. The same cards again write nothing.
+  A deck added from this precon (`added.json` beside the cached files) or of its name as saved (40
+  characters) is asked about before a second one. The added deck is checked like any saved deck, so
+  a bot can take it once every card of it can be played.
+- **Ready decks.** `src/Majik.Client.Ui/Decks/ReadyPrecons.tsv` marks the decks known to be ready and
+  lists them first: name and set code as MTGJSON's index has them, **never card lists**. It only
+  orders and marks; the check after "Add" is what counts. **Update it when a group of target decks is
+  finished** (umbrella `docs/process/models.md`, work order): add a line for each deck of the group,
+  then add each once in a client built against the pinned engine and see "All 100 cards can be
+  played"; take out a line that says otherwise. Do not ask for 206 deck files to work the list out.
+- **Automated runs never reach the network.** `--autoplay`, `--gallery`, `--scenario-host` and
+  `--cue-benchmark` are offline unless given `--precon-source=<folder>` (debug builds: the files of
+  the folder stand for the site), and keep files in `--precon-cache=<folder>`.
+  UI scenarios `PreconScenarios`, with invented lists.
+- **Licence.** MTGJSON is MIT: the notice is in `NOTICE`, the release `README.txt` and the box, and
+  `tools/release/Test-ReleaseZip.ps1` refuses a zip without it.

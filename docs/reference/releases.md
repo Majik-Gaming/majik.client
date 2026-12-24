@@ -15,7 +15,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   owner's review, and PRIVACY.txt must stay true of the code, so change it with the feature it describes) and the SDK's
   `ThirdPartyNotices` as `ThirdPartyNotices/EOS/`. `tools/release/Test-ReleaseZip.ps1` (run by
   `publish-release.ps1`) refuses a zip with the DLL but without any of those, and any zip containing
-  an `eos-*.json` or `EosCredentials*` file. Checks: `tools/release/tests/Test-ReleaseZip.Tests.ps1`;
+  an `eos-*.json` or `EosCredentials*` file. It also refuses a zip whose `NOTICE` lacks MTGJSON's MIT notice. Checks: `tools/release/tests/Test-ReleaseZip.Tests.ps1`;
   `tools/release/tests/Check-NoCredentials.ps1 -Zip <zip> -Log <log>` confirms no credential value is
   in a zip or log (it prints file names only). Never commit SDK files or credentials.
 - Every release carries the trademark notice (owner rule, 2026-12-04), both in `README.txt` inside the
