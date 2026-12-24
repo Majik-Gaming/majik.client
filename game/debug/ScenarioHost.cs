@@ -193,6 +193,9 @@ public partial class ScenarioHost : Node
     private JsonObject Fan() => Match?.Fan is { } fan
         ? Ok(new JsonObject
         {
+            ["previewed"] = fan.Answers().Previewed?.ToString(), ["magnified"] = fan.Answers().Magnified?.ToString(),
+            ["drawn"] = fan.Answers().Drawn?.ToString(), ["taken"] = fan.Answers().Taken?.ToString(),
+            ["selected"] = fan.Answers().Selected?.ToString(),
             ["node"] = fan.GetInstanceId().ToString(), ["cards"] = fan.CardCount, ["mode"] = fan.Mode.ToString(),
             ["labels"] = new JsonArray(fan.Labels.Select(l => (JsonNode)l!).ToArray()),
             ["chosen"] = new JsonArray(fan.State().Where(c => c.Chosen).Select(c => (JsonNode)c.Name!).ToArray()),
@@ -227,6 +230,7 @@ public partial class ScenarioHost : Node
         "click-away" => ClickAway(op),
         "hover" => Hover(op),
         "hand-points" => HandPoints(op),
+        "fan-points" => FanPoints(op),
         "key" => KeyPress(op),
         "focus" => Focus(op),
         "wait" => Wait(op),
@@ -1025,6 +1029,20 @@ public partial class ScenarioHost : Node
             var strip = i + 1 < cards.Count ? Math.Min(1f, (cards[i + 1].Target!.Value.Rect.X - rect.X) / rect.Width) : 1f;
             var at = UiInput.PointInWindow(cards[i], new Vector2(across * strip, down), out _);
             points.Add(new JsonObject { ["id"] = cards[i].Key.ToString(), ["name"] = cards[i].Face.Name, ["x"] = at.X, ["y"] = at.Y });
+        }
+        return Ok(new JsonObject { ["points"] = points });
+    }
+
+    // Per fan card, left to right, the window point "up" its resting place on the arc.
+    private JsonObject FanPoints(Op op)
+    {
+        if (Match?.Fan is not { } fan) return Fail("no fan is open");
+        var up = (float?)op.Req["up"] ?? 0.8f;
+        var points = new JsonArray();
+        foreach (var card in fan.State())
+        {
+            var at = FanPoint(fan, card.Id, fan.PointFor(card.Id, up)!.Value);
+            points.Add(new JsonObject { ["id"] = card.Id.ToString(), ["name"] = card.Name, ["x"] = at.X, ["y"] = at.Y, ["choosable"] = card.Choosable });
         }
         return Ok(new JsonObject { ["points"] = points });
     }

@@ -99,9 +99,9 @@ public class FanPickTests
         var pick = Pick(1);
 
         pick.SelectFocused().Should().BeFalse("nothing is focused yet");
-        pick.PointAt(0.2);
+        pick.PointAt(0);
         pick.SelectFocused().Should().BeFalse();
-        pick.PointAt(1.4);
+        pick.PointAt(1);
         pick.SelectFocused().Should().BeTrue();
         pick.Selected.Should().Be(Ids[1]);
     }
@@ -113,13 +113,26 @@ public class FanPickTests
 
         pick.PointAt(4);
         pick.PointAt(null);
-        pick.Focus.Should().BeNull();
+        pick.FocusedIndex.Should().BeNull();
 
         pick.Click(3);
-        pick.PointAt(0.5);
-        pick.Focus.Should().Be(0.5);
+        pick.PointAt(1);
+        pick.FocusedIndex.Should().Be(1);
         pick.PointAt(null);
-        pick.Focus.Should().Be(3);
+        pick.FocusedIndex.Should().Be(3);
+    }
+
+    [Fact]
+    public void AClick_TakesTheCardPreviewed_AlsoWhenTheKeysMovedItUnderARestingPointer()
+    {
+        var pick = Pick(1, 3);
+
+        pick.Taken(null).Should().BeNull("a click off the cards takes none");
+        pick.Taken(2).Should().Be(2, "nothing is previewed yet");
+        pick.PointAt(2);
+        pick.Step(1);
+        pick.Taken(2).Should().Be(3);
+        pick.Taken(null).Should().BeNull();
     }
 
     // ── Several picks, casts, browsing ──────────────────────────────────
@@ -166,7 +179,7 @@ public class FanPickTests
         pick.PointAt(1);
         pick.PointAt(null);
 
-        pick.Focus.Should().BeNull();
+        pick.FocusedIndex.Should().BeNull();
     }
 
     // ── Words ───────────────────────────────────────────────────────────

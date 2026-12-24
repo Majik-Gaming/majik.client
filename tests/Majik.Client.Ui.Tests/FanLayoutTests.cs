@@ -2,7 +2,7 @@ using Majik.Client.Ui.Layout;
 
 namespace Majik.Client.Ui.Tests;
 
-/// <summary>The zone fan's geometry (#166): the arc, the magnifier, the pointer's inverse mapping,
+/// <summary>The zone fan's geometry (#166): the arc, the magnifier, the card under the pointer,
 /// hit-testing and groups. Logical sizes: 1280x720 is a 1422x800 canvas (UiScale), 1920x1080 is
 /// itself.</summary>
 public class FanLayoutTests
@@ -56,7 +56,7 @@ public class FanLayoutTests
         var fan = Fan(0);
 
         fan.Place(null, NoneRisen, null).Should().BeEmpty();
-        fan.FocusAt(711, 600).Should().BeNull();
+        fan.CardUnder(711, 600, NoneRisen, null).Should().BeNull();
     }
 
     // ── The magnifier ───────────────────────────────────────────────────
@@ -104,11 +104,11 @@ public class FanLayoutTests
         placed[6].Z.Should().Be(placed.Max(p => p.Z));
     }
 
-    // ── Pointer → focus ─────────────────────────────────────────────────
+    // ── Pointer → card ──────────────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(Canvases))]
-    public void ThePointerOnACardsAnchor_FocusesIt_AndThatCardIsThenUnderThePointer(float w, float h)
+    public void ThePointerOnACardsAnchor_MeansIt(float w, float h)
     {
         for (var count = 1; count <= 60; count++)
         {
@@ -117,50 +117,84 @@ public class FanLayoutTests
             for (var i = 0; i < count; i++)
             {
                 var (x, y) = fan.AnchorOf(i);
-                var focus = fan.FocusAt(x, y);
-                focus.Should().NotBeNull($"card {i} of {count} has its anchor on the arc");
-                focus!.Value.Should().BeApproximately(i, 0.001);
                 // Also with a neighbour selected, which draws on top.
                 foreach (var selected in new int?[] { null, i, i + 1 < count ? i + 1 : null, i > 0 ? i - 1 : null })
-                {
-                    var hit = FanLayout.HitTest(fan.Place(focus, risen, selected is int s ? new HashSet<int> { s } : null), x, y);
-                    hit.Should().Be(i, $"card {i} of {count}, selected {selected}, must be under the pointer that focused it");
-                }
+                    fan.CardUnder(x, y, risen, selected is int s ? new HashSet<int> { s } : null)
+                        .Should().Be(i, $"card {i} of {count}, selected {selected}");
             }
         }
     }
 
-    [Fact]
-    public void BetweenTwoAnchors_TheFocusIsFractional()
-    {
-        var fan = Fan(10);
-        var (x0, y0) = fan.AnchorOf(4);
-        var (x1, y1) = fan.AnchorOf(5);
-
-        fan.FocusAt((x0 + x1) / 2, (y0 + y1) / 2)!.Value.Should().BeApproximately(4.5, 0.05);
-    }
-
-    [Fact]
-    public void BeyondTheEnds_TheFocusStopsAtTheEndCards()
-    {
-        var fan = Fan(44);
-        var (x0, y0) = fan.AnchorOf(0);
-        var (xn, yn) = fan.AnchorOf(43);
-
-        fan.FocusAt(x0 - 20, y0).Should().Be(0);
-        fan.FocusAt(xn + 20, yn).Should().Be(43);
-    }
-
     [Theory]
     [MemberData(nameof(Canvases))]
-    public void AwayFromTheArc_ThereIsNoFocus(float w, float h)
+    public void AwayFromTheArc_ThePointerMeansNothing(float w, float h)
     {
         var fan = Fan(44, w, h);
         var geometry = fan.Geometry;
 
-        fan.FocusAt(w / 2, geometry.Preview.CentreY).Should().BeNull("the preview is above the arc");
-        fan.FocusAt(w / 2, geometry.ButtonsTop + 20).Should().BeNull("the buttons are under the arc");
-        fan.FocusAt(5, h - 5).Should().BeNull();
+        fan.CardUnder(w / 2, geometry.Preview.CentreY, NoneRisen, null).Should().BeNull("the preview is above the arc");
+        fan.CardUnder(w / 2, geometry.ButtonsTop + 20, NoneRisen, null).Should().BeNull("the buttons are under the arc");
+        fan.CardUnder(5, h - 5, NoneRisen, null).Should().BeNull();
+    }
+
+    // ── One answer at every point ───────────────────────────────────────
+
+    // What the pointer means (the preview, the magnifier and a click) is the card drawn on top there
+    // once the magnifier is on it; where it means none, no card at rest lies.
+    [Theory]
+    [MemberData(nameof(Canvases))]
+    public void EveryPoint_MeansTheCardDrawnOnTopOfItWhenMagnified(float w, float h)
+    {
+        var wrong = new List<string>();
+        for (var count = 1; count <= 60; count++)
+        {
+            var fan = Fan(count, w, h);
+            foreach (var (risen, selected) in States(count))
+                Check(fan, risen, selected, w, h, wrong);
+        }
+        wrong.Should().BeEmpty($"{wrong.Count} points wrong, the first: {string.Join("; ", wrong.Take(5))}");
+    }
+
+    [Theory]
+    [InlineData(806, 720)]
+    [InlineData(1304, 1080)]
+    public void EveryPointOfTheCompactFan_MeansTheCardDrawnOnTopOfIt(float w, float h)
+    {
+        var wrong = new List<string>();
+        for (var count = 1; count <= 60; count++)
+        {
+            var fan = new FanLayout(FanGeometry.Compact(new Box(200, 0, w, h)), [new FanGroup(count)]);
+            foreach (var (risen, selected) in States(count))
+                Check(fan, risen, selected, w + 400, h, wrong);
+        }
+        wrong.Should().BeEmpty($"{wrong.Count} points wrong, the first: {string.Join("; ", wrong.Take(5))}");
+    }
+
+    // Plain; some cards greyed (the rest rise), with several chosen.
+    private static (IReadOnlySet<int> Risen, IReadOnlySet<int>? Selected)[] States(int count) =>
+    [
+        (NoneRisen, null),
+        (Enumerable.Range(0, count).Where(i => i % 3 == 0).ToHashSet(), Enumerable.Range(0, count).Where(i => i % 6 == 0 || i == count / 2).ToHashSet()),
+    ];
+
+    private static void Check(FanLayout fan, IReadOnlySet<int> risen, IReadOnlySet<int>? selected, float w, float h, List<string> wrong)
+    {
+        var rest = fan.Place(null, risen, selected);
+        var magnified = new IReadOnlyList<Placement>[fan.Count];
+        var reached = new HashSet<int>();
+        for (var y = h * 0.5f; y < h; y += 8)
+        for (var x = 0f; x < w; x += 7)
+        {
+            if (fan.CardUnder(x, y, risen, selected) is not int i)
+            {
+                if (FanLayout.HitTest(rest, x, y) is int lies) wrong.Add($"{fan.Count} cards ({x},{y}): none, but card {lies} lies there");
+                continue;
+            }
+            reached.Add(i);
+            var hit = FanLayout.HitTest(magnified[i] ??= fan.Place(i, risen, selected), x, y);
+            if (hit != i) wrong.Add($"{fan.Count} cards ({x},{y}): means {i}, drawn {hit?.ToString() ?? "none"}");
+        }
+        if (reached.Count != fan.Count) wrong.Add($"{fan.Count} cards: only {reached.Count} can be pointed at");
     }
 
     // ── Hit testing ─────────────────────────────────────────────────────
@@ -235,7 +269,7 @@ public class FanLayoutTests
         for (var i = 0; i < fan.Count; i++)
         {
             var (x, y) = fan.AnchorOf(i);
-            fan.FocusAt(x, y)!.Value.Should().BeApproximately(i, 0.001);
+            fan.CardUnder(x, y, NoneRisen, null).Should().Be(i);
             FanLayout.HitTest(fan.Place(i, NoneRisen, null), x, y).Should().Be(i);
         }
     }
@@ -320,7 +354,7 @@ public class FanLayoutTests
                 foreach (var p in fan.Place(i, all, new HashSet<int> { i }).Concat(fan.Place(i, NoneRisen, null)))
                     Corners(p).Should().OnlyContain(c => c.X >= area.X && c.X <= area.Right && c.Y <= h && c.Y >= h * 0.52f, $"{count} cards, focus {i}");
                 var (x, y) = fan.AnchorOf(i);
-                fan.FocusAt(x, y)!.Value.Should().BeApproximately(i, 0.001);
+                fan.CardUnder(x, y, NoneRisen, null).Should().Be(i);
             }
         }
         geometry.Preview.Right.Should().BeLessThanOrEqualTo(area.X, "left of the column: never over the board's targets");
