@@ -324,6 +324,8 @@ public static class LayoutAudit
             var top = box.ContentMarginTop;
             var cw = b.Size.X - left - box.ContentMarginRight;
             var ch = b.Size.Y - top - box.ContentMarginBottom;
+            // A button that trims its word draws no wider than its content.
+            if (b.ClipText || b.TextOverrunBehavior != TextServer.OverrunBehavior.NoTrimming) w = Mathf.Min(w, cw);
             var line = font.GetAscent(size) + font.GetDescent(size);
             var baseline = top + (ch - line) / 2 + font.GetAscent(size);
             var cap = size * (font.ResourcePath.Contains("Marcellus") || (font is FontVariation fv && fv.BaseFont?.ResourcePath.Contains("Marcellus") == true)
