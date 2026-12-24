@@ -740,8 +740,11 @@ public partial class CardNode : Control
         while (_name.Size.X > 1 && _name.GetLineCount() > lines && size > 8)
             _name.AddThemeFontSizeOverride("font_size", --size);
         var minimum = new Vector2(0, Mathf.Ceil(lines * font.GetHeight(size)));
-        if (oldSize != size || _name.CustomMinimumSize != minimum) MarkFaceDirty();
+        var changed = oldSize != size || _name.CustomMinimumSize != minimum;
+        if (changed) MarkFaceDirty();
         _name.CustomMinimumSize = minimum;
+        // A second line, or a smaller name, changes what the preview's frame has to hold.
+        if (changed && _preview && !_art.Visible) FitPreviewText();
     }
 
     // Which parts of the painted frame show: the name bar and art always; the type bar on a modal
@@ -1304,6 +1307,13 @@ public partial class CardNode : Control
         _compact.Visible = face.IsHidden;
         _body.Texture = face.IsHidden ? Paints.CardBack(Canonical, Tokens.FrameRadius / Canonical.X)
             : Paints.FrameBody(printed.Tint, new Vector2(Canonical.X, FrameHeight));
+        // The preview's frame height counts the name bar. Clipped, the label's minimum height is the
+        // one FitName gives it, not what autowrap reports before the label has its width.
+        if (_preview)
+        {
+            _name.ClipText = true;
+            _name.CustomMinimumSize = new Vector2(0, Mathf.Ceil(_name.GetThemeFont("font").GetHeight(_nameSize)));
+        }
         UpdateFrameParts();
         UpdateArtWindow();
         CallDeferred(MethodName.FitName); // after the cost pips have their size
