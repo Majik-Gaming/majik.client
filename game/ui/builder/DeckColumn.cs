@@ -22,6 +22,8 @@ public partial class DeckColumn : VBoxContainer
     private readonly Dictionary<(string Section, string Name), Row> _rows = new();
     private readonly Dictionary<string, Label> _titles = new();
     private DeckBuilderModel _model = null!;
+    private Control? _reveal;
+    private int _revealIn;
 
     public event Action? ChangeCommander;
 
@@ -44,7 +46,7 @@ public partial class DeckColumn : VBoxContainer
         AddChild(foot);
     }
 
-    public void Bind(DeckBuilderModel model) => _model = model;
+    public void Use(DeckBuilderModel model) => _model = model;
 
     /// <summary>The controls the keyboard stops at, one a row, in order.</summary>
     public IReadOnlyList<Control> Stops => _list.GetChildren().OfType<Row>().Select(r => r.Stop).ToList();
@@ -72,6 +74,9 @@ public partial class DeckColumn : VBoxContainer
             label.QueueFree();
         }
 
+        // The one card just added or counted up is scrolled to, so the player sees it went in.
+        var had = _rows.Count > 0;
+        var grown = new List<Row>();
         var index = 0;
         foreach (var section in sections)
         {
@@ -90,10 +95,12 @@ public partial class DeckColumn : VBoxContainer
                     row = _rows[key] = new Row(this, section.Title, line.Name);
                     _list.AddChild(row);
                 }
+                if (line.Count > row.Copies) grown.Add(row);
                 row.Show(line);
                 _list.MoveChild(row, index++);
             }
         }
+        if (had && grown is [var added]) (_reveal, _revealIn) = (added, 2);
         if (_none.GetParent() == null) _list.AddChild(_none);
         _none.Text = sections.Count == 0 ? BuilderCopy.ChooseCommander : "";
         _none.Visible = sections.Count == 0;
@@ -104,6 +111,14 @@ public partial class DeckColumn : VBoxContainer
             var next = rows.FirstOrDefault(r => r.GetIndex() >= at) ?? rows.LastOrDefault();
             next?.Stop.CallDeferred(Control.MethodName.GrabFocus);
         }
+    }
+
+    // Two frames on: the list and then the scroll bar have their new sizes.
+    public override void _Process(double delta)
+    {
+        if (_reveal == null || --_revealIn > 0) return;
+        if (IsInstanceValid(_reveal) && _reveal.IsInsideTree()) _scroll.EnsureControlVisible(_reveal);
+        _reveal = null;
     }
 
     private void Move(Row from, int step)
@@ -123,6 +138,8 @@ public partial class DeckColumn : VBoxContainer
         private readonly ManaPips _cost = new() { PipSize = Tokens.BuilderPip };
         private readonly Label _problem = UiKit.Label("", V.Warning, wrap: true);
         private int _copies;
+
+        public int Copies => _copies;
 
         public Control Stop => (Control?)_box ?? _name!;
 

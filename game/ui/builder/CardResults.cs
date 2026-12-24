@@ -105,7 +105,7 @@ public partial class CardResults : Control
             row.Position = new Vector2(0, i * Tokens.BuilderRow);
             row.Size = new Vector2(width, Tokens.BuilderRow - 2);
             var name = _names[_first + i];
-            if (rebind || row.Card != name) row.Bind(name, _card(name), _copies(name));
+            if (rebind || row.Card != name) row.Fill(name, _card(name), _copies(name));
             row.SetPressedNoSignal(HasFocus() && _first + i == _selected);
         }
     }
@@ -202,7 +202,7 @@ public partial class CardRow : Button
         AddChild(Margin(row, 14, 0, 14, 0).Full());
     }
 
-    public void Bind(string name, IndexedCard? card, int copies)
+    public void Fill(string name, IndexedCard? card, int copies)
     {
         Card = name;
         SetMeta("label", "Card " + name);

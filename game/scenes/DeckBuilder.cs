@@ -115,7 +115,7 @@ public partial class DeckBuilder : Control
         var left = VBox(10, _chooser, _search, HBox(12, _found, _retryCards, _cardsHint), _results).Expand(true, true);
 
         _deck = new DeckColumn().MinSize(Tokens.BuilderDeckWidth, 0);
-        _deck.Bind(_model);
+        _deck.Use(_model);
         _deck.ChangeCommander += () =>
         {
             _model.ChangeCommander();
