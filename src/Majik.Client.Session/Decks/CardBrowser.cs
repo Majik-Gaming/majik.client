@@ -15,7 +15,10 @@ public sealed record CardQuery(string Text = "", IReadOnlySet<string>? Among = n
 
 /// <summary>What the index keeps of a card besides its words.</summary>
 /// <param name="ColorIdentity">CR 903.4, letters in WUBRG order.</param>
-public sealed record IndexedCard(string Name, int ManaValue, string ColorIdentity, bool CanBeCommander);
+/// <param name="TypeLine">The type line of its first face.</param>
+/// <param name="ManaCost">The mana cost of its first face; empty when it has none.</param>
+public sealed record IndexedCard(string Name, int ManaValue, string ColorIdentity, bool CanBeCommander,
+    string TypeLine = "", string ManaCost = "");
 
 /// <summary>
 /// The deck builder's search over the card pool: names, type lines and the rules text of every
@@ -109,7 +112,10 @@ public sealed partial class CardBrowser
         var text = row.Faces.Count > 0 ? string.Join('\n', row.Faces.Select(f => f.OracleText)) : row.OracleText;
         var name = CardNames.Fold(row.Name);
         var identity = new string("WUBRG".Where(c => row.ColorIdentity.Contains(c, StringComparison.Ordinal)).ToArray());
-        return new Entry(new IndexedCard(row.Name, row.Cmc ?? 0, identity, DeckValidator.CanBeCommander(row)),
+        var typeLine = (row.TypeLine ?? "").Split(" // ")[0];
+        var cost = row.ManaCost is { Length: > 0 } whole ? whole.Split(" // ")[0]
+            : row.Faces.Count > 0 ? row.Faces[0].ManaCost ?? "" : "";
+        return new Entry(new IndexedCard(row.Name, row.Cmc ?? 0, identity, DeckValidator.CanBeCommander(row), typeLine, cost),
             $"{name}\n{CardNames.Fold($"{row.TypeLine}\n{text}")}", name.Length);
     }
 

@@ -1,0 +1,323 @@
+using Godot;
+using Majik.Client.Game.Autoload;
+using Majik.Client.Game.Theme;
+using Majik.Client.Game.Ui;
+using Majik.Client.Game.Ui.Builder;
+using Majik.Client.Session;
+using Majik.Client.Session.Decks;
+using Majik.Client.Ui.Decks;
+using static Majik.Client.Game.Theme.UiKit;
+using V = Majik.Client.Game.Theme.NightglassTheme.V;
+
+namespace Majik.Client.Game.Scenes;
+
+/// <summary>
+/// The deck builder (Commander, one commander): the cards that work and fit on the left, the deck
+/// in the middle, the card rested on and the engine's verdict on the right. All of it is
+/// <see cref="DeckBuilderModel"/>'s; this draws it and passes on what the player does. The deck
+/// saves itself, and nothing is lost by leaving or closing the window: a write that fails is said,
+/// and leaving then asks.
+/// </summary>
+public partial class DeckBuilder : Control
+{
+    private DeckBuilderModel _model = null!;
+    private LineEdit _search = null!;
+    private CardResults _results = null!;
+    private DeckColumn _deck = null!;
+    private CardSide _side = null!;
+    private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
+    private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
+    private Control _chooser = null!;
+    private int _version = -1, _resultsVersion = -1, _resultsQuestion = -1;
+    private MatchFormat _formatBefore = MatchFormat.Commander;
+
+    /// <summary>Debug (gallery): the engine's answers by script, so pictures do not change as cards
+    /// are proved. Null = the engine's.</summary>
+    public static Func<IBuilderEngine>? ScriptedEngine { get; set; }
+
+    /// <summary>Debug (gallery): how a deck is written, to show a write that fails.</summary>
+    public static Func<SavedDeck, SavedDeck?, SavedDeck>? ScriptedSave { get; set; }
+
+    private static SessionHost Host => SessionHost.Instance;
+
+    /// <summary>Debug (gallery, scenarios).</summary>
+    public DeckBuilderModel Model => _model;
+
+    /// <summary>Debug (scenarios): everything asked for has arrived and is drawn.</summary>
+    public bool Settled => _model.ResultsState != ResultsState.Loading && !_model.Searching && !_model.Resting
+        && _model.Verdict.State != VerdictState.Checking && _version == _model.Version && _resultsVersion == _model.ResultsVersion;
+
+    /// <summary>Debug (scenarios): the rows the card list holds.</summary>
+    public int RowsAlive => _results.RowsAlive;
+
+    /// <summary>Debug (gallery): as typing in the search box.</summary>
+    public void DebugSearch(string text)
+    {
+        _search.Text = text;
+        _model.Search(text);
+    }
+
+    public override void _Ready()
+    {
+        // The builder is for a Commander game: deck select has that format when it is left with a
+        // deck, and the one it had when nothing was built.
+        var format = MatchFormat.Commander;
+        (_formatBefore, Host.Format) = (Host.Format, format);
+        _model = new DeckBuilderModel(Host.Library, Host.Library.Find(Host.BuilderDeck), SavedDeckOffer.Seats(format, Host.TableSize),
+            ScriptedEngine?.Invoke() ?? new BuilderEngine(), TimeProvider.System, ScriptedSave);
+
+        AddChild(new TableBackground(Tokens.TableCentre, 0.5f, 0.4f).Full());
+
+        _back = Button("‹  " + BuilderCopy.Back, V.Secondary, () => Leave(ToDeckSelect), 44);
+        _back.SetMeta("label", BuilderCopy.Back);
+        _name = Label("", V.ModalTitle).Expand();
+        _name.ClipText = true;
+        _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _players = Label(BuilderCopy.Title(_model.Seats), V.Eyebrow);
+        _status = Label("", V.Muted, HorizontalAlignment.Right);
+        _retrySave = Button(BuilderCopy.TryAgain, V.Secondary, () => _model.Retry(), 44);
+        _retrySave.Visible = false;
+        _retrySave.SetMeta("label", "Save again");
+        var header = HBox(16, _back, _name, _players, _status, _retrySave);
+
+        _notice = Label("", V.Warning, wrap: true);
+
+        _prompt = Label(BuilderCopy.ChooseCommander, V.Heading);
+        _promptHint = Label(BuilderCopy.ChooseCommanderHint, V.Sub, wrap: true);
+        _keep = Button(BuilderCopy.KeepCommander, V.Secondary, () => _model.CancelCommanderChange(), 44);
+        _chooser = HBox(12, VBox(2, _prompt, _promptHint).Expand(), _keep);
+        _search = new LineEdit { ClearButtonEnabled = true, MaxLength = 500 }.MinSize(0, 44).Expand();
+        _search.SetMeta("label", "Search cards");
+        _search.TextChanged += text => _model.Search(text);
+        _search.GuiInput += e =>
+        {
+            if (e is InputEventKey { Pressed: true, Keycode: Key.Down or Key.Enter or Key.KpEnter })
+            {
+                _results.GrabFocus();
+                _search.AcceptEvent();
+            }
+        };
+        _found = Label("", V.Small).Expand();
+        _found.ClipText = true;
+        _found.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _retryCards = Button(BuilderCopy.TryAgain, V.Secondary, () => _model.Retry(), 44);
+        _retryCards.Visible = false;
+        _results = new CardResults().Expand(true, true);
+        _results.SetSources(name => _model.Cards?.Find(name), name => _model.Copies(name));
+        _results.Chosen += Choose;
+        _results.Removed += name => { if (!_model.ChoosingCommander) _model.RemoveOne(name); };
+        _results.Pointed += name => _model.Point(name);
+        _results.BackToSearch += typed =>
+        {
+            _search.GrabFocus();
+            _search.CaretColumn = _search.Text.Length;
+            if (typed == null) return;
+            _search.InsertTextAtCaret(typed);
+            _model.Search(_search.Text);
+        };
+        _cardsHint = Label(BuilderCopy.CardsHint, V.Small);
+        var left = VBox(10, _chooser, _search, HBox(12, _found, _retryCards, _cardsHint), _results).Expand(true, true);
+
+        _deck = new DeckColumn().MinSize(Tokens.BuilderDeckWidth, 0);
+        _deck.Use(_model);
+        _deck.ChangeCommander += () =>
+        {
+            _model.ChangeCommander();
+            _search.Text = "";
+            _search.GrabFocus();
+        };
+        _deck.Pointed += name => _model.Point(name);
+
+        _side = new CardSide(() => Leave(ToDeckSelect)).MinSize(Tokens.BuilderSideWidth, 0);
+        _side.Done.SetMeta("label", BuilderCopy.Done);
+
+        var columns = HBox(Tokens.BuilderGap, left, _deck, _side).Expand(true, true);
+        AddChild(Margin(VBox(10, header, _notice, columns), Tokens.BuilderMargin, 14, Tokens.BuilderMargin, 16).Full());
+        Apply();
+        _search.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    public override void _Process(double delta)
+    {
+        _model.Tick();
+        if (_model.ResultsVersion != _resultsVersion)
+        {
+            _resultsVersion = _model.ResultsVersion;
+            _results.Show(_model.Results, EmptyText(), keep: _model.ResultsQuestion == _resultsQuestion);
+            _resultsQuestion = _model.ResultsQuestion;
+            _version = -1;
+        }
+        if (_model.Version != _version) Apply();
+    }
+
+    private string EmptyText() => _model.ResultsState switch
+    {
+        ResultsState.Loading => BuilderCopy.Loading,
+        ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
+        _ => $"{BuilderCopy.NoResults}\n{(_model.ChoosingCommander ? BuilderCopy.NoCommanderResultsWhy : BuilderCopy.NoResultsWhy)}",
+    };
+
+    private void Apply()
+    {
+        _version = _model.Version;
+        var choosing = _model.ChoosingCommander;
+        _chooser.Visible = choosing;
+        _keep.Visible = _model.CanKeepCommander;
+        _cardsHint.Text = choosing ? BuilderCopy.CommanderCardsHint : BuilderCopy.CardsHint;
+        _search.PlaceholderText = choosing ? BuilderCopy.SearchCommanders : BuilderCopy.SearchCards;
+        _name.Text = _model.Deck.Name.Length > 0 ? _model.Deck.Name : BuilderCopy.NewDeck;
+        _status.Text = _model.SaveError is { } why ? $"{BuilderCopy.NotSaved}: {why}"
+            : _model.Unsaved ? BuilderCopy.Saving
+            : _model.HasFile ? BuilderCopy.Saved : BuilderCopy.NotSavedYet;
+        _status.ThemeTypeVariation = _model.SaveError != null ? V.Warning : V.Muted;
+        // A failed write's words wrap in a fixed width; the other states are one short word.
+        _status.AutowrapMode = _model.SaveError != null ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+        _status.CustomMinimumSize = new Vector2(_model.SaveError != null ? Tokens.BuilderStatusWidth : 0, 0);
+        _status.TooltipText = _model.SaveError ?? "";
+        _status.MouseFilter = _model.SaveError != null ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        _retrySave.Visible = _model.SaveError != null;
+        _notice.Text = _model.Notice ?? "";
+        _notice.Visible = _model.Notice != null;
+        _found.Text = _model.ResultsState switch
+        {
+            ResultsState.Loading => BuilderCopy.Loading,
+            ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
+            _ when _model.ResultsFailure != null => BuilderCopy.ChecksStopped(_model.ResultsFailure),
+            _ when _model.Confirming => $"{(choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count))} · {BuilderCopy.Confirming}",
+            _ => choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count),
+        };
+        _found.TooltipText = _found.Text;
+        _retryCards.Visible = _model.ResultsFailure != null;
+        _results.Refresh();
+        _deck.Refresh();
+        _side.ShowCard(_model.Previewed);
+        _side.ShowVerdict(_model.Verdict);
+        LinkTabRing();
+    }
+
+    private void Choose(string name)
+    {
+        if (_model.ChoosingCommander)
+        {
+            _model.ChooseCommander(name);
+            _search.Text = "";
+            _search.CallDeferred(Control.MethodName.GrabFocus);
+        }
+        else _model.Add(name);
+    }
+
+    // Tab: back, the chooser's button, search, the cards, the deck (one stop), the reasons, Done.
+    private void LinkTabRing()
+    {
+        if (!IsInsideTree()) return;
+        var stops = _deck.Stops;
+        var owner = GetViewport().GuiGetFocusOwner();
+        var deckStop = owner != null && stops.Contains(owner) ? owner : stops.FirstOrDefault();
+        var ring = new List<Control> { _back, _retrySave, _keep, _search, _retryCards, _results };
+        if (deckStop != null) ring.Add(deckStop);
+        ring.Add(_side.Reasons);
+        ring.Add(_side.Done);
+        ring.RemoveAll(c => !c.IsVisibleInTree() || c.FocusMode == FocusModeEnum.None);
+        for (var i = 0; i < ring.Count; i++)
+        {
+            ring[i].FocusNext = ring[i].GetPathTo(ring[(i + 1) % ring.Count]);
+            ring[i].FocusPrevious = ring[i].GetPathTo(ring[(i - 1 + ring.Count) % ring.Count]);
+        }
+        foreach (var stop in stops.Where(s => s != deckStop))
+        {
+            stop.FocusNext = stop.GetPathTo(_side.Reasons.FocusMode == FocusModeEnum.None ? _side.Done : _side.Reasons);
+            stop.FocusPrevious = stop.GetPathTo(_results);
+        }
+    }
+
+    private void ToDeckSelect()
+    {
+        // The deck just built is the one chosen for you; any bot can be given it there.
+        if (_model.HasFile) Host.ChosenSaved = _model.Deck.Id;
+        else Host.Format = _formatBefore;
+        Host.GoTo(Screens.DeckSelect);
+    }
+
+    /// <summary>Write what is unwritten, then <paramref name="go"/>; when the write fails, ask
+    /// first.</summary>
+    private void Leave(Action go)
+    {
+        if (WriteNow())
+        {
+            go();
+            return;
+        }
+        if (Modal() != null) return;
+        var modal = new ModalShell().Set(BuilderCopy.NotSaved, BuilderCopy.LeaveTitle);
+        modal.PanelWidth = 560;
+        modal.Body.AddChild(Label(_model.SaveError ?? "", V.Sub, wrap: true));
+        modal.AddButton(BuilderCopy.Stay, V.Secondary, modal.Close);
+        modal.AddButton(BuilderCopy.Leave, V.Primary, () =>
+        {
+            modal.Close();
+            _abandoned = true;
+            go();
+        });
+        AddChild(modal);
+        modal.FocusFirstButton();
+    }
+
+    private bool _abandoned;
+
+    private ModalShell? Modal() => GetChildren().OfType<ModalShell>().LastOrDefault(m => !m.IsQueuedForDeletion() && !m.HasMeta(ModalShell.ClosingMeta));
+
+    /// <summary>Write everything done so far, a count still being typed included. False when it
+    /// could not be written.</summary>
+    public bool WriteNow()
+    {
+        _deck.CommitTyped();
+        return _model.Flush();
+    }
+
+    /// <summary>The window is closing. False when the deck cannot be written: the player is asked,
+    /// and <paramref name="quit"/> runs if they leave anyway.</summary>
+    public bool MayQuit(Action quit)
+    {
+        if (_abandoned || WriteNow()) return true;
+        Leave(quit);
+        return false;
+    }
+
+    // Whatever takes the screen away, what was done is written.
+    public override void _ExitTree()
+    {
+        if (!_abandoned) _model.Flush();
+        _model.Dispose();
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true } key) return;
+        var modal = Modal();
+        if (key.Keycode == Key.Escape)
+        {
+            if (modal != null) modal.Close();
+            else if (_deck.GiveUpTyping()) { }
+            else if (_search.Text.Length > 0)
+            {
+                _search.Text = "";
+                _model.Search("");
+                _search.GrabFocus();
+            }
+            else if (_model.CanKeepCommander) _model.CancelCommanderChange();
+            else Leave(ToDeckSelect);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (modal == null && key.Keycode == Key.F && key.CtrlPressed)
+        {
+            _search.GrabFocus();
+            _search.SelectAll();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (key.Keycode == Key.Tab && modal != null && GetViewport().GuiGetFocusOwner() is { } owner && !modal.IsAncestorOf(owner))
+        {
+            modal.FocusWrap(!key.ShiftPressed);
+            GetViewport().SetInputAsHandled();
+        }
+    }
+}

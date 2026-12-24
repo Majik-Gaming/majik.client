@@ -62,6 +62,7 @@ public static class NightglassTheme
         public const string ChipSmall = "ChipSmallButton";
         public const string Destructive = "DestructiveButton";
         public const string Icon = "IconButton";
+        public const string Count = "CountLineEdit";
         public const string StopNowYours = "StopNowYoursToggle";
         public const string StopNowTheirs = "StopNowTheirsToggle";
         public const string LifeRing = "LifeRingButton";
@@ -226,6 +227,15 @@ public static class NightglassTheme
         t.SetColor("font_placeholder_color", "LineEdit", TextMuted);
         t.SetColor("caret_color", "LineEdit", Brass);
         t.SetFontSize("font_size", "LineEdit", 14);
+
+        // A small number typed in a row (the deck builder's count of a card).
+        var count = Box(ButtonSurface, BrassLine, 1, 10);
+        count.ContentMarginLeft = count.ContentMarginRight = 6;
+        count.ContentMarginTop = count.ContentMarginBottom = 4;
+        t.SetTypeVariation(V.Count, "LineEdit");
+        t.SetStylebox("normal", V.Count, count);
+        t.SetStylebox("read_only", V.Count, count);
+        t.SetStylebox("focus", V.Count, FocusRing(10));
 
         // Several lines (the deck list paste box, #185): the same field with square corners.
         var box = Box(ButtonSurface, BrassLine, 1, 14);

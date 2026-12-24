@@ -114,24 +114,25 @@ public sealed class PoolAnswers
         lock (_gate) table.Cards = cards;
     }
 
-    /// <summary>The cards a Commander deck with this commander may not hold, each with the engine's
-    /// reason: one deck check of the whole pool, one copy each, the commander marked. Null for no
-    /// commander yet. That answer and the newest commander's are kept; one is some 25,000 messages
+    /// <summary>The cards a Commander deck with this commander, or this pair (CR 702.124: their
+    /// colours count together), may not hold, each with the engine's reason: one deck check of the
+    /// whole pool, one copy each, the commanders marked. None for no commander yet. That answer and the newest commander's are kept; one is some 25,000 messages
     /// (7 to 9 MB), too much to keep for every commander looked at.</summary>
-    public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(string? commander)
+    public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(params IReadOnlyList<string> commanders)
     {
-        var key = commander ?? "";
+        ArgumentNullException.ThrowIfNull(commanders);
+        var key = string.Join('\n', commanders);
         lock (_gate)
         {
             if (_notAllowed.TryGetValue(key, out var known) && !known.IsFaulted) return known;
             foreach (var older in _notAllowed.Keys.Where(k => k.Length > 0).ToList()) _notAllowed.Remove(older);
-            return _notAllowed[key] = Below(() => NotAllowed(commander));
+            return _notAllowed[key] = Below(() => NotAllowed(commanders));
         }
     }
 
-    private IReadOnlyDictionary<string, string> NotAllowed(string? commander)
+    private IReadOnlyDictionary<string, string> NotAllowed(IReadOnlyList<string> commanders)
     {
-        var deck = _pool().Select(n => new DeckListEntry(n, 1, string.Equals(n, commander, StringComparison.OrdinalIgnoreCase))).ToList();
+        var deck = _pool().Select(n => new DeckListEntry(n, 1, commanders.Contains(n, StringComparer.OrdinalIgnoreCase))).ToList();
         var not = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var problem in DeckValidator.Check(deck, [], MatchFormat.Commander.Engine, CardPool.Value))
         {

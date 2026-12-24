@@ -15,6 +15,8 @@
   tools/click-games.ps1                                   # Yawg vs Burn, both seats, seeds 1-5
   tools/click-games.ps1 -Decks Yawg,Burn,Prowess -Seeds 3 -Parallel 3
   tools/click-games.ps1 -Import tools/sample-decks/burn-moxfield.txt   # your seat plays the pasted list
+  # your seat plays a saved deck of that folder, and so does the first of three bots:
+  tools/click-games.ps1 -DecksDir <folder> -Saved 'My deck' -BotDecks 'My deck;TasigurValue;AureliaAggro' -Format commander -Seats 4 -Seeds 1 -TimeoutS 600
   tools/click-games.ps1 -Decks AureliaAggro,TasigurValue -Format commander -Seeds 1   # the Commander decks
   tools/click-games.ps1 -Decks AureliaAggro,TasigurValue -Format commander -Seats 4 -Seeds 1 -TimeoutS 600   # three bots
 #>
@@ -30,6 +32,12 @@ param(
     [int]$Parallel = 2,
     # A deck list file (#185): imported on deck select by clicks and typing, played against each of -Decks.
     [string]$Import,
+    # The folder of saved decks the games read, never the player's own in an automated run.
+    [string]$DecksDir,
+    # A saved deck's name your seat plays (the whole name, commas and all), in place of -Decks.
+    [string]$Saved,
+    # The bot seats' decks, one a seat, split by ';' (Autoplay --bot), in place of the pairing or the mix.
+    [string]$BotDecks,
     # The game's format id, chosen on deck select by clicks (#183, Autoplay --format): `commander` for the
     # Commander decks. Empty: the screen's own default (Modern).
     [string]$Format,
@@ -56,8 +64,9 @@ $out = Join-Path $repo 'artifacts\click-games'
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $list = if ($Import) { (Resolve-Path $Import).Path } else { $null }
-$games = foreach ($a in $(if ($list) { @('imported') } else { $Decks })) {
-    foreach ($b in $(if ($Seats -gt 2) { @('mix') } else { $Decks })) {
+$folder = if ($DecksDir) { (Resolve-Path $DecksDir).Path } else { $null }
+$games = foreach ($a in $(if ($list) { @('imported') } elseif ($Saved) { @('saved') } else { $Decks })) {
+    foreach ($b in $(if ($Seats -gt 2 -or $BotDecks) { @('mix') } else { $Decks })) {
         if ($a -eq $b -and $Decks.Count -gt 1) { continue }
         foreach ($s in $FirstSeed..($FirstSeed + $Seeds - 1)) { [pscustomobject]@{ Deck = $a; Bot = $b; Seed = $s } }
     }
@@ -70,11 +79,14 @@ $results = $games | ForEach-Object -ThrottleLimit $Parallel -Parallel {
     $name = "$($g.Deck)-vs-$($g.Bot)-s$($g.Seed)".ToLower()
     $log = Join-Path $using:out "$name.log"
     $t = [Diagnostics.Stopwatch]::StartNew()
-    $mine = if ($using:list) { "--import=$($using:list)" } else { "--deck=$($g.Deck)" }
+    $mine = if ($using:list) { "--import=$($using:list)" } elseif ($using:Saved) { "--deck=$($using:Saved)" } else { "--deck=$($g.Deck)" }
+    $own = @(if ($using:folder) { "--decks-dir=$($using:folder)" })
     $fmt = @(if ($using:Format) { "--format=$($using:Format)" })
-    $table = @(if ($using:Seats -gt 2) { "--seats=$($using:Seats)", '--spread-attacks', '--table-log' } else { "--bot=$($g.Bot)" })
+    $table = @(if ($using:Seats -gt 2) { "--seats=$($using:Seats)", '--spread-attacks', '--table-log' })
+    if ($using:BotDecks) { $table += "--bot=$($using:BotDecks)" }
+    elseif ($using:Seats -le 2) { $table += "--bot=$($g.Bot)" }
     & $using:launcher hidden -- $using:godot --audio-driver Dummy --path (Join-Path $using:repo 'game') -- `
-        --autoplay "--clicks=$($using:Via)" "--policy=$($using:Policy)" --offline "--seed=$($g.Seed)" $mine @table @fmt `
+        --autoplay "--clicks=$($using:Via)" "--policy=$($using:Policy)" --offline "--seed=$($g.Seed)" $mine @table @fmt @own `
         "--resolution=$($using:Resolution)" "--timeout-s=$($using:TimeoutS)" "--audit=$(Join-Path $using:out $name)" *> $log
     $code = $LASTEXITCODE
     $lines = Get-Content $log -ErrorAction SilentlyContinue
