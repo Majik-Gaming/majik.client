@@ -658,14 +658,23 @@ public partial class FanView : Control
             _preview.Visible = false;
             return;
         }
-        var face = _slots[i].Face;
+        Preview(_slots[i].Face, !_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer);
+    }
+
+    private void Preview(CardFace face, CardGlow glow)
+    {
         // A long rules text may grow the painted frame a little; it is then scaled to fit.
         _preview.PreviewMaxHeight = CardNode.Canonical.Y * 1.4f;
         _preview.SetFace(face);
-        _preview.SetLook(!_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer, false);
+        _preview.SetLook(glow, false);
         _preview.Visible = true;
         PlacePreview();
     }
+
+#if DEBUG
+    /// <summary>Preview any card as if the fan held it (the preview sweep).</summary>
+    public void DebugPreview(CardFace face) => Preview(face, CardGlow.None);
+#endif
 
     private void PlacePreview()
     {
