@@ -119,7 +119,7 @@ public sealed class DeckSaveTests : IDisposable
 
         var mine = library.Save(was, was);
 
-        mine.Name.Should().Be(new string('a', DeckLibrary.MaxNameLength - 2) + " 2");
+        mine.Name.Should().Be(new string('a', DeckLibrary.MaxNameLength - 3) + "… 2");
     }
 
     [Fact]

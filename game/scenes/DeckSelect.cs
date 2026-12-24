@@ -694,6 +694,32 @@ public partial class DeckSelect : Control
     {
         modal.AddButton("Rename", V.Secondary, () => { modal.Close(); OpenRename(id); });
         modal.AddButton("Delete", V.Secondary, () => { modal.Close(); OpenDelete(id); });
+        modal.AddButton(BuilderCopy.Duplicate, V.Secondary, () =>
+        {
+            modal.Close();
+            if (Host.Library.Find(id) is { } deck) Copy(deck);
+            _viewList.CallDeferred(Control.MethodName.GrabFocus);
+        });
+        AddCopyText(modal, () => Host.Library.Find(id));
+    }
+
+    // A second deck with the same cards, listed and chosen.
+    private void Copy(SavedDeck deck)
+    {
+        SavedDeck? copy = null;
+        Change(() => copy = Host.Library.Duplicate(deck));
+        if (copy != null) ChooseSaved(copy.Id);
+    }
+
+    private static void AddCopyText(ModalShell modal, Func<SavedDeck?> deck)
+    {
+        Button? button = null;
+        button = modal.AddButton(BuilderCopy.CopyText, V.Secondary, () =>
+        {
+            if (deck() is not { } held) return;
+            ClipboardText.Copy(DeckListWriter.Write(held));
+            button!.Text = BuilderCopy.CopiedText;
+        });
     }
 
     private void OpenRename(string id)
@@ -1055,7 +1081,7 @@ public partial class DeckSelect : Control
     private void ShowSavedList(SavedDeck deck)
     {
         var modal = new ModalShell();
-        modal.PanelWidth = 560;
+        modal.PanelWidth = Tokens.SavedListWidth;
         var summary = _summaries.GetValueOrDefault(DeckKey.Saved(deck.Id));
         modal.Set("Deck list", deck.Name, summary?.CountsLine ?? "");
         var lines = (summary?.Entries.Select(e => Line(e.Count, e.Name)) ?? deck.Main.Select(l => Line(l.Count, l.Name))).ToList();
@@ -1103,6 +1129,17 @@ public partial class DeckSelect : Control
         scroll.AddChild(Margin(list, 0, 0, 12, 0).Expand());
         modal.Body.AddChild(scroll);
         modal.AddButton("Close", V.Secondary, modal.Close);
+        // The builder makes Commander decks only.
+        if (!ForOnline && BuiltInDecks.AllCommanderNames.Contains(deck))
+        {
+            modal.AddButton(BuilderCopy.ChangeACopy, V.Secondary, () =>
+            {
+                modal.Close();
+                SavedDeck? copy = null;
+                Change(() => copy = Host.Library.Duplicate(BuiltInDecks.AsSaved(deck)));
+                if (copy != null) OpenBuilder(copy.Id);
+            });
+        }
         AddChild(modal);
         modal.FocusFirstButton();
     }

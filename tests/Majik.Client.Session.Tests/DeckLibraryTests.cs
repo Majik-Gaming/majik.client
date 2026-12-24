@@ -228,7 +228,9 @@ public sealed class DeckLibraryTests : IDisposable
     {
         DeckName.Clean(written).Should().Be(name);
         DeckImport.Check($"About\nName {written.ReplaceLineEndings(" ")}\n\nDeck\n60 Mountain").Name
-            .Should().Be(name.Length == 0 ? DeckImport.DefaultName : name);
+            .Should().Be(name.Length == 0 ? DeckImport.DefaultName
+                // A list's name that does not fit says so.
+                : DeckName.Clean(written, int.MaxValue).Length > DeckLibrary.MaxNameLength ? name[..39] + "…" : name);
     }
 
     // What the import box lets through is what a file may hold: nothing saved is unreadable later.

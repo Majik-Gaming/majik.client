@@ -550,7 +550,8 @@ public static class Tokens
     public const int BuilderRow = 46, BuilderScrollBar = 12;   // a row is hit at least 44 tall
     public const int BuilderCountWidth = 52, BuilderCountHeight = 32, BuilderPip = 16;
     public const int BuilderChipWidth = 30;     // a filter button, hit at least 44 tall
-    public const int BuilderStatusWidth = 340;  // a failed write's words, the rest in the tooltip
+    public const int BuilderCopyWidth = 150;    // "Copy as text" and "Copied" alike
+    public const int SavedListWidth = 900;      // a saved deck's list with its five buttons
     public const int DeckPip = 18;              // mockup .pip 18 px
     public const int DeckNameSize = 20;         // mockup .deck h3 Marcellus 20
     public const int DeckDescriptionLines = 3;

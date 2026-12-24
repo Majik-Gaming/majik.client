@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Majik.Bot.Decks;
 using Majik.Bot.Decks.Commander;
+using Majik.Client.Session.Decks;
 using Majik.Core.Api;
 using Majik.Core.CardData;
 using Majik.Core.Cards;
@@ -60,6 +61,16 @@ public static class BuiltInDecks
     /// Commander deck has none, CR 903.5e).</summary>
     public static IReadOnlyList<string> GetSideboardNames(string deckName) =>
         CommanderDeck(deckName) != null ? [] : BotDeckCatalog.GetSideboard(deckName);
+
+    /// <summary>A built-in Commander deck as a saved deck would hold it, under the pool's names, to
+    /// copy from; the engine's own list is not touched.</summary>
+    public static SavedDeck AsSaved(string deckName)
+    {
+        var commanders = GetCommanderNames(deckName).Select(n => CardNames.Resolve(n) ?? n).ToList();
+        var main = GetCardNames(deckName).Select(n => CardNames.Resolve(n) ?? n)
+            .GroupBy(n => n, StringComparer.Ordinal).Select(g => new DeckListLine(g.Count(), g.Key)).ToList();
+        return new SavedDeck("", Label(deckName), MatchFormat.Commander.Id, commanders, main, []);
+    }
 
     /// <summary>What the engine says is left of the deck once refused cards are taken out
     /// (engine #4886), computed once per deck.</summary>
