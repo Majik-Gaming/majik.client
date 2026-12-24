@@ -218,6 +218,28 @@ public class GameLogTests
     }
 
     [Fact]
+    public void ALookSaysLook_NotReveal()
+    {
+        // CR 701.20 / 701.25a: looking is not revealing.
+        Visible(("CardRevealedEvent", new { cardId = Guid.NewGuid(), cardName = "Smoldering Crater", playerId = Me, from = "Library", reason = "Surveil", viewerIds = new[] { Me } }))
+            .Should().Equal("You look at Smoldering Crater");
+    }
+
+    [Fact]
+    public void AnotherPlayersLook_NamesNoCardAndSaysLook()
+    {
+        Visible(("CardRevealedEvent", new { cardId = Guid.Empty, cardName = "(hidden)", playerId = Bot, from = "Library", reason = "Surveil", viewerIds = new[] { Bot }, hidden = true }))
+            .Should().Equal("Bot looks at a card");
+    }
+
+    [Fact]
+    public void ALookAtYourHandByAnother_NamesTheLooker()
+    {
+        Visible(("CardRevealedEvent", new { cardId = Guid.NewGuid(), cardName = "Island", playerId = Me, from = "Hand", reason = "Peek", viewerIds = new[] { Bot } }))
+            .Should().Equal("Bot looks at Island");
+    }
+
+    [Fact]
     public void AnAbilityResolvingAfterItsEffects_IsNotSaidAgain()
     {
         var mountain = Guid.NewGuid();

@@ -118,6 +118,9 @@ public static class FanCopy
 
     public const string ChooseACard = "Choose a card";
 
+    /// <summary>Over a pick among cards looked at (CR 701.20e), which is no search.</summary>
+    public static string LookEyebrow(int cards) => cards == 1 ? "You look at 1 card" : $"You look at {cards} cards";
+
     /// <summary>The line under the buttons. Cards only glow when some can be chosen and others not.</summary>
     public static string Hint(int choosable, int total, bool deck = true) =>
         (deck ? "Move along the deck to riffle" : "Move along the cards to riffle") + " · wheel or ← → to step"

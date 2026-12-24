@@ -78,10 +78,20 @@ public class OptionalChoiceTests
         var card = Card("Forest");
         var prompt = PromptClassifier.Classify(Dto(nameof(ChooseLibraryPickCommand)) with
         {
-            Candidates = [card], LibraryView = [card], ChoiceView = new ChoiceViewDto("PickOne", min, 1),
+            Candidates = [card], LibraryView = [card], ChoiceView = new ChoiceViewDto("PickOne", min, 1), SearchedLibraryOf = Make.Me,
         });
 
         (OptionalChoice.Decline(prompt) == OptionalChoice.FindNothing).Should().Be(declinable);
+    }
+
+    [Fact]
+    public void APickAmongCardsLookedAt_IsDeclinedByTakingNothing()
+    {
+        // CR 701.20e: nothing was searched for, so nothing is "found".
+        var card = Card("Forest");
+        var prompt = PromptClassifier.Classify(Dto(nameof(ChooseLibraryPickCommand)) with { Candidates = [card], LibraryView = [card] });
+
+        OptionalChoice.Decline(prompt).Should().Be(OptionalChoice.TakeNothing);
     }
 
     private static PromptModel Optional(string kind, bool cancellable = false)
@@ -93,7 +103,7 @@ public class OptionalChoiceTests
             "YesNo" => Dto([nameof(ChooseYesNoCommand), .. extra]) with { YesNoView = new YesNoViewDto(Grist, SourceCardName: "Grist, the Hunger Tide") },
             "ChoiceYesNo" => Dto([nameof(ChoiceCommand), .. extra]) with { Label = "Pay {2} for Eidolon of the Great Revel?", ChoiceView = new ChoiceViewDto("YesNo", 0, 0) },
             "Reveal" => Dto([nameof(ChooseFromRevealedCommand), .. extra]) with { RevealView = new RevealView([a], new HashSet<Guid> { a.InstanceId }, true, "Put a revealed card into your hand") },
-            "LibraryPick" => Dto([nameof(ChooseLibraryPickCommand), .. extra]) with { Label = "basic land card", Candidates = [a], LibraryView = [a] },
+            "LibraryPick" => Dto([nameof(ChooseLibraryPickCommand), .. extra]) with { Label = "basic land card", Candidates = [a], LibraryView = [a], SearchedLibraryOf = Make.Me },
             "ChoiceUpTo" => Dto([nameof(ChoiceCommand), .. extra]) with
             {
                 Label = "Choose up to one creature", ChoiceView = new ChoiceViewDto("PickN", 0, 1), Candidates = [a],

@@ -27,6 +27,10 @@ public static class RevealCopy
             : $"{Name(notice.PlayerId, nameOf)} reveals from their {zone}";
     }
 
+    /// <summary>Heads the question a look became (no notice of its own): "You look at Bot's hand: choose a card".</summary>
+    public static string Question(RevealNotice look, Guid viewerId, Func<Guid, string?> nameOf) =>
+        $"{Title(look, viewerId, nameOf)}: choose a card";
+
     /// <summary>"1 card" / "5 cards".</summary>
     public static string Sub(RevealNotice notice) => notice.Cards.Count == 1 ? "1 card" : $"{notice.Cards.Count} cards";
 
