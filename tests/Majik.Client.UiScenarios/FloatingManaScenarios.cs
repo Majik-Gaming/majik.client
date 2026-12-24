@@ -21,7 +21,8 @@ public sealed class FloatingManaScenarios(ClientProcess client, ITestOutputHelpe
         app.Mulligan.Keep();
         app.PassUntil(s => s.PromptKind == "Priority" && s.YourTurn && IsMain(s.Phase));
         var forests = app.State.You.Battlefield.Where(c => c.Name == "Forest").Select(c => c.Id).ToList();
-        app.Board.Card("Treasure").Click();
+        // The engine names the token "Treasure Token" (CR 111.4); an older one, "Treasure".
+        app.Board.Card(app.State.You.Battlefield.First(c => c.Name.StartsWith("Treasure", StringComparison.Ordinal)).Name).Click();
         var red = app.Nodes().Single(n => n.Tag is { } t && t.StartsWith("ability:", StringComparison.Ordinal)
             && t.EndsWith("|R", StringComparison.Ordinal)).Tag!;
         app.Modal.Row(red).Click();

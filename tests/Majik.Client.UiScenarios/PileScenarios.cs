@@ -21,8 +21,11 @@ public sealed class PileScenarios(ClientProcess client, ITestOutputHelper output
         app.WaitForPrompt("PayMana");
     }
 
+    // The engine names the token "Treasure Token" (CR 111.4); an older one, "Treasure".
+    private static bool IsTreasure(string? name) => name?.StartsWith("Treasure", StringComparison.Ordinal) == true;
+
     private static List<ScreenNode> Treasures(ClientApp app, bool chosen) => app.Nodes()
-        .Where(n => n.Visible && n.Kind == ScreenNodeKind.Card && n.Zone == "battlefield" && n.Name == "Treasure" && (n.Glow == "Chosen") == chosen)
+        .Where(n => n.Visible && n.Kind == ScreenNodeKind.Card && n.Zone == "battlefield" && IsTreasure(n.Name) && (n.Glow == "Chosen") == chosen)
         .OrderBy(n => n.Rect.X).ToList();
 
     private static void Take(ClientApp app) => app.Board.Card(Treasures(app, chosen: false)[0].Id!.Value).Click();
@@ -55,7 +58,7 @@ public sealed class PileScenarios(ClientProcess client, ITestOutputHelper output
         app.Primary.Click();
         app.WaitForPrompt("Priority");
         app.State.Stack.Should().ContainSingle();
-        app.State.You.Battlefield.Count(c => c.Name == "Treasure").Should().Be(15);
+        app.State.You.Battlefield.Count(c => IsTreasure(c.Name)).Should().Be(15);
     }
 
     // The mouse stays where it is: the split must not slide the pile out from under it.
@@ -111,6 +114,6 @@ public sealed class PileScenarios(ClientProcess client, ITestOutputHelper output
         app.Button("Pay with 5 chosen").Focus();
         app.Keyboard.Enter();
         app.WaitForPrompt("Priority");
-        app.State.You.Battlefield.Count(c => c.Name == "Treasure").Should().Be(15);
+        app.State.You.Battlefield.Count(c => IsTreasure(c.Name)).Should().Be(15);
     }
 }
