@@ -93,6 +93,12 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   the original line. The strict UI driver clicks the permanent and the exact offered menu row.
   An opponent's cancelled hidden cast arrives with no `cardId` and is folded by owner.
   The `GameEnd` reveals are no notice: `RevealNotices.EndReveals` feeds one line on the game-over screen.
+- A look (`CardRevealedEvent` with `viewerIds`) is not a reveal (CR 701.20, 701.25a): the log says "You look at X"
+  / "Bot looks at a card". `RevealNotices` holds its notice until the viewer's next prompt decides it: a prompt
+  showing every card id (scry, surveil, revealed, library pick, card options) replaces the notice
+  (`MatchViewModel.FoldedLook` heads that question as a look); otherwise the notice shows. With no prompt it shows
+  after `RevealNotices.QuestionGrace` (injected `TimeProvider`). A public reveal is never held or dropped.
+  A library pick without `SearchedLibraryOf` is a look (`LibraryPickPrompt.IsSearch`), never worded as a search.
 - Tokens (#324, engine #5700): the battlefield marks the viewer's `CardSnapshotDto.IsToken`,
   and face-up tokens carry the label in the hover preview. Same-name tokens and cards use
   separate piles. A visible token's

@@ -181,6 +181,9 @@ public class FanPickTests
     public void TheSubLine_SaysWhatCanBeChosen(int choosable, int total, string expected) =>
         FanCopy.LibrarySub(choosable, total).Should().Be(expected);
 
+    [Fact]
+    public void ALookIsHeadedAsALook() => FanCopy.LookEyebrow(4).Should().Be("You look at 4 cards");
+
     [Theory]
     [InlineData(3, 44, "Move along the deck to riffle · wheel or ← → to step · click a glowing card")]
     [InlineData(44, 44, "Move along the deck to riffle · wheel or ← → to step · click a card to choose it")]

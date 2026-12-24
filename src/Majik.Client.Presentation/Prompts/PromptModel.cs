@@ -278,13 +278,15 @@ public sealed record BlockersPrompt(PromptDto Raw, IReadOnlyList<Guid> AttackerI
 /// <summary>Scry (CR 701.20): each card to the top (in order) or the bottom.</summary>
 public sealed record ScryPrompt(PromptDto Raw, IReadOnlyList<CardSnapshotDto> Cards) : PromptModel(Raw)
 {
-    public override string Text => $"Scry {Cards.Count}";
+    public override string Text =>
+        $"Scry {Cards.Count}: put {(Cards.Count == 1 ? "it" : "each")} on the bottom of your library or leave it on top";
 }
 
 /// <summary>Surveil (CR 701.42): each card to the top (in order) or the graveyard.</summary>
 public sealed record SurveilPrompt(PromptDto Raw, IReadOnlyList<CardSnapshotDto> Cards) : PromptModel(Raw)
 {
-    public override string Text => $"Surveil {Cards.Count}";
+    public override string Text =>
+        $"Surveil {Cards.Count}: put {(Cards.Count == 1 ? "it" : "each")} into your graveyard or leave it on top";
 }
 
 /// <summary>Pick one of <paramref name="Candidates"/> from your library (CR 701.19), or nothing where
@@ -293,7 +295,12 @@ public sealed record SurveilPrompt(PromptDto Raw, IReadOnlyList<CardSnapshotDto>
 public sealed record LibraryPickPrompt(PromptDto Raw, string? Label,
     IReadOnlyList<CardSnapshotDto> Candidates, IReadOnlyList<CardSnapshotDto> Library) : PromptModel(Raw)
 {
-    public override string Text => string.IsNullOrWhiteSpace(Label) ? "Search your library" : Label;
+    /// <summary>A search of a library (CR 701.23a); false when the player only looks at these cards
+    /// (CR 701.20e, engine <c>SearchedLibraryOf</c> unset), which is never worded as a search.</summary>
+    public bool IsSearch => Raw.SearchedLibraryOf != null;
+
+    public override string Text => !string.IsNullOrWhiteSpace(Label) ? Label
+        : IsSearch ? "Search your library" : "Choose a card you look at";
 
     /// <summary>The engine accepts a decline (null pick): not where a card must be taken (engine
     /// #5199, minimum 1; CR 608.2d), unless there is none to take.</summary>

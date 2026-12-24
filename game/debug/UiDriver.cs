@@ -329,7 +329,7 @@ public partial class UiDriver : Node
                 yield return modalPrimary;
                 break;
             case ChooseLibraryPickCommand:
-                yield return new Step(OptionalChoice.FindNothing, () => ModalButton(OptionalChoice.FindNothing));
+                yield return new Step(OptionalChoice.Decline(prompt)!, () => ModalButton(OptionalChoice.Decline(prompt)!));
                 break;
             case ChooseFromRevealedCommand { InstanceId: Guid id }:
                 yield return CardOrTile(id);
