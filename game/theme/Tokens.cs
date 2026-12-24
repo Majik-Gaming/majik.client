@@ -532,6 +532,7 @@ public static class Tokens
     public const int ImportWidth = 1040;
     public const int ImportBoxWidth = 420;     // the paste box; the report takes the rest
     public const int ImportHeight = 440;
+    public const int NotTakenWidth = 640, NotTakenHeight = 360;
     public const int ImportChrome = 320;       // heading, buttons and margins around the two columns
     public const double ImportRecheckSeconds = 0.8;  // an edited list is checked again after this quiet
     public const int CommanderDeckWidth = 640;       // the deck view of a deck with a commander (#186)

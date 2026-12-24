@@ -21,9 +21,16 @@ public sealed record BuilderVerdict(VerdictState State, string Headline, IReadOn
 
 /// <summary>A line of the deck column.</summary>
 /// <param name="Problem">The engine's reason against this card, or null.</param>
-public sealed record DeckRow(string Name, int Count, IndexedCard? Card, string? Problem);
+public sealed record DeckRow(string Name, int Count, IndexedCard? Card, string? Problem, bool Commander = false,
+    bool Sideboard = false);
 
-public sealed record DeckSection(string Title, int Count, IReadOnlyList<DeckRow> Rows);
+public sealed record DeckSection(string Title, int Count, IReadOnlyList<DeckRow> Rows)
+{
+    /// <summary>For a group of cards to fix, the engine's reason against them; else null.</summary>
+    public string? Why { get; init; }
+
+    public bool HoldsCommander => Rows.Any(r => r.Commander);
+}
 
 /// <summary>What the deck is made of.</summary>
 /// <param name="Curve">Nonland cards by mana value, 0 to 7+ as the filters have them.</param>
@@ -210,6 +217,53 @@ public sealed class DeckBuilderModel : IDisposable
     }
 
     public void RemoveFromSideboard(string name) => Change(DeckEdit.RemoveOneFromSideboard(Deck, name));
+
+    /// <summary>Add a pasted list's cards to the deck, in one step of undo: the counts add up, the
+    /// sideboard's to the sideboard, and the commander stays as it is. Refused and unknown cards go
+    /// in too, to be fixed. Returns the cards a deck has no room for, which did not.</summary>
+    public IReadOnlyList<DeckListLine> ImportCards(DeckImportResult read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var (next, left) = DeckEdit.AddList(Deck, read.Main, read.Sideboard);
+        // A deck with cards needs a name to have a file.
+        if (!ReferenceEquals(next, Deck) && next.Name.Length == 0) next = next with { Name = read.Name };
+        Change(next);
+        return left;
+    }
+
+    /// <summary>Take every card of a group to fix out of the deck, in one step of undo.</summary>
+    public void RemoveCards(DeckSection group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        var next = DeckEdit.Remove(Deck, group.Rows.Where(r => !r.Sideboard).Select(r => r.Name).ToList(),
+            group.Rows.Where(r => r.Sideboard).Select(r => r.Name).ToList());
+        if (ReferenceEquals(next, Deck)) return;
+        var lost = Deck.Commanders.Except(next.Commanders, StringComparer.OrdinalIgnoreCase).ToList();
+        if (lost.Count > 0) (_changingCommander, Query) = (false, "");
+        Change(next);
+        Notice = lost.Count > 0 ? BuilderCopy.CommanderRemoved(string.Join(" and ", lost)) : null;
+    }
+
+    /// <summary>Search for a card to take this one's place: its types and mana value, among the
+    /// cards that work and fit. False for a card nothing is known of.</summary>
+    public bool FindReplacement(string name)
+    {
+        if (Find(name) is not { } card)
+        {
+            Say(BuilderCopy.NothingToSearchBy(name));
+            return false;
+        }
+        Query = "";
+        _worksOnly = _allowedOnly = true;
+        _filter = new CardFilter(card.Types, ManaValues: 1 << Math.Clamp(card.ManaValue, 0, CardFilter.ManaValueBuckets - 1));
+        _pointed = null;
+        Refusal = null;
+        Version++;
+        return true;
+    }
+
+    // By the pool's own name too: a deck file may hold a name the card went by.
+    private IndexedCard? Find(string name) => Cards is { } cards ? cards.Find(name) ?? cards.Find(DeckImport.PoolName(name)) : null;
 
     /// <summary>False when the card does not work, so nothing changed.</summary>
     public bool ChooseCommander(string name) => IfItWorks(name, () => Command(name));
@@ -624,13 +678,17 @@ public sealed class DeckBuilderModel : IDisposable
             var notAllowed = _notAllowed is { IsCompletedSuccessfully: true } done && !ChoosingCommander ? done.Result : null;
             var refused = _answer?.Result?.Refused.ToDictionary(r => r.Name, r => r.Why, StringComparer.OrdinalIgnoreCase);
             var unknown = _answer?.Result?.Unknown.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            DeckRow Row(DeckListLine l) => new(l.Name, l.Count, cards?.Find(l.Name),
-                unknown?.Contains(l.Name) == true ? "unknown card"
-                : NotWorking(l.Name) ?? refused?.GetValueOrDefault(l.Name) ?? notAllowed?.GetValueOrDefault(l.Name));
+            DeckRow Row(DeckListLine l, bool commander = false, bool side = false) => new(l.Name, l.Count, Find(l.Name),
+                unknown?.Contains(l.Name) == true ? BuilderCopy.UnknownCard
+                : NotWorking(l.Name) ?? refused?.GetValueOrDefault(l.Name) ?? notAllowed?.GetValueOrDefault(l.Name), commander, side);
             bool Commands(DeckListLine l) => Deck.Commanders.Contains(l.Name, StringComparer.OrdinalIgnoreCase);
 
-            var main = Deck.Main.Where(l => !Commands(l)).Select(Row).ToList();
-            var sections = new List<DeckSection>();
+            var commanders = Deck.Main.Where(Commands).Select(l => Row(l, commander: true)).ToList();
+            var others = Deck.Main.Where(l => !Commands(l)).Select(l => Row(l)).ToList();
+            var outside = Deck.Sideboard.Select(l => Row(l, side: true)).ToList();
+            // The cards to fix come first, and are listed nowhere else.
+            var sections = DeckFixes.From(commanders.Concat(others).Concat(outside)).ToList();
+            var main = others.Where(r => r.Problem == null).ToList();
             void Section(string title, IEnumerable<DeckRow> rows)
             {
                 var list = rows.ToList();
@@ -639,9 +697,9 @@ public sealed class DeckBuilderModel : IDisposable
             IEnumerable<DeckRow> Of(string kind) => main.Where(r => Kind(r.Card) == kind)
                 .OrderBy(r => r.Card?.ManaValue ?? 0).ThenBy(r => r.Name, StringComparer.Ordinal);
 
-            Section("Commander", Deck.Main.Where(Commands).Select(Row));
+            Section("Commander", commanders.Where(r => r.Problem == null));
             foreach (var kind in new[] { "Creatures", "Spells", "Lands", "Cards" }) Section(kind, Of(kind));
-            Section("Sideboard", Deck.Sideboard.Select(Row));
+            Section("Sideboard", outside.Where(r => r.Problem == null));
             return sections;
         }
     }

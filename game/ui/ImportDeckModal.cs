@@ -12,7 +12,8 @@ namespace Majik.Client.Game.Ui;
 /// played shows on the right. The list is checked on "Check list", again a moment after an edit,
 /// and, for a deck with a commander (#186), after each card marked as the commander. "Use this
 /// deck" is on only for the text as it was checked, when it can be held
-/// (<see cref="DeckImportResult.CanKeep"/>). The check is <see cref="DeckImport"/> (off the main
+/// (<see cref="DeckImportResult.CanKeep"/>). "Open in the deck builder" is on for any checked list
+/// with a card read, whatever is said against it. The check is <see cref="DeckImport"/> (off the main
 /// thread); the words are <see cref="ImportReport"/>.
 /// </summary>
 public partial class ImportDeckModal : ModalShell
@@ -23,6 +24,7 @@ public partial class ImportDeckModal : ModalShell
 
     private readonly VBoxContainer _report;
     private readonly Action<DeckImportResult> _used;
+    private readonly Action<DeckImportResult> _opened;
     private readonly MatchFormat _format;
     private readonly int _seats;
     private Task<DeckImportResult>? _checking;
@@ -44,6 +46,8 @@ public partial class ImportDeckModal : ModalShell
 
     public Button UseButton { get; }
 
+    public Button OpenButton { get; }
+
     /// <summary>The text on screen has been checked and its report is shown.</summary>
     public bool Checked => _checking == null && _result != null && TextBox.Text == _checkedText;
 
@@ -58,11 +62,13 @@ public partial class ImportDeckModal : ModalShell
     /// <param name="marks">The commander marked on that visit, or null.</param>
     /// <param name="typed">Told every change of the text, so it is kept.</param>
     /// <param name="used">The player takes the checked deck.</param>
+    /// <param name="opened">The player opens the checked list in the deck builder.</param>
     /// <param name="seats">The seats of the table it is checked for.</param>
     public ImportDeckModal(Vector2 screen, MatchFormat format, int seats, string text, IReadOnlyList<string>? marks,
-        Action<string> typed, Action<DeckImportResult> used)
+        Action<string> typed, Action<DeckImportResult> used, Action<DeckImportResult> opened)
     {
         _used = used;
+        _opened = opened;
         _format = format;
         _seats = seats;
         _marks = marks;
@@ -101,6 +107,7 @@ public partial class ImportDeckModal : ModalShell
 
         AddButton("Cancel", V.Secondary, Close);
         CheckButton = AddButton("Check list", V.Secondary, Check);
+        OpenButton = AddButton(BuilderCopy.OpenInBuilder, V.Secondary, Open);
         UseButton = AddButton("Use this deck", V.Primary, Use);
         Say("The cards that were read and anything that stops the deck show here.");
         Enable();
@@ -153,6 +160,21 @@ public partial class ImportDeckModal : ModalShell
         Close();
     }
 
+    // The lines that do not go in are said once, before the builder opens without them.
+    private void Open()
+    {
+        if (!Checked || !_result!.CanOpen) return;
+        var result = _result;
+        void Go()
+        {
+            Close();
+            _opened(result);
+        }
+        var lost = NotTaken.From(result);
+        if (lost.Count == 0) Go();
+        else NotTakenModal.Over(this, "Deck import", lost, BuilderCopy.OpenTheRest, Go);
+    }
+
     public override void _Process(double delta)
     {
         base._Process(delta);
@@ -184,6 +206,7 @@ public partial class ImportDeckModal : ModalShell
     {
         CheckButton.Disabled = _checking != null || string.IsNullOrWhiteSpace(TextBox.Text);
         UseButton.Disabled = !(Checked && _result!.CanKeep);
+        OpenButton.Disabled = !(Checked && _result!.CanOpen);
     }
 
     private void Clear()

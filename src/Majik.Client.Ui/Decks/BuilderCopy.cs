@@ -78,6 +78,23 @@ public static class BuilderCopy
     public const string Stay = "Stay";
     public const string Leave = "Leave without saving";
 
+    public const string OpenInBuilder = "Open in the deck builder";
+    public const string OpenTheRest = "Open the rest";
+    public const string ImportCards = "Import cards";
+    public const string ImportCardsHint = "Paste a list: its cards are added to this deck. Your commander stays.";
+    public const string AddToDeck = "Add to the deck";
+    public const string AddTheRest = "Add the rest";
+    public const string FindReplacementHint = "Search for a card to take its place";
+
+    public static string RemoveThese(int cards, bool commander) =>
+        (cards == 1 ? "Remove this card" : $"Remove these {cards} cards") + (commander ? ", your commander too" : "");
+
+    public const string UnknownCard = "unknown card";
+
+    public static string NothingToSearchBy(string card) => $"Nothing is known of {card}, so there is nothing to search by.";
+
+    public static string CommanderRemoved(string card) => $"You removed your commander, {card}. Choose another, or undo.";
+
     public const string CheckingVerdict = "Checking...";
     public const string NotReady = "Not ready";
     public const string CheckFailed = "The deck could not be checked";

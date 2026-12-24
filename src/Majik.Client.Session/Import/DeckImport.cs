@@ -88,6 +88,18 @@ public sealed record DeckImportResult(IReadOnlyList<DeckListLine> Main, IReadOnl
     /// it yet); any other only when a game can be dealt it.</summary>
     public bool CanKeep => Deck != null || (Format.HasCommander && Unreadable.Count == 0 && Main.Count > 0);
 
+    /// <summary>The cards of the text that are no part of the deck (maybeboard, tokens).</summary>
+    public IReadOnlyList<DeckListLine> LeftOut { get; init; } = [];
+
+    /// <summary>The list can be opened in the deck builder: at least one card was read, whatever
+    /// is said against it.</summary>
+    public bool CanOpen => Main.Count + Sideboard.Count > 0;
+
+    /// <summary>The list as a new deck of the deck builder, which makes Commander decks: what was
+    /// read, refused and unknown cards included, and nothing judged.</summary>
+    public SavedDeck ToSavedDeck() => new("", Name, MatchFormat.Commander.Id,
+        Commanders.Select(c => c.Name).ToList(), Main.ToList(), Sideboard.ToList());
+
     public int MainCount => Main.Sum(l => l.Count);
     public int SideboardCount => Sideboard.Sum(l => l.Count);
 }
@@ -104,6 +116,10 @@ public static class DeckImport
     public const string DefaultName = "Imported deck";
 
     internal const int MaxNameLength = 40;
+
+    /// <summary>The card pool's name for <paramref name="written"/> (a reprint's name, a front
+    /// face), or the name as written when no card has it.</summary>
+    public static string PoolName(string written) => CardNames.Resolve(written) ?? written;
 
     /// <summary>Read and check <paramref name="text"/>. Safe to call off the main thread; the first
     /// call reads the card pool.</summary>
@@ -229,6 +245,7 @@ public static class DeckImport
         {
             Format = chosen,
             Name = name,
+            LeftOut = parsed.LeftOut,
             Commanders = marked.Select(Card).ToList(),
             Candidates = chosen.HasCommander ? Candidates(main.Concat(side), marked) : [],
         };
@@ -297,8 +314,6 @@ public static class DeckImport
     }
 
     private static CardEntity? Pool(string name) => CardPool.Value.GetByName(name);
-
-    private static string PoolName(string written) => CardNames.Resolve(written) ?? written;
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
