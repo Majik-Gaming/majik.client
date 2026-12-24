@@ -17,7 +17,8 @@ namespace Majik.Client.Game.Ui.Builder;
 public partial class CardSide : VBoxContainer
 {
     private readonly Control _slot = new() { MouseFilter = MouseFilterEnum.Ignore };
-    private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false, PreviewArtMin = Tokens.FanPreviewArtMin };
+    private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false, PreviewArtMin = Tokens.FanPreviewArtMin,
+        PreviewHeightStep = Tokens.BuilderPreviewStep };
     private readonly Label _hint = Label(BuilderCopy.PreviewHint, V.Muted, HorizontalAlignment.Center, wrap: true);
     private readonly Label _headline = Label("", V.Heading, wrap: true);
     private readonly VBoxContainer _reasons = new();

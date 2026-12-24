@@ -393,6 +393,12 @@ public partial class CardNode : Control
     /// fan) a smaller one keeps long rules text from shrinking the whole card.</summary>
     public float PreviewArtMin { get; set; } = Tokens.PreviewArtMin;
 
+    /// <summary>Preview: the frame grows in steps of this many canonical pixels, and its art window is
+    /// painted in as coarse ones; 0 fits it to the text. A frame is painted once for each colour and
+    /// height, some 50 ms and most of a megabyte: where a player looks through hundreds of cards,
+    /// few heights keep that rare.</summary>
+    public int PreviewHeightStep { get; set; }
+
     private void SetFrameHeight(float height)
     {
         height = Mathf.Round(height);
@@ -806,7 +812,9 @@ public partial class CardNode : Control
         _text.AddThemeFontSizeOverride("font_size", size);
         // An autowrapped label reports no height of its own inside a shrinking box: give it the text's.
         _text.CustomMinimumSize = new Vector2(0, h + 2);
-        SetFrameHeight(Mathf.Clamp(fixedHeight + h + 4, Canonical.Y, limit));
+        var over = Mathf.Max(0, fixedHeight + h + 4 - Canonical.Y);
+        if (PreviewHeightStep > 0) over = Mathf.Ceil(over / PreviewHeightStep) * PreviewHeightStep;
+        SetFrameHeight(Mathf.Min(Canonical.Y + over, limit));
     }
 
     private void FitRulesText()
@@ -824,7 +832,8 @@ public partial class CardNode : Control
     private void UpdateArtWindow()
     {
         var size = _artWin.Size;
-        var bucket = new Vector2(Mathf.Ceil(size.X / 4) * 4, Mathf.Ceil(size.Y / 4) * 4);
+        var tall = Math.Max(4, _preview ? PreviewHeightStep : 0);
+        var bucket = new Vector2(Mathf.Ceil(size.X / 4) * 4, Mathf.Ceil(size.Y / tall) * tall);
         var paint = size.X < 4 || size.Y < 4 || Face.IsHidden ? null : Paints.Art((Face.Source ?? Face).Tint, bucket);
         if (paint == _artWin.Texture) return;
         _artWin.Texture = paint;

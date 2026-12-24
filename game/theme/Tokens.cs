@@ -542,6 +542,7 @@ public static class Tokens
     public const int BuilderMargin = 24, BuilderGap = 18;
     public const int BuilderDeckWidth = 404, BuilderSideWidth = 270;
     public const int BuilderCardHeight = 380, BuilderCardHeightMax = 560;   // the card rested on; the verdict has the rest
+    public const int BuilderPreviewStep = 32;      // canonical px: few frame heights, each painted once
     public const int BuilderVerdictHeight = 330;   // what a tall window keeps for the verdict and Done
     public const int BuilderRow = 46, BuilderScrollBar = 12;   // a row is hit at least 44 tall
     public const int BuilderCountWidth = 52, BuilderCountHeight = 32, BuilderPip = 16;
