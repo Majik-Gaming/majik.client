@@ -1,0 +1,105 @@
+name: Gallery goldens
+
+# Every gallery picture against its baseline in tests/golden/, at all four window sizes
+# (docs/reference/visual-check.md). Nothing ran them, so a change that updated only the two sizes of
+# the Quick tier left the other two behind: 124 of 728 had drifted on main. A change that moves a
+# picture updates its baselines in the same pull request. Nightly too, because the client builds
+# against engine main.
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md', '.github/ISSUE_TEMPLATE/**']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md', '.github/ISSUE_TEMPLATE/**']
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: gallery-goldens-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    name: gallery ${{ matrix.size }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ['1280x720', '1440x900', '1920x1080', '2560x1440']
+    steps:
+      # Client and engine side by side, as in ci.yml's build-test.
+      - uses: actions/checkout@v7
+        with:
+          path: majik.client
+      - uses: actions/checkout@v7
+        with:
+          repository: Majik-Gaming/majik
+          ref: main
+          path: majik.core
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+        with:
+          global-json-file: majik.client/global.json
+
+      - name: NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-client-${{ runner.os }}-${{ hashFiles('majik.client/**/*.csproj', 'majik.client/Directory.Packages.props', 'majik.core/**/*.csproj', 'majik.core/Directory.Packages.props') }}
+          restore-keys: nuget-client-${{ runner.os }}-
+
+      - name: Godot cache
+        uses: actions/cache@v4
+        with:
+          path: majik.client/tools/godot
+          key: godot-${{ runner.os }}-${{ hashFiles('majik.client/tools/get-godot.ps1') }}
+
+      - name: Get Godot
+        working-directory: majik.client
+        shell: pwsh
+        run: ./tools/get-godot.ps1
+
+      - name: Restore
+        working-directory: majik.client
+        run: dotnet restore Majik.Client.sln --source https://api.nuget.org/v3/index.json
+
+      - name: Gallery against the baselines
+        working-directory: majik.client
+        shell: pwsh
+        run: ./tools/visual-check.ps1 -Gallery -Size ${{ matrix.size }}
+
+      # The changed pictures, their diffs and the run's log (text-only cards: no card images).
+      - name: Keep the differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gallery-${{ matrix.size }}
+          overwrite: true
+          path: |
+            majik.client/artifacts/visual-check/*.log
+            majik.client/artifacts/visual-check/golden/golden.json
+            majik.client/artifacts/visual-check/golden/diff/**
+            majik.client/artifacts/visual-check/golden/actual/**
+          retention-days: 7
+
+  # One name for branch rules and watchers.
+  gallery-goldens:
+    name: gallery-goldens
+    needs: size
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every size matched
+        env:
+          SIZES: ${{ needs.size.result }}
+        run: test "$SIZES" = success

@@ -66,7 +66,8 @@ Majik.Core.Api / Majik.Core / Majik.Bot   from ../majik.core
 - Tiers: `tools/visual-check.ps1` (Quick, about 3 minutes) **after every UI change**; `-Scenes <n>`
   for a few scenes; `-Full` **before a milestone or after a larger feature**; `-DesignReview` and
   `-Motion` on request. It is not in `dotnet test`. **The UI scenario tests are a CI check**
-  (`ui-scenarios`): a change that moves a scenario golden updates it in the same pull request.
+  (`ui-scenarios`): a change that moves a scenario golden updates it in the same pull request. So are the gallery
+  goldens at all four sizes (`gallery-goldens`).
 - Goldens (`tests/golden/`) change only with `-UpdateGolden`, after looking at the diffs. Allowed
   layout overlaps are added to `LayoutAuditRules` with a test, never suppressed in Godot code.
 - The via-UI driver and the scenario host send real input (`debug/UiInput`) and never call

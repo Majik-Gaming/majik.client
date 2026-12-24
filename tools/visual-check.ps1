@@ -11,6 +11,8 @@
                       playthroughs (3 deck pairs x seeds 1-2, mouse and keyboard) with the audit at
                       every prompt, the UI scenario tests, then the review pack. Run before a
                       milestone or after a larger feature.
+    -Gallery          the gallery golden + audit only, at all four sizes or those of -Size: what CI's
+                      gallery-goldens job runs, and how to refresh every baseline (-UpdateGolden).
   Subsets: -Scenes <filter> (gallery scenes whose name contains it), -Tests <filter> (scenario
   tests, a dotnet test --filter expression). -UpdateGolden rewrites tests/golden/ from this run
   (never touched otherwise). -ChangedOnly packages only frames whose golden changed or that have
@@ -22,10 +24,14 @@
   tools/visual-check.ps1 -Scenes 33            # Quick, the mode/choice list scenes only
   tools/visual-check.ps1 -Full -ChangedOnly
   tools/visual-check.ps1 -UpdateGolden         # accept the current look as the new baselines
+  tools/visual-check.ps1 -Gallery -Size 1440x900  # one size's gallery against its baselines
 #>
 param(
     [switch]$Quick,
     [switch]$Full,
+    [switch]$Gallery,
+    [ValidateSet('1280x720', '1440x900', '1920x1080', '2560x1440')]
+    [string[]]$Size,
     [string]$Scenes,
     [string]$Tests,
     [switch]$UpdateGolden,
@@ -41,7 +47,9 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $godot = Join-Path $PSScriptRoot 'godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
 if (-not (Test-Path $godot)) { throw "Godot not found; run tools/get-godot.ps1 first." }
-$tier = if ($Full) { 'Full' } else { 'Quick' }
+if ($Gallery -and ($Full -or $Quick)) { throw '-Gallery is a tier of its own: leave out -Full and -Quick.' }
+if ($Size -and -not $Gallery) { throw '-Size goes with -Gallery.' }
+$tier = if ($Gallery) { 'Gallery' } elseif ($Full) { 'Full' } else { 'Quick' }
 
 # Automated runs never show a window or take focus: Godot runs on a hidden desktop. The launcher
 # warns (in the run's log) if the visible desktop's foreground window changes meanwhile.
@@ -178,7 +186,7 @@ if ($tier -eq 'Full') {
 
 # ── Layers 1 + 3: the gallery, golden mode, audited: Quick at 1920x1080 and 1280x720, Full at all four (#39) ──
 $only = if ($Scenes) { @("--only=$Scenes") } else { @() }
-$sizes = if ($tier -eq 'Full') { @('1280x720', '1440x900', '1920x1080', '2560x1440') } else { @('1920x1080', '1280x720') }
+$sizes = if ($Size) { $Size } elseif ($tier -ne 'Quick') { @('1280x720', '1440x900', '1920x1080', '2560x1440') } else { @('1920x1080', '1280x720') }
 # The gallery is most of the check (#250), so:
 #  - every frame is a fixed 1/60 s of game time, drawn with no vsync: a scene settles for the same
 #    game time on any machine, in as little wall time as the machine can draw it;

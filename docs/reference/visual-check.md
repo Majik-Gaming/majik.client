@@ -35,7 +35,12 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   can change the screen, on `main`, and nightly (the client builds against engine `main`). A red one
   is a red pull request. They run on `windows-latest`, which draws in software and matches the same
   goldens, in 10 shards dealt by recorded duration (`tools/scenario-shard.ps1`; refresh
-  `tools/scenario-durations.tsv` with `-Record` when the shards drift apart). The gallery goldens are not run in CI.
+  `tools/scenario-durations.tsv` with `-Record` when the shards drift apart). 
+- **The gallery goldens run in CI** (`.github/workflows/gallery-goldens.yml`): one job per window size, on the
+  same triggers, each `tools/visual-check.ps1 -Gallery -Size <size>`. A picture that moves is updated in the
+  same pull request, at all four sizes (`-Gallery -UpdateGolden`): Quick captures only two of them. A change
+  too small to fail (under 0.1% of the pixels) still passes; renders of one commit on one machine are
+  identical, so compare with `VisualCheck golden --threshold 0` against a render of `main` to see it.
 - A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
   is shared by a class, and a shard runs a different set.
 - Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).
