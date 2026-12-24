@@ -20,9 +20,14 @@ public static class ManaPick
     {
         ArgumentNullException.ThrowIfNull(chosen);
         if (chosen.Count == 0) return null;
-        var sources = string.Join(", ", chosen.Select(c => $"{c.Name} {Symbols(c.ProducedColors)}".TrimEnd()));
+        var sources = Counted(chosen.Select(c => $"{c.Name} {Symbols(c.ProducedColors)}".TrimEnd()));
         return $"Chosen {chosen.Count}: {sources}" + (string.IsNullOrEmpty(remainingCost) ? "" : $"  ·  cost {remainingCost}");
     }
+
+    /// <summary>A list of picks with identical ones counted ("5× Treasure, Forest"), so picking many
+    /// tokens does not fill the column.</summary>
+    public static string Counted(IEnumerable<string> picks) =>
+        string.Join(", ", picks.GroupBy(p => p).Select(g => g.Count() > 1 ? $"{g.Count()}× {g.Key}" : g.Key));
 
     /// <summary>Why there is no automatic payment, in the engine's terms only. The mana prompt
     /// carries no reason today (<c>ManaPaymentViewDto.AutoPayAvailable</c> false), so the line

@@ -11,9 +11,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   engine #3813), `ImageName(info, name)` for the picture (a face of a one-sided card is on the card's
   one picture) and `WithBackFaces(deck)` for the prefetch. The pool's one power / toughness is the
   first face's; a back face never prints it, nor a mana cost. The pool has no cost or colours for a
-  double-faced card (the snapshot supplies the front's cost and the colours) and no rules text for any
-  multi-face card (Majik-Gaming/majik#4528), so a back face's text frame has no rules text until it does. Guard:
-  `TransformedFaceInAGameTests` (real engine #4417).
+  double-faced card (the snapshot supplies the front's cost and the colours). A multi-face card's rules
+  text is in its faces only (`CardEntity.Faces`); `CardInfoService` joins them ("\n//\n") and gives a
+  face its part. Guards: `CardInfoServiceTests`, `TransformedFaceInAGameTests` (real engine #4417).
 - `Cards/CardInfoService` reads printed card text from the embedded pool.
 - `Cards/ScryfallImageCache` (`ICardImageCache`) fetches card images. Scryfall's rules, which
   it enforces: a generic `User-Agent` (`MajikClient/0.1`) and an `Accept` header on every

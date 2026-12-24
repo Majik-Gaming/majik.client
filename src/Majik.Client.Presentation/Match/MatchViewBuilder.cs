@@ -107,6 +107,9 @@ public static class MatchViewBuilder
             KeywordDetails: c.KeywordDetails)
         {
             IsToken = c.InstanceId != Guid.Empty && c.IsToken,
+            Facts = string.Join('|', c.OwnerId, c.ChosenCreatureType, c.ChosenCardName,
+                string.Join(' ', c.Supertypes ?? []), string.Join(' ', c.Subtypes ?? []),
+                string.Join(' ', c.UnprovenKeywords ?? [])),
         };
     }
 

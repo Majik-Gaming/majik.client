@@ -1346,12 +1346,13 @@ public partial class CardNode : Control
         MarkFaceDirty();
     }
 
-    private (string? Tag, CardGlow Colour, int Pile, bool Tapped)? _badges;
+    private (string? Tag, CardGlow Colour, string? Pile, bool Tapped)? _badges;
 
-    /// <summary>The badges round the card: current P/T, counters, a tag and a pile count.</summary>
-    public void SetBadges(string? tag, CardGlow tagColour, int pileCount)
+    /// <summary>The badges round the card: current P/T, counters, a tag and a pile count. <paramref name="pile"/>:
+    /// the count ("" for a card on its own); null draws no token or tapped mark (behind a pile, off the board).</summary>
+    public void SetBadges(string? tag, CardGlow tagColour, string? pile)
     {
-        var key = (tag, tagColour, pileCount, CompactTile && Card?.Tapped == true);
+        var key = (tag, tagColour, pile, CompactTile && Card?.Tapped == true);
         if (_badges == key) return;
         _badges = key;
         _tag.Text = tag ?? "";
@@ -1365,10 +1366,13 @@ public partial class CardNode : Control
             _ => Tokens.TextSoft,
         };
         _tagPill.SelfModulate = colour;
-        _count.Text = pileCount > 1 ? $"×{pileCount}" : "";
-        _countPill.Visible = pileCount > 1;
+        _count.Text = pile ?? "";
+        _countPill.Visible = !string.IsNullOrEmpty(pile);
         UpdateBadges();
     }
+
+    /// <summary>The count drawn on a pile ("×4", "3 of 7"), or "" (audit, scenarios).</summary>
+    public string PileLabel => _countPill.Visible ? _count.Text : "";
 
     /// <summary>The P/T plaque when it is shown (audit).</summary>
     public Control? PlaqueBadge => _ptBadge.Visible ? _ptBadge : null;
@@ -1450,7 +1454,7 @@ public partial class CardNode : Control
         _addedMark.Visible = Face.Added.Count > 0 && !_preview && _zone is not (BoardZone.Stack or BoardZone.Fan or BoardZone.Command or BoardZone.Hand);
         Place(_addedMark, new Vector2(-half.X + 2, -half.Y + 2), new Vector2(0, 1), Mathf.Min(k, 1.6f));
         // The front of an identical pile carries its label.
-        var showPileBadges = !Face.IsToken || _badges is not { Pile: 0 };
+        var showPileBadges = !Face.IsToken || _badges is not { Pile: null };
         _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.IsToken && showPileBadges;
         _tapMark.Visible = CompactTile && Card is { Tapped: true } && showPileBadges;
         // In the bottom-right corner of the art window (a two-line name runs on the left and the cost

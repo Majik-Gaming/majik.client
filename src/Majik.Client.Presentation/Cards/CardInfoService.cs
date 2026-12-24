@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Majik.Client.Session;
+using Majik.Core.CardData;
 
 namespace Majik.Client.Presentation.Cards;
 
@@ -26,7 +27,7 @@ public sealed class CardInfoService : ICardInfoService
         if (string.IsNullOrWhiteSpace(cardName)) return null;
         return _cache.GetOrAdd(cardName, static name =>
             CardPool.Value.GetByName(name) is { } e
-                ? new CardInfo(e.Name, e.ManaCost ?? "", e.TypeLine ?? "", e.OracleText ?? "", e.Power, e.Toughness)
+                ? new CardInfo(e.Name, e.ManaCost ?? "", e.TypeLine ?? "", RulesText(e), e.Power, e.Toughness)
                 {
                     Colors = Letters(e.Colors),
                     ColorIdentity = Letters(e.ColorIdentity),
@@ -37,6 +38,12 @@ public sealed class CardInfoService : ICardInfoService
                 }
                 : null);
     }
+
+    // A card of several faces keeps its rules text in them only; joined as FaceOf splits it.
+    private static string RulesText(CardEntity e) =>
+        e.Faces.Count > 0 ? string.Join(FaceBreak, e.Faces.Select(f => f.OracleText ?? "")) : e.OracleText ?? "";
+
+    private const string FaceBreak = "\n//\n";
 
     /// <inheritdoc />
     public CardInfo? GetFace(string faceName)
@@ -73,7 +80,7 @@ public sealed class CardInfoService : ICardInfoService
         }
         var first = index == 0;
         return new CardInfo(faceName, Part(whole.ManaCost, " // ", index), Part(whole.TypeLine, " // ", index),
-            Part(whole.OracleText, "\n//\n", index), first ? whole.Power : null, first ? whole.Toughness : null)
+            Part(whole.OracleText, FaceBreak, index), first ? whole.Power : null, first ? whole.Toughness : null)
         {
             Colors = whole.Colors,
             ColorIdentity = whole.ColorIdentity,
