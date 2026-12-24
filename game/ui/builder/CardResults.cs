@@ -162,8 +162,8 @@ public partial class CardResults : Control
             case Key.Tab or Key.Escape: return;
             default:
                 var typed = key.Unicode == 0 ? "" : char.ConvertFromUtf32((int)key.Unicode);
-                if (typed == "+") { if (Selected is { } more) Chosen?.Invoke(more); }
-                else if (typed == "-") { if (Selected is { } less) Removed?.Invoke(less); }
+                if (typed == "+" || key.Keycode == Key.KpAdd) { if (Selected is { } more) Chosen?.Invoke(more); }
+                else if (typed == "-" || key.Keycode == Key.KpSubtract) { if (Selected is { } less) Removed?.Invoke(less); }
                 else if (typed.Length > 0 && !key.CtrlPressed && !key.AltPressed) BackToSearch?.Invoke(typed);
                 else return;
                 break;
@@ -195,7 +195,9 @@ public partial class CardRow : Button
         }
         _cost.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         // The type under the name: both get the row's width.
-        var row = HBox(10, VBox(0, _name, _type).Expand(), _held, _cost);
+        var words = VBox(0, _name, _type).Expand();
+        words.Alignment = BoxContainer.AlignmentMode.Center;
+        var row = HBox(10, words, _held, _cost);
         row.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(Margin(row, 14, 0, 14, 0).Full());
     }

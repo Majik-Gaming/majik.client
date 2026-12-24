@@ -17,12 +17,13 @@ public static class BuilderCopy
     public const string ChangeCommander = "Change";
 
     public const string Loading = "Loading the cards...";
-    public const string Confirming = "Still checking which cards work; a few may leave the list.";
+    public const string Confirming = "still checking, a few may drop out";
     public const string NoResults = "No card matches.";
     public const string NoResultsWhy = "Only cards that work in the game and fit your commander are listed.";
     public const string NoCommanderResultsWhy = "Only cards that work in the game and can be a commander are listed.";
 
     public const string CardsHint = "Enter adds · - removes · arrows move";
+    public const string CommanderCardsHint = "Enter chooses · arrows move";
     public const string DeckHint = "Type a count · + and - · Del removes";
     public const string PreviewHint = "Rest on a card to see it";
 

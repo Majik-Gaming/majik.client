@@ -26,7 +26,7 @@ public partial class DeckBuilder : Control
     private DeckColumn _deck = null!;
     private CardSide _side = null!;
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
-    private Label _name = null!, _players = null!, _status = null!, _found = null!, _prompt = null!, _promptHint = null!, _notice = null!;
+    private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
     private Control _chooser = null!;
     private int _version = -1, _resultsVersion = -1;
 
@@ -111,8 +111,8 @@ public partial class DeckBuilder : Control
             _search.InsertTextAtCaret(typed);
             _model.Search(_search.Text);
         };
-        var cardsHint = Label(BuilderCopy.CardsHint, V.Small);
-        var left = VBox(10, _chooser, _search, HBox(12, _found, _retryCards, cardsHint), _results).Expand(true, true);
+        _cardsHint = Label(BuilderCopy.CardsHint, V.Small);
+        var left = VBox(10, _chooser, _search, HBox(12, _found, _retryCards, _cardsHint), _results).Expand(true, true);
 
         _deck = new DeckColumn().MinSize(Tokens.BuilderDeckWidth, 0);
         _deck.Bind(_model);
@@ -158,6 +158,7 @@ public partial class DeckBuilder : Control
         var choosing = _model.ChoosingCommander;
         _chooser.Visible = choosing;
         _keep.Visible = _model.CanKeepCommander;
+        _cardsHint.Text = choosing ? BuilderCopy.CommanderCardsHint : BuilderCopy.CardsHint;
         _search.PlaceholderText = choosing ? BuilderCopy.SearchCommanders : BuilderCopy.SearchCards;
         _name.Text = _model.Deck.Name.Length > 0 ? _model.Deck.Name : BuilderCopy.NewDeck;
         _status.Text = _model.SaveError is { } why ? $"{BuilderCopy.NotSaved}: {why}"
@@ -177,7 +178,7 @@ public partial class DeckBuilder : Control
             ResultsState.Loading => BuilderCopy.Loading,
             ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
             _ when _model.ResultsFailure != null => BuilderCopy.ChecksStopped(_model.ResultsFailure),
-            _ when _model.Confirming => BuilderCopy.Confirming,
+            _ when _model.Confirming => $"{(choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count))} · {BuilderCopy.Confirming}",
             _ => choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count),
         };
         _found.TooltipText = _found.Text;

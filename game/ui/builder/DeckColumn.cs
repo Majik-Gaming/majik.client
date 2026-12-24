@@ -155,6 +155,8 @@ public partial class DeckColumn : VBoxContainer
                     _box.SetMeta("label", "Count " + card);
                     _box.TextSubmitted += _ => Commit();
                     _box.FocusExited += Commit;
+                    // Reached by the arrows, a box takes digits at once, the old count selected.
+                    _box.FocusEntered += () => Callable.From(() => { if (GodotObject.IsInstanceValid(_box) && _box.HasFocus()) { _box.Edit(); _box.SelectAll(); } }).CallDeferred();
                     _box.GuiInput += Keys;
                     line.AddChild(_box);
                 }
@@ -191,7 +193,8 @@ public partial class DeckColumn : VBoxContainer
             _copies = line.Count;
             var text = line.Count.ToString(CultureInfo.InvariantCulture);
             // What is being typed stays until it is committed.
-            if (_box != null && (!_box.HasFocus() || _box.Text == _box.GetMeta("shown", "").AsString())) _box.Text = text;
+            // Setting a box's text drops its selection, so only a changed count is written.
+            if (_box != null && _box.Text != text && (!_box.HasFocus() || _box.Text == _box.GetMeta("shown", "").AsString())) _box.Text = text;
             _box?.SetMeta("shown", text);
             _cost.SetCost(line.Card?.ManaCost);
             _problem.Text = line.Problem ?? "";
@@ -218,8 +221,8 @@ public partial class DeckColumn : VBoxContainer
                 if (side) _column._model.RemoveFromSideboard(_card);
                 else _column._model.SetCount(_card, 0);
             }
-            else if (typed == "+" && !side) _column._model.Add(_card);
-            else if (typed == "-")
+            else if ((typed == "+" || key.Keycode == Key.KpAdd) && !side) _column._model.Add(_card);
+            else if (typed == "-" || key.Keycode == Key.KpSubtract)
             {
                 if (side) _column._model.RemoveFromSideboard(_card);
                 else _column._model.RemoveOne(_card);

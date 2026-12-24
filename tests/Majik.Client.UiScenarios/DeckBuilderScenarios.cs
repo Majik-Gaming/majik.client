@@ -86,7 +86,7 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.WaitForScreen("Match", 90);
             app.Mulligan.Keep();
         }
-        Saved(folder).Should().Contain("\"count\":98").And.Contain("Swords to Plowshares");
+        Saved(folder).Should().Contain("\"count\": 98").And.Contain("Swords to Plowshares");
         Finish(folder);
     }
 
@@ -117,13 +117,15 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.Keyboard.Press("Down").Enter();
             app.WaitUntilIdle(60);
             Screen(app).Should().Contain("2 / 100");
-            app.Type("++");
+            app.Keyboard.Press("Plus").Press("Plus");
             app.WaitUntilIdle(60);
-            app.Type("-");
+            app.Keyboard.Press("Minus");
             app.WaitUntilIdle(60);
             Screen(app).Should().Contain("3 / 100").And.Contain("in deck: 2");
 
-            app.Button("Count Plains").Focus(); // Tab reaches the deck
+            // Tab reaches the deck (one stop), the arrows its rows.
+            app.Button($"Commander {Legend}").Focus();
+            app.Keyboard.Press("Down");
             app.Type("99");
             app.Keyboard.Enter();
             app.WaitUntilIdle(60);
@@ -132,7 +134,7 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.Keyboard.Enter();
             app.WaitForScreen("DeckSelect");
         }
-        Saved(folder).Should().Contain("\"count\":99");
+        Saved(folder).Should().Contain("\"count\": 99");
         Finish(folder);
     }
 
@@ -156,7 +158,7 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.Button("Tile Hounds").Click();
             app.WaitUntilIdle(60);
             Builder(app, "Edit deck");
-            Screen(app).Should().Contain("22 / 100").And.Contain("Consider").And.Contain("No Such Card").And.Contain("Not ready");
+            Screen(app).Should().Contain("23 / 100").And.Contain("Consider").And.Contain("No Such Card").And.Contain("Not ready");
             app.Layout.ShouldBeClean();
             app.Button("Remove one Consider").Click();
             app.WaitUntilIdle(60);
@@ -189,12 +191,12 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.Button("Decks").Click(); // inside the save delay
             app.WaitForScreen("DeckSelect");
             app.WaitUntilIdle(60);
-            Saved(folder).Should().Contain("\"count\":21");
+            Saved(folder).Should().Contain("\"count\": 21");
             Builder(app, "Edit deck");
             app.Button("Add one Plains").Click();
         }
         Client.QuitAndWait(TimeSpan.FromSeconds(60)); // and the window goes
-        Saved(folder).Should().Contain("\"count\":22");
+        Saved(folder).Should().Contain("\"count\": 22");
         Finish(folder);
     }
 

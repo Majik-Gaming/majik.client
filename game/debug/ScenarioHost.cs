@@ -947,6 +947,7 @@ public partial class ScenarioHost : Node
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
         ["A"] = Key.A, ["R"] = Key.R, ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete,
+        ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
     };
 
     private JsonObject? KeyPress(Op op)
