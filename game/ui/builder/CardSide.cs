@@ -21,7 +21,7 @@ public partial class CardSide : VBoxContainer
     private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false, PreviewArtMin = Tokens.FanPreviewArtMin,
         PreviewHeightStep = Tokens.BuilderPreviewStep };
     private readonly Label _hint = Label(BuilderCopy.PreviewHint, V.Muted, HorizontalAlignment.Center, wrap: true);
-    private readonly CurveStrip _curve = new(panel: true);
+    private readonly CurveStrip _curve = new(panel: true, Majik.Client.Session.Decks.CardFilter.ManaValueBuckets);
     private readonly Label _kinds = Label("", V.Small, wrap: true);
     private readonly HBoxContainer _colours = new();
     private readonly Label _headline = Label("", V.Heading, wrap: true);

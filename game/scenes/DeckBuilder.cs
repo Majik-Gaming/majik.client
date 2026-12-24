@@ -159,7 +159,7 @@ public partial class DeckBuilder : Control
         ResultsState.Loading => BuilderCopy.Loading,
         ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
         _ when _model.Filter.Any => $"{BuilderCopy.NoResults}\n{BuilderCopy.FilteredResultsWhy}",
-        _ => $"{BuilderCopy.NoResults}\n{(_model.ChoosingCommander ? BuilderCopy.NoCommanderResultsWhy : BuilderCopy.NoResultsWhy)}",
+        _ => $"{BuilderCopy.NoResults}\n{BuilderCopy.NoResultsBecause(_model.ChoosingCommander, _model.WorksOnly, _model.AllowedOnly)}",
     };
 
     private void Apply()
@@ -206,7 +206,7 @@ public partial class DeckBuilder : Control
     {
         if (_model.ChoosingCommander)
         {
-            _model.ChooseCommander(name);
+            if (!_model.ChooseCommander(name)) return;
             _search.Text = "";
             _search.CallDeferred(Control.MethodName.GrabFocus);
         }

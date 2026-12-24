@@ -1419,18 +1419,18 @@ public partial class DeckFacts : HBoxContainer
     }
 }
 
-/// <summary>The mana curve as bars (nonland cards at mana value 0 to 6+), scaled to the tallest
-/// bucket; in the panel with the values under the bars.</summary>
+/// <summary>The mana curve as bars (nonland cards at mana value 0 and up, the last bar "or more"),
+/// scaled to the tallest bucket; in the panel with the values under the bars.</summary>
 public partial class CurveStrip : Control
 {
     private readonly bool _panel;
     private IReadOnlyList<int>? _curve;
 
-    public CurveStrip(bool panel)
+    public CurveStrip(bool panel, int buckets = DeckSummary.CurveBuckets)
     {
         _panel = panel;
         MouseFilter = MouseFilterEnum.Ignore;
-        var n = DeckSummary.CurveBuckets;
+        var n = buckets;
         var bar = panel ? Tokens.CurveBarPanel : Tokens.CurveBar;
         var gap = panel ? Tokens.CurveGapPanel : Tokens.CurveGap;
         var h = panel ? Tokens.CurveHeightPanel + Tokens.FontBodyMin + 6 : Tokens.CurveHeightTile;
@@ -1461,7 +1461,7 @@ public partial class CurveStrip : Control
             DrawRect(new Rect2(x, height - h, bar, h), _curve[i] == 0 ? Tokens.CurveEmpty : Tokens.CurveFill);
             if (_panel)
             {
-                var label = i == _curve.Count - 1 ? "6+" : i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var label = i == _curve.Count - 1 ? $"{i}+" : i.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var w = font.GetStringSize(label, HorizontalAlignment.Left, -1, Tokens.FontBodyMin).X;
                 DrawString(font, new Vector2(x + (bar - w) / 2, height + 4 + Tokens.FontBodyMin), label,
                     HorizontalAlignment.Left, -1, Tokens.FontBodyMin, Tokens.TextFaint);

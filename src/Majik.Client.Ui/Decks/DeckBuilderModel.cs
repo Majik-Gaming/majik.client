@@ -26,7 +26,7 @@ public sealed record DeckRow(string Name, int Count, IndexedCard? Card, string? 
 public sealed record DeckSection(string Title, int Count, IReadOnlyList<DeckRow> Rows);
 
 /// <summary>What the deck is made of.</summary>
-/// <param name="Curve">Nonland cards by mana value, in <see cref="DeckSummary"/>'s buckets.</param>
+/// <param name="Curve">Nonland cards by mana value, 0 to 7+ as the filters have them.</param>
 /// <param name="Colours">How many nonland cards have each colour in their identity (WUBRG order,
 /// absent colours left out).</param>
 public sealed record DeckStats(IReadOnlyList<int> Curve, IReadOnlyList<(char Colour, int Cards)> Colours,
@@ -208,7 +208,8 @@ public sealed class DeckBuilderModel : IDisposable
 
     public void RemoveFromSideboard(string name) => Change(DeckEdit.RemoveOneFromSideboard(Deck, name));
 
-    public void ChooseCommander(string name) => IfItWorks(name, () => Command(name));
+    /// <summary>False when the card does not work, so nothing changed.</summary>
+    public bool ChooseCommander(string name) => IfItWorks(name, () => Command(name));
 
     private void Command(string name)
     {
@@ -309,7 +310,8 @@ public sealed class DeckBuilderModel : IDisposable
     {
         get
         {
-            var curve = new int[DeckSummary.CurveBuckets];
+            // The filters' mana values, so the last bar and the last button say the same.
+            var curve = new int[CardFilter.ManaValueBuckets];
             var colours = new int[5];
             int lands = 0, creatures = 0, others = 0;
             foreach (var line in Deck.Main)
@@ -322,7 +324,7 @@ public sealed class DeckBuilderModel : IDisposable
                     default: others += line.Count; break;
                 }
                 if (card == null) continue;
-                curve[DeckSummary.Bucket(card.ManaValue)] += line.Count;
+                curve[Math.Clamp(card.ManaValue, 0, curve.Length - 1)] += line.Count;
                 foreach (var colour in card.ColorIdentity) colours["WUBRG".IndexOf(colour)] += line.Count;
             }
             return new DeckStats(curve, "WUBRG".Select((c, i) => (c, colours[i])).Where(c => c.Item2 > 0).ToList(),

@@ -119,7 +119,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     why. A saved deck that already holds one keeps it, marked, until the player takes it out. A card
     the check has not reached waits for the engine's answer. Reasons are asked only for the rows in
     view and the deck's cards (`CardReasons`).
-  - Under the preview: the curve of the nonland cards (the same buckets as deck select), lands,
+  - Under the preview: the curve of the nonland cards (0 to 7+, as the filter has them; deck select stops at 6+), lands,
     creatures and others, and the nonland cards of each colour. Deck select and the builder both take
     mana value from the card data (`CardInfo.ManaValue`), and count a card by its front face.
   - Keyboard: Tab goes back, chooser, search, the three filter groups (left and right move within

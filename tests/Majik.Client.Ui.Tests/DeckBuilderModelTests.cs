@@ -445,7 +445,7 @@ public class DeckBuilderModelTests : IDisposable
         model.WorksOnly = false;
         Ready(model);
 
-        model.ChooseCommander(Legendary);
+        model.ChooseCommander(Legendary).Should().BeFalse("the screen keeps the search");
         model.Tick();
 
         model.Deck.Commanders.Should().BeEmpty();
@@ -551,17 +551,33 @@ public class DeckBuilderModelTests : IDisposable
 
         var stats = model.Stats;
         (stats.Lands, stats.Creatures, stats.Others).Should().Be((40, 3, 3));
-        stats.Curve.Should().Equal(0, 3, 2, 0, 1, 0, 0);
-        stats.Curve.Should().Equal(DeckSummary.From("d", model.Deck.Main.SelectMany(l => Enumerable.Repeat(l.Name, l.Count)).ToList(),
-            CardInfoService.Shared).Curve);
+        stats.Curve.Should().Equal(0, 3, 2, 0, 1, 0, 0, 0);
+        // Deck select ends a bar earlier, at 6+.
+        var tile = DeckSummary.From("d", model.Deck.Main.SelectMany(l => Enumerable.Repeat(l.Name, l.Count)).ToList(),
+            CardInfoService.Shared).Curve;
+        tile.Should().Equal([.. stats.Curve.Take(6), stats.Curve.Skip(6).Sum()]);
         stats.Colours.Should().Equal(('W', 2), ('U', 2), ('R', 3), ('G', 1));
 
         model.RemoveOne(Legend);
         model.SetCount("Plains", 0);
         model.SetCount("Fire // Ice", 0);
         model.SetCount(Bear, 99);
-        model.Stats.Curve.Should().Equal(0, 2, 100, 0, 0, 0, 0);
+        model.Stats.Curve.Should().Equal(0, 2, 100, 0, 0, 0, 0, 0);
+
+        // 6 and 7 or more are told apart, as by the filters.
+        model.Add("Akroma, Angel of Wrath");
+        Ready(model);
+        model.Stats.Curve.Should().EndWith([0, 1]);
     }
+
+    [Theory]
+    [InlineData(false, true, true, "Only cards that work in the game and fit your commander are listed.")]
+    [InlineData(false, true, false, "Only cards that work in the game are listed.")]
+    [InlineData(false, false, true, "Only cards that fit your commander are listed.")]
+    [InlineData(false, false, false, "")]
+    [InlineData(true, false, true, "Only cards that can be a commander are listed.")]
+    public void AnEmptyList_NamesOnlyTheSwitchesThatAreOn(bool commander, bool works, bool allowed, string why) =>
+        BuilderCopy.NoResultsBecause(commander, works, allowed).Should().Be(why);
 
     [Fact]
     public void ACardShows_OnlyAfterThePointerRestsOnIt()
