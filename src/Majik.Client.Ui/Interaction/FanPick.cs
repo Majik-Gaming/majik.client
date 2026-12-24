@@ -40,10 +40,8 @@ public sealed class FanPick
         Risen = all ? new HashSet<int>() : Enumerable.Range(0, cards.Count).Where(Choosable).ToHashSet();
     }
 
-    /// <summary>The fractional card index under the magnifier, or null.</summary>
-    public double? Focus { get; private set; }
-
-    public int? FocusedIndex => Focus is double f ? (int)Math.Round(f, MidpointRounding.AwayFromZero) : null;
+    /// <summary>The card under the magnifier and in the preview, or null.</summary>
+    public int? FocusedIndex { get; private set; }
 
     /// <summary>The card chosen last, or null.</summary>
     public Guid? Selected => _chosen.Count > 0 ? _chosen[^1] : null;
@@ -75,9 +73,14 @@ public sealed class FanPick
         _chosen = chosen.ToList();
     }
 
-    /// <summary>The pointer is at <paramref name="focus"/> on the arc, or left it (null): then the
+    /// <summary>The pointer is on card <paramref name="index"/>, or left the cards (null): then the
     /// magnifier goes back to the chosen card, else away.</summary>
-    public void PointAt(double? focus) => Focus = focus ?? (_returnsToChosen ? (double?)SelectedIndex : null);
+    public void PointAt(int? index) => FocusedIndex = index ?? (_returnsToChosen ? SelectedIndex : null);
+
+    /// <summary>The card a click takes, the pointer being on card <paramref name="under"/> (null:
+    /// none, so none is taken): the one previewed, which the keys may have moved under a resting
+    /// pointer.</summary>
+    public int? Taken(int? under) => under is int u ? FocusedIndex ?? u : null;
 
     /// <summary>Wheel or arrow keys: one card on. The first step lands on the first choosable card.</summary>
     public void Step(int delta)
@@ -85,10 +88,10 @@ public sealed class FanPick
         if (_cards.Count == 0) return;
         if (FocusedIndex is not int at)
         {
-            Focus = Enumerable.Range(0, _cards.Count).Where(Choosable).FirstOrDefault();
+            FocusedIndex = Enumerable.Range(0, _cards.Count).Where(Choosable).FirstOrDefault();
             return;
         }
-        Focus = Math.Clamp(at + delta, 0, _cards.Count - 1);
+        FocusedIndex = Math.Clamp(at + delta, 0, _cards.Count - 1);
     }
 
     /// <summary>A click on card <paramref name="index"/>: chooses it when it can be chosen.</summary>
@@ -96,7 +99,7 @@ public sealed class FanPick
     {
         if (index < 0 || index >= _cards.Count || !Choosable(index)) return false;
         _chosen = [_cards[index]];
-        Focus ??= index;
+        FocusedIndex ??= index;
         return true;
     }
 
