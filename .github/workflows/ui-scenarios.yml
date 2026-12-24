@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   # The runner has no GPU and draws in software, so a scenario takes longer than on a desktop: the
-  # tests are dealt out by recorded duration over 8 runners (tools/scenario-shard.ps1). Each builds
+  # tests are dealt out by recorded duration over 10 runners (tools/scenario-shard.ps1). Each builds
   # for itself: a shared build job would run before the shards and add its time to the wait.
   shard:
     name: shard ${{ matrix.shard }}
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       # Client and engine side by side, as in ci.yml's build-test.
       - uses: actions/checkout@v7
@@ -86,7 +86,7 @@ jobs:
           MAJIK_UI_SCENARIOS: '1'
         run: |
           New-Item -ItemType Directory -Force ../scenario-results | Out-Null
-          $filter = ./tools/scenario-shard.ps1 -Shard ${{ matrix.shard }} -Of 8 -ListedOut ../scenario-results/listed.txt
+          $filter = ./tools/scenario-shard.ps1 -Shard ${{ matrix.shard }} -Of 10 -ListedOut ../scenario-results/listed.txt
           dotnet test tests/Majik.Client.UiScenarios --no-build --filter $filter `
             --logger "console;verbosity=normal" --logger trx --results-directory ../scenario-results
 
