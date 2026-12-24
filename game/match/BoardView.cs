@@ -189,6 +189,12 @@ public partial class BoardView : Control
         var now = drawn.ToHashCode();
         if (now == _handDrawn) return;
         _handDrawn = now;
+        // Only for a pointer on the hand, or still holding a card of it: what it rests on elsewhere
+        // (a stack entry and its preview) is not the hand's to change.
+        var mouse = GetViewport().GetMousePosition();
+        var holds = _hoverKey != null && GetViewport().GuiGetHoveredControl() is CardNode held && held.Key == _hoverKey;
+        if (!holds && !HandCards.Any(n => new Rect2(Vector2.Zero, n.Size).HasPoint(n.GetGlobalTransformWithCanvas().AffineInverse() * mouse)))
+            return;
         _handMovedHover = true;
         GetViewport().UpdateMouseCursorState();
         _handMovedHover = false;
