@@ -34,7 +34,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - **UI scenario tests run in CI** (`.github/workflows/ui-scenarios.yml`): on every pull request that
   can change the screen, on `main`, and nightly (the client builds against engine `main`). A red one
   is a red pull request. They run on `windows-latest`, which draws in software and matches the same
-  goldens, in 8 shards (`tools/scenario-shard.ps1`). The gallery goldens are not run in CI.
+  goldens, in 12 shards (`tools/scenario-shard.ps1`). The gallery goldens are not run in CI.
 - A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
   is shared by a class, and a shard runs a different set.
 - Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).

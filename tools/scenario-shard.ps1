@@ -5,7 +5,7 @@
   Lists the built tests and deals their methods out in turn, so every method is in exactly one of
   the -Of shards and a new one is picked up by itself. Prints the filter. Build the project first.
 .EXAMPLE
-  dotnet test tests/Majik.Client.UiScenarios --no-build --filter "$(tools/scenario-shard.ps1 -Shard 1 -Of 8)"
+  dotnet test tests/Majik.Client.UiScenarios --no-build --filter "$(tools/scenario-shard.ps1 -Shard 1 -Of 12)"
 #>
 param(
     [Parameter(Mandatory)][ValidateRange(1, 64)][int]$Shard,
