@@ -87,6 +87,8 @@ public partial class UiDriver : Node
         // CR 732.1: the engine reversed a cast and says why (a cast with no legal target, say).
         if (prompt.Notice is { } notice && !ReferenceEquals(prompt, _prompt)) Notices.Add(notice);
         _prompt = prompt;
+        _takenFor.Clear();
+        want = OnItsPile(prompt, want);
         _want = want;
         if (want is ActivateAbilityCommand or ActivateLoyaltyAbilityCommand or CastSpellCommand)
             _lastAction = $"{want.GetType().Name.Replace("Command", "")} {NameOf(want switch
@@ -192,7 +194,7 @@ public partial class UiDriver : Node
     {
         var primary = new Step("the primary action", () => _match!.Cluster.Primary, Key: Key.Space);
         var modalPrimary = new Step("the modal's main button", ModalPrimary);
-        Step CardOrTile(Guid id) => new($"card {NameOf(id)}", () => (Control?)Tile(id) ?? Card(id), Card: id);
+        Step CardOrTile(Guid id) => new($"card {NameOf(id)}", () => (Control?)Tile(id) ?? FromPile(id), Card: id);
         Step Tagged(string tag, string what) => new(what, () => ByTag(tag));
 
         switch (want)
@@ -247,7 +249,7 @@ public partial class UiDriver : Node
                         yield return new Step("the lit pile", () => InFan(id) ? Skip : targetPile) { OnlyIfUnanswered = true };
                     yield return ShowBoardOf(id) with { OnlyIfUnanswered = true };
                     yield return PutTheFanAway(id) with { OnlyIfUnanswered = true };
-                    yield return new Step($"target {NameOf(id)}", () => Player(id) ?? Card(id) ?? Tile(id), Card: id) { OnlyIfUnanswered = true };
+                    yield return new Step($"target {NameOf(id)}", () => Player(id) ?? FromPile(id) ?? Tile(id), Card: id) { OnlyIfUnanswered = true };
                 }
                 // A fan over a dimmed board has the confirm button; else the cluster. Space presses either.
                 yield return new Step("the confirm action", () => _match!.Fan is { TakesScreen: true } ? ModalPrimary() : _match!.Cluster.Primary,
@@ -350,7 +352,7 @@ public partial class UiDriver : Node
                 {
                     yield return ShowBoardOf(id);
                     yield return PutTheFanAway(id);
-                    yield return CardOrTile(id) with { Find = () => (Control?)ByTag(id.ToString()) ?? Tile(id) ?? Card(id) ?? Player(id) };
+                    yield return CardOrTile(id) with { Find = () => (Control?)ByTag(id.ToString()) ?? Tile(id) ?? FromPile(id) ?? Player(id) };
                 }
                 // Cards picked on the board (a discard from your hand, a pick beside the zone fan): the
                 // cluster's button confirms.
@@ -440,6 +442,38 @@ public partial class UiDriver : Node
     }
 
     private CardNode? Card(Guid id) => _match!.Board.NodeOf(id);
+
+    // A permanent of a pile is taken as a player takes it: any one like it, so the pile's top is
+    // clicked and the command may carry that one's id instead.
+    private readonly Dictionary<Guid, Guid> _takenFor = new();
+
+    private CardNode? FromPile(Guid id)
+    {
+        if (_match!.Board.NextOfPile(id) is not { } next) return Card(id);
+        _takenFor[id] = next.Key;
+        return next;
+    }
+
+    // An ability of a permanent under a pile: the same ability of the pile's top one.
+    private GameCommand OnItsPile(PromptModel prompt, GameCommand want)
+    {
+        if (prompt is not PriorityPrompt p) return want;
+        (Guid Permanent, Guid Ability)? Top(Guid permanent, Guid ability)
+        {
+            if (Card(permanent) is { Visible: true } || _match!.Board.NextOfPile(permanent) is not { } top) return null;
+            var at = p.AbilitiesOf(permanent).ToList().FindIndex(a => a.AbilityId == ability);
+            var theirs = p.AbilitiesOf(top.Key).ToList();
+            return at >= 0 && at < theirs.Count ? (top.Key, theirs[at].AbilityId) : (top.Key, ability);
+        }
+        return want switch
+        {
+            ActivateAbilityCommand a when Top(a.PermanentInstanceId, a.AbilityId) is { } t =>
+                a with { PermanentInstanceId = t.Permanent, AbilityId = t.Ability },
+            ActivateManaAbilityCommand m when Card(m.PermanentInstanceId) is not { Visible: true }
+                && _match!.Board.NextOfPile(m.PermanentInstanceId) is { } top => m with { PermanentInstanceId = top.Key },
+            _ => want,
+        };
+    }
 
     private Control? Tile(Guid id) => All(ModalLayer).OfType<Control>()
         .FirstOrDefault(c => c.IsVisibleInTree() && c.HasMeta(ModalController.AnswerMeta) && (string)c.GetMeta(ModalController.AnswerMeta) == id.ToString()) is CardTile t
@@ -800,10 +834,23 @@ public partial class UiDriver : Node
     private void Verify()
     {
         if (_sent == null || _want == null) return;
-        if (Summary(_sent) == Summary(_want)) return;
+        if (Summary(_sent) == Summary(Taken(_want))) return;
         var reason = $"the screen sent {Summary(_sent)}, the answer was {Summary(_want)}";
         Failures.Add(new DriverFailure(_frame, KindOf(_prompt!), _want.GetType().Name, "", reason, null));
         if (Strict) Unanswerable?.Invoke(Describe(_want.GetType().Name, reason));
+    }
+
+    // The answer with each pile member replaced by the one that was clicked for it.
+    private GameCommand Taken(GameCommand want)
+    {
+        Guid T(Guid id) => _takenFor.GetValueOrDefault(id, id);
+        return want switch
+        {
+            ChooseTargetsCommand t => t with { TargetInstanceIds = t.TargetInstanceIds.Select(T).ToArray() },
+            ChooseManaCommand m => m with { SourceInstanceIds = m.SourceInstanceIds.Select(T).ToArray() },
+            ChoiceCommand c => c with { SelectedInstanceIds = c.SelectedInstanceIds.Select(T).ToArray() },
+            _ => want,
+        };
     }
 
     /// <summary>What a strict run could not do: the prompt (kind, text, frame), the choice and the
