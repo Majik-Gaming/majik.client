@@ -135,7 +135,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
     the pair; a pair is marked in "View deck list".
   - Undo and redo (`Ui.Decks.DeckHistory`, 200 steps): buttons, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
-    A typed count is one step, a rename is one. An undone deck is saved like any other change;
+    A typed count is one step, a rename is one. A name the file gave the deck (another window's, or
+    a numbered one) stays through undo. An undone deck is saved like any other change;
     leaving or duplicating forgets the steps. A text box keeps Ctrl+Z and Ctrl+Y for its own typing,
     a count box only while it holds something not entered.
   - "Rename" (or F2) edits the title: Enter or leaving the box keeps it, Escape does not.

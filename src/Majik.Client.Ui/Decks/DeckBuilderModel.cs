@@ -279,6 +279,7 @@ public sealed class DeckBuilderModel : IDisposable
         _history.Forget();
         _waiting.Clear();
         _changingCommander = false;
+        Refusal = null; // it would hide what is said of the copy
         Notice = BuilderCopy.Duplicated(Deck.Name);
         Ask();
         Version++;
@@ -479,12 +480,17 @@ public sealed class DeckBuilderModel : IDisposable
         if (_was == null && Deck.Main.Count == 0)
         {
             _dirty = false;
+            // Nothing is left to write, so a write that failed before is not said any more.
+            if (SaveError != null) Version++;
+            SaveError = null;
             return;
         }
         try
         {
             var saved = _save(Deck, _was);
             if (_was != null && saved.Id != _was.Id) Notice = BuilderCopy.KeptAs(saved.Name);
+            // A name the file gave (another run's, or numbered) stands through undo too.
+            if (saved.Name != Deck.Name) _history.Renamed(Deck.Name, saved.Name);
             // The same cards: the check of them still stands.
             Deck = saved;
             _was = saved;

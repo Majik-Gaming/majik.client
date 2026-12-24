@@ -488,6 +488,30 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
     }
 
     [UiScenarioFact]
+    public void Copied_IsNotSaidOfADeckThatHasChanged()
+    {
+        var folder = Folder();
+        new DeckLibrary(folder).Save(new SavedDeck("", "Sided", "commander", [Legend],
+            [new(1, Legend), new(2, "Plains")], [new(2, "Forest")]), null);
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Sided").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Button("Copy as text").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Copied").Should().Exist();
+
+            app.Button("Remove one Forest").Click(); // the sideboard alone changes
+            app.WaitUntilIdle(60);
+
+            app.Button("Copy as text").Should().Exist();
+        }
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
     public void Escape_ClearsTheSearch_BeforeItLeaves()
     {
         var folder = Folder();

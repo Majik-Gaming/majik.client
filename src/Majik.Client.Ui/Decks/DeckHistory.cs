@@ -40,6 +40,17 @@ public sealed class DeckHistory
         return next;
     }
 
+    /// <summary>The deck now goes by <paramref name="to"/> where it went by
+    /// <paramref name="from"/>: a step is not to bring back a name the file has given up.</summary>
+    public void Renamed(string from, string to)
+    {
+        SavedDeck Now(SavedDeck step) => step.Name == from ? step with { Name = to } : step;
+        for (var node = _done.First; node != null; node = node.Next) node.Value = Now(node.Value);
+        var undone = _undone.Reverse().Select(Now).ToList();
+        _undone.Clear();
+        foreach (var step in undone) _undone.Push(step);
+    }
+
     public void Forget()
     {
         _done.Clear();

@@ -760,6 +760,49 @@ public class DeckBuilderModelTests : IDisposable
         model.Deck.Name.Should().Be(Legend);
     }
 
+    [Fact]
+    public void ADuplicate_AfterARefusedCard_SaysItIsTheCopy()
+    {
+        _engine.NotWorking[Bear] = "not playable";
+        var model = Started(Library());
+        model.Add(Bear);
+
+        model.Duplicate().Should().BeTrue();
+
+        model.Refusal.Should().BeNull("it would hide that the copy is being changed");
+    }
+
+    [Fact]
+    public void UndoToANewEmptyDeck_DropsTheFailedWritesWords()
+    {
+        var model = Open(Library(), save: (_, _) => throw new IOException("disk full"));
+        model.ChooseCommander(Legend);
+        model.Flush().Should().BeFalse();
+
+        model.Undo();
+
+        model.Flush().Should().BeTrue("nothing is left to write");
+        model.SaveError.Should().BeNull();
+    }
+
+    [Fact]
+    public void Undo_DoesNotTakeBackTheNameAnotherRunGave()
+    {
+        var model = Started(Library());
+        new DeckLibrary(_folder).Rename(model.Deck.Id, "Given elsewhere");
+        model.Add("Plains");
+        model.Flush().Should().BeTrue();
+
+        model.Undo();
+        model.Flush().Should().BeTrue();
+        model.Redo();
+        model.Flush().Should().BeTrue();
+        model.Undo();
+        model.Flush().Should().BeTrue();
+
+        Library().Decks.Should().ContainSingle().Which.Name.Should().Be("Given elsewhere");
+    }
+
     private sealed class ScriptedEngine : IBuilderEngine
     {
         private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _notAllowed = new();

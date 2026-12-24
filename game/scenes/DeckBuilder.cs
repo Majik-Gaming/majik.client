@@ -29,7 +29,7 @@ public partial class DeckBuilder : Control
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
     private Button _rename = null!, _undo = null!, _redo = null!, _duplicate = null!, _copy = null!;
     private LineEdit _nameBox = null!;
-    private object? _copied; // the cards whose text was copied, while "Copied" is said
+    private string? _copied; // the text copied, while the deck still reads as it
     private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
     private Control _chooser = null!;
     private int _version = -1, _resultsVersion = -1, _resultsQuestion = -1;
@@ -197,7 +197,7 @@ public partial class DeckBuilder : Control
         _redo.Disabled = !_model.CanRedo;
         _duplicate.Disabled = !_model.CanDuplicate;
         _copy.Disabled = _model.Deck.Main.Count == 0 && _model.Deck.Sideboard.Count == 0;
-        if (!ReferenceEquals(_copied, _model.Deck.Main)) _copied = null;
+        if (_copied != null && _copied != _model.AsText) _copied = null;
         _copy.Text = _copied != null ? BuilderCopy.CopiedText : BuilderCopy.CopyText;
         _status.Text = _model.SaveError != null ? BuilderCopy.NotSaved
             : _model.Unsaved ? BuilderCopy.Saving
@@ -267,8 +267,7 @@ public partial class DeckBuilder : Control
     private void CopyText()
     {
         WriteTyped();
-        ClipboardText.Copy(_model.AsText);
-        _copied = _model.Deck.Main;
+        ClipboardText.Copy(_copied = _model.AsText);
         Apply();
     }
 
