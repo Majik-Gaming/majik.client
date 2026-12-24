@@ -388,7 +388,8 @@ public static class LayoutAudit
         var inner = l.Size.X - (l.GetThemeStylebox("normal")?.GetMinimumSize().X ?? 0);
         var wide = text.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Any(w => font.GetStringSize(w, HorizontalAlignment.Left, -1, size).X > inner + 1);
-        var cut = wide || l.MaxLinesVisible >= 0 && l.GetLineCount() > l.MaxLinesVisible
+        // Fewer lines drawn than it has: more than it may show, or a label too low for them all.
+        var cut = wide || l.GetVisibleLineCount() < l.GetLineCount()
             || l.AutowrapMode == TextServer.AutowrapMode.Off && font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X > inner + 1;
         return cut && !text.EndsWith('…') ? n with { Text = text + "…" } : n;
     }

@@ -43,6 +43,7 @@ public partial class ScenarioHost : Node
     private Op? _op;
     private readonly DemoSession _demo = new();
     private bool _demoAttached;
+    private Action? _pace;
 
     // What happened, for assertions and failure reports.
     private readonly List<string> _commands = new();
@@ -67,8 +68,25 @@ public partial class ScenarioHost : Node
         _listener.Start(1);
         var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         GD.Print($"[scenario-host] port {port}");
+        PaceFrames();
         var thread = new System.Threading.Thread(Listen) { IsBackground = true, Name = "scenario-host" };
         thread.Start();
+    }
+
+    // A software renderer (a CI runner has no GPU) takes frames faster than it draws them: the
+    // queue fills and the main loop then stalls for seconds, so every request waited. Reading back
+    // a tiny render target after each frame waits for the renderer, so the loop runs at its speed.
+    private void PaceFrames()
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        var probe = new SubViewport { Size = new Vector2I(2, 2), Disable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        AddChild(probe);
+        _pace = () =>
+        {
+            using var target = probe.GetTexture();
+            using var image = target.GetImage();
+        };
+        RenderingServer.FramePostDraw += _pace;
     }
 
     private void Listen()
@@ -89,7 +107,11 @@ public partial class ScenarioHost : Node
         _closed = true;
     }
 
-    public override void _ExitTree() => _listener?.Stop();
+    public override void _ExitTree()
+    {
+        if (_pace != null) RenderingServer.FramePostDraw -= _pace;
+        _listener?.Stop();
+    }
 
     // ── The frame loop ────────────────────────────────────────────────────
     public override void _Process(double delta)
