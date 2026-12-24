@@ -9,7 +9,7 @@ namespace Majik.Client.Ui.Board;
 public static class PreviewSweepSet
 {
     private const int PerShape = 60;
-    private const int PerNameLength = 6;
+    private const int PerNameLength = 8;
     private const int Tokens = 40;
 
     public static IReadOnlyList<CardFace> Choose(IReadOnlyList<CardFace> pool)
@@ -23,12 +23,17 @@ public static class PreviewSweepSet
             .Concat(Most(byName, c => c.TypeLine.Length))
             .Concat(Most(byName, c => c.ManaCost.Count(x => x == '{')))
             .Concat(Most(byName.Where(c => c.Name.Contains(" // ", StringComparison.Ordinal)), c => c.RulesText.Length))
-            // Of each length, the longest rules texts: the tallest frames, which are drawn smallest.
-            .Concat(byName.GroupBy(c => c.Name.Length).SelectMany(g => g.OrderByDescending(c => c.RulesText.Length).Take(PerNameLength)))
+            // Of each length, rules texts from the longest to the shortest: the frames that froze the client
+            // (#375) were mostly of middling height, not those already at the preview's limit.
+            .Concat(byName.GroupBy(c => c.Name.Length).SelectMany(g => Spread([.. g.OrderByDescending(c => c.RulesText.Length)], PerNameLength)))
             .DistinctBy(c => c.Name)
             .ToList();
         var tokens = byName.Where(c => c.IsCreature).OrderByDescending(c => c.Name.Length).Take(Tokens)
             .Select(c => c with { IsToken = true });
         return [.. chosen, .. tokens];
     }
+
+    // Evenly spaced through the list, both ends included.
+    private static IEnumerable<CardFace> Spread(List<CardFace> cards, int count) =>
+        cards.Count <= count ? cards : Enumerable.Range(0, count).Select(i => cards[i * (cards.Count - 1) / (count - 1)]);
 }

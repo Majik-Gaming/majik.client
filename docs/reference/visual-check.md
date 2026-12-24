@@ -41,7 +41,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   cards, at four window sizes. It fails on a preview that changes its frame more than 20 times for
   one card (named, with the size), or on no reply within 120 s (the client's last `[sweep]` line
   names the card). A pull request shows the cards chosen by shape (`Ui/Board/PreviewSweepSet.cs`,
-  chosen from the pool each run); `.github/workflows/preview-sweep.yml` shows the whole pool nightly
+  chosen from the pool each run, and fails if there are under 400, or under 30,000 for the whole pool); `.github/workflows/preview-sweep.yml` shows the whole pool nightly
   (locally: `MAJIK_PREVIEW_SWEEP=all`). Names and rules text not drawn whole are printed and do not
   fail it. It paints no textures (`Paints.Unpainted`): no layout depends on their pixels. Not in it:
   the deck select commander picker's card and pile tops, which show no enlarged preview.

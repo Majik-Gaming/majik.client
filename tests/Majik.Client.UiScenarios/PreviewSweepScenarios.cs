@@ -15,6 +15,10 @@ public sealed class PreviewSweepScenarios(ClientProcess client, ITestOutputHelpe
 {
     private const int Batch = 100;
 
+    // Fewer is a sweep that shows too little to mean anything: the pool only grows.
+    private const int LeastShapes = 400;
+    private const int LeastPool = 30_000;
+
     [UiScenarioTheory]
     [InlineData("1280x720")]
     [InlineData("1440x900")]
@@ -38,8 +42,10 @@ public sealed class PreviewSweepScenarios(ClientProcess client, ITestOutputHelpe
             unsettled.AddRange(reply["unsettled"]!.AsArray().Select(c => (string)c!));
             cut.AddRange(reply["cut"]!.AsArray().Select(c => (string)c!));
             unsettled.Should().BeEmpty($"at {size} every preview's layout settles");
+            ((int)reply["total"]!).Should().BeGreaterThanOrEqualTo(set == "all" ? LeastPool : LeastShapes, $"the {set} sweep shows its cards");
             if ((int)reply["done"]! == (int)reply["total"]!)
             {
+                ((int)reply["most"]!).Should().BePositive("a preview that never changes its frame is not being measured");
                 Output.WriteLine($"{size}: {(int)reply["total"]!} cards ({set}), at most {(int)reply["most"]!} frame changes for one");
                 break;
             }

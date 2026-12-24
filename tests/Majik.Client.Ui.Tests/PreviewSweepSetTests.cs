@@ -33,6 +33,16 @@ public sealed class PreviewSweepSetTests
     }
 
     [Fact]
+    public void ANameLength_IsSampledAcrossRulesTextLengths()
+    {
+        // Far shorter than the other sections' picks, so only the per-length sample can choose them.
+        var pool = Enumerable.Range(0, 100).Select(i => Card($"Zed{i:000}xxxxx", text: new string('a', i + 1))).ToList();
+        var texts = PreviewSweepSet.Choose([.. Ordinary().Select(c => c with { RulesText = new string('b', 200) }), .. pool])
+            .Where(c => c.Name.StartsWith("Zed", StringComparison.Ordinal)).Select(c => c.RulesText.Length).ToList();
+        texts.Should().Contain([1, 100]).And.Contain(n => n > 30 && n < 70);
+    }
+
+    [Fact]
     public void SomeAreShownAsTokens_AndTheSetStaysSmall()
     {
         var pool = Enumerable.Range(0, 5000).Select(i => Card($"Creature number {i}", type: "Creature — Bear")).ToList();
