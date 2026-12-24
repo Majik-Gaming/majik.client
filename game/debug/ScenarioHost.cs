@@ -226,6 +226,7 @@ public partial class ScenarioHost : Node
         "click-again" => ClickAgain(op),
         "click-away" => ClickAway(op),
         "hover" => Hover(op),
+        "hand-points" => HandPoints(op),
         "key" => KeyPress(op),
         "focus" => Focus(op),
         "wait" => Wait(op),
@@ -608,6 +609,11 @@ public partial class ScenarioHost : Node
             o["rejectionShown"] = m.Rejection;
             o["modalOpen"] = m.ModalLayer.GetChildCount() > 0;
         o["preview"] = m.PreviewName;
+            // By card: what the pointer or keys hold, what the preview stands beside, what took the last click.
+            o["hovered"] = m.Board.HoverKey?.ToString();
+            o["ringed"] = new JsonArray(m.Board.HandCards.Where(n => n.Ringed).Select(n => (JsonNode)n.Key.ToString()).ToArray());
+            o["previewed"] = m.PreviewedKey?.ToString();
+            o["clicked"] = m.Board.LastClicked?.ToString();
             // Where it is drawn, in the window's pixels like the nodes' rects: x, y, width, height.
             if (m.PreviewShown is { } shown)
             {
@@ -839,8 +845,9 @@ public partial class ScenarioHost : Node
     {
         if (op.Stage == 0)
         {
-            if (op.Frames < SettleFrames) return null;
-            UiInput.Click(_clickedAt, MouseButton.Left);
+            var right = (string?)op.Req["button"] == "right";
+            if (op.Frames < (right ? 3 : SettleFrames)) return null;
+            UiInput.Click(_clickedAt, right ? MouseButton.Right : MouseButton.Left);
             Remember(_actions, "click again in place");
             op.Stage = 1;
             op.Frames = 0;
@@ -953,6 +960,7 @@ public partial class ScenarioHost : Node
 
     private JsonObject? Hover(Op op)
     {
+        if (op.Req["at"] is JsonArray) return Travel(op, 0, 0);
         if ((float?)op.Req["x"] is { } x) return Travel(op, x, (float?)op.Req["y"] ?? 0.5f);
         if (op.Stage == 0)
         {
@@ -972,11 +980,20 @@ public partial class ScenarioHost : Node
     {
         if (op.Stage == 0)
         {
-            var (node, control) = Resolve(op.Req);
-            op.At = UiInput.PointInWindow(control, new Vector2(x, y), out _);
-            op.Node = node;
+            // "at": a point of the window itself, found before the pointer moved ("hand-points").
+            if (op.Req["at"] is JsonArray at)
+            {
+                op.At = new Vector2((float)at[0]!, (float)at[1]!);
+                Remember(_actions, $"point at {op.At}");
+            }
+            else
+            {
+                var (node, control) = Resolve(op.Req);
+                op.At = UiInput.PointInWindow(control, new Vector2(x, y), out _);
+                op.Node = node;
+                Remember(_actions, $"point at \"{node.Name}\" ({x:0.00}, {y:0.00})");
+            }
             op.Stage = 1;
-            Remember(_actions, $"point at \"{node.Name}\" ({x:0.00}, {y:0.00})");
         }
         if (op.Stage <= TravelSteps)
         {
@@ -988,6 +1005,26 @@ public partial class ScenarioHost : Node
         return op.Frames >= 3 ? Ok() : null;
     }
 
+
+    // Per hand card, left to right, the window point "across" of the part of it no card to its right
+    // covers (the last card: of its width) and "down" its height, as the fan is now.
+    private JsonObject HandPoints(Op op)
+    {
+        if (Match is not { } m) return Fail("no match on screen");
+        var across = (float?)op.Req["across"] ?? 0.5f;
+        var down = (float?)op.Req["down"] ?? 0.3f;
+        var cards = m.Board.LiveNodes.Where(n => n.Zone == BoardZone.Hand && n.Target != null)
+            .OrderBy(n => n.Target!.Value.Rect.CentreX).ToList();
+        var points = new JsonArray();
+        for (var i = 0; i < cards.Count; i++)
+        {
+            var rect = cards[i].Target!.Value.Rect;
+            var strip = i + 1 < cards.Count ? Math.Min(1f, (cards[i + 1].Target!.Value.Rect.X - rect.X) / rect.Width) : 1f;
+            var at = UiInput.PointInWindow(cards[i], new Vector2(across * strip, down), out _);
+            points.Add(new JsonObject { ["id"] = cards[i].Key.ToString(), ["name"] = cards[i].Face.Name, ["x"] = at.X, ["y"] = at.Y });
+        }
+        return Ok(new JsonObject { ["points"] = points });
+    }
 
     private static readonly Dictionary<string, Key> Keys = new(StringComparer.OrdinalIgnoreCase)
     {

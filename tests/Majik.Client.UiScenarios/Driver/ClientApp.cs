@@ -336,6 +336,19 @@ public sealed class ClientApp : IDisposable
     }
 
     /// <summary>Everything on screen a player could act on (cards, buttons, rows, plates).</summary>
+    /// <summary>Per hand card, left to right, a window point of the part of it no card to its right
+    /// covers: fractions "across" that part and "down" the card, as the fan is now.</summary>
+    public IReadOnlyList<HandPoint> HandPoints(float across, float down) =>
+        Call("hand-points", new JsonObject { ["across"] = across, ["down"] = down })["points"]!.AsArray()
+            .Select(p => new HandPoint(Guid.Parse((string)p!["id"]!), (string)p["name"]!, (float)p["x"]!, (float)p["y"]!)).ToList();
+
+    /// <summary>The pointer travels to a window point and rests there.</summary>
+    public void PointerTo(float x, float y) => Act("hover", null, new JsonObject { ["at"] = new JsonArray(x, y) });
+
+    /// <summary>A right click where the pointer rests: it takes no action, the card under it is
+    /// <see cref="GameState.Clicked"/>.</summary>
+    public void RightClickAgain() => Act("click-again", null, new JsonObject { ["button"] = "right" });
+
     public IReadOnlyList<ScreenNode> Nodes() => Call("nodes")["nodes"]!.Deserialize<List<ScreenNode>>()!;
 
     internal ScreenNode? Node(Selector s, bool required = true)
@@ -371,6 +384,17 @@ public sealed class GameState(JsonObject o)
     public bool ModalOpen => (bool?)o["modalOpen"] ?? false;
     public string? Preview => (string?)o["preview"];
 
+    /// <summary>The card the pointer or keys hold, the one the preview stands beside, and the one
+    /// the last click went to.</summary>
+    public Guid? Hovered => Id("hovered");
+    public Guid? Previewed => Id("previewed");
+
+    /// <summary>The hand cards drawn with the pointer / focus ring.</summary>
+    public IReadOnlyList<Guid> Ringed => GameState.Strings(o["ringed"]).Select(Guid.Parse).ToList();
+    public Guid? Clicked => Id("clicked");
+
+    private Guid? Id(string key) => o[key] is { } v ? Guid.Parse((string)v!) : null;
+
     /// <summary>Where the floating preview is drawn, in window pixels; null when none shows.</summary>
     public Majik.Client.Ui.Layout.Box? PreviewRect => o["previewRect"] is JsonArray r
         ? new((float)r[0]!, (float)r[1]!, (float)r[2]!, (float)r[3]!) : null;
@@ -390,6 +414,9 @@ public sealed class GameState(JsonObject o)
 
     public override string ToString() => $"{Screen} turn {Turn} {PromptKind}: {PromptText}";
 }
+
+/// <summary>A point of a hand card to aim the pointer at, in window pixels.</summary>
+public sealed record HandPoint(Guid Id, string Name, float X, float Y);
 
 public sealed record CardState(Guid Id, string Name, string Types, bool Tapped, string Highlight, string ManaCost)
 {
