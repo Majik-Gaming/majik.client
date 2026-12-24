@@ -94,7 +94,31 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `--cue-benchmark`) keep decks in memory unless `--decks-dir=` names a folder, so they never
     touch the player's own. `--autoplay --import=a;b` imports each list, `--import-only` then exits.
   - Gallery 89t-89v; UI scenarios `MyDeckScenarios`; `DeckLibraryTests`, `OwnDeckBotTests`.
-- Deck builder, its cards and deck logic (`Session/Decks`; the screen is not built yet). Commander
+- Deck builder screen (`scenes/DeckBuilder`, `ui/builder/`, `Ui.Decks.DeckBuilderModel`,
+  `BuilderCopy`). "New deck" on deck select ("New Commander deck" while another format is chosen;
+  not online) and "Edit deck" on a saved Commander deck open it; "Done" and "‹ Decks" come back with
+  that deck and its format chosen, or as it was when nothing was built.
+  - Three columns: the cards (search box, one list), the deck by kind with the commander first, the
+    card rested on over the verdict. A new deck asks for its commander first and is named after it;
+    nothing is written before a commander is chosen. Clicking the commander changes it.
+  - `DeckBuilderModel` (Godot-free, ticked each frame) holds no rule: search runs off the main thread
+    and an older one is cancelled, a save waits 1 s after the last edit, the card under the pointer
+    or highlight is shown after 200 ms (the only time a picture is asked for), the verdict is
+    `DeckVerdict`'s with the engine's words.
+  - The card list owns only the rows that fit (`CardResults`), so thousands of results are a
+    handful of nodes.
+  - A failed write is said in the header with "Try again"; leaving or closing the window then asks
+    first. Leaving, quitting and closing flush a waiting save.
+  - Keyboard: Tab goes back, chooser, search, cards, deck, reasons, Done. Down or Enter from the
+    search enters the cards; Enter or "+" adds, "-" or Delete removes, arrows move, typing returns
+    to the search. In the deck "+", "-" and Delete act on the highlighted row. Ctrl+F is the search.
+    Escape gives up a count half typed, then clears the search, then leaves. A count typed and not
+    entered is taken when the screen is left or the window closes.
+  - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
+    the pair; a pair is marked in "View deck list".
+  - Gallery 89w-89zb (`debug/GalleryBuilder`, scripted answers); UI scenarios
+    `DeckBuilderScenarios`; `DeckBuilderModelTests`.
+- Deck builder, its cards and deck logic (`Session/Decks`). Commander
   only. Nothing here judges a card or compares a colour: every answer and every word is the engine's.
   - `CardBrowser` (`Shared` is a task: built once, off the main thread): names, type lines and the
     rules text of every face, folded by `CardNames.Fold`. `Search(CardQuery)` reads only the index

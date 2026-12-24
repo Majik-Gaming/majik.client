@@ -1,0 +1,58 @@
+namespace Majik.Client.Ui.Decks;
+
+/// <summary>The deck builder's words. Reasons are the engine's and are not written here.</summary>
+public static class BuilderCopy
+{
+    public const string NewDeck = "New deck";
+    /// <summary>"New deck" while another format is chosen: it says which kind it makes.</summary>
+    public const string NewCommanderDeck = "New Commander deck";
+    public const string Edit = "Edit deck";
+    public const string Back = "Decks";
+    public const string Done = "Done";
+    public const string TryAgain = "Try again";
+
+    public const string SearchCards = "Search name, type or text";
+    public const string SearchCommanders = "Search for your commander by name, type or text";
+    public const string ChooseCommander = "Choose your commander";
+    public const string ChooseCommanderHint = "Click a card in the list, or press Enter on it.";
+    public const string KeepCommander = "Keep the commander";
+    public const string ChangeCommander = "Change";
+
+    public const string Loading = "Loading the cards...";
+    public const string Confirming = "still checking, a few may drop out";
+    public const string NoResults = "No card matches.";
+    public const string NoResultsWhy = "Only cards that work in the game and fit your commander are listed.";
+    public const string NoCommanderResultsWhy = "Only cards that work in the game and can be a commander are listed.";
+
+    public const string CardsHint = "Enter adds · - removes · arrows move";
+    public const string CommanderCardsHint = "Enter chooses · arrows move";
+    public const string DeckHint = "Type a count · + and - · Del removes";
+    public const string PreviewHint = "Rest on a card to see it";
+
+    public const string Saved = "Saved";
+    public const string Saving = "Saving...";
+    public const string NotSaved = "Not saved";
+    public const string NotSavedYet = "Choose a commander to save the deck";
+
+    public const string LeaveTitle = "This deck is not saved";
+    public const string Stay = "Stay";
+    public const string Leave = "Leave without saving";
+
+    public const string CheckingVerdict = "Checking...";
+    public const string NotReady = "Not ready";
+    public const string CheckFailed = "The deck could not be checked";
+
+    public static string Ready(int players) => $"Ready to play with {players} players";
+
+    public static string Title(int players) => $"Commander · {players} players";
+
+    public static string Found(int cards) => cards == 1 ? "1 card" : $"{cards} cards";
+
+    public static string Commanders(int cards) => cards == 1 ? "1 card can be your commander" : $"{cards} cards can be your commander";
+
+    public static string InDeck(int copies) => $"in deck: {copies}";
+
+    public static string KeptAs(string name) => $"This deck was changed elsewhere, so your version is kept as \"{name}\".";
+
+    public static string ChecksStopped(string why) => $"The check of the cards stopped: {why}";
+}

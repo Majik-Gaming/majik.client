@@ -1,0 +1,331 @@
+using Majik.Client.UiScenarios.Driver;
+using Xunit.Abstractions;
+
+namespace Majik.Client.UiScenarios;
+
+/// <summary>
+/// The deck builder by real clicks and keys, against the engine's own answers: a deck built from
+/// nothing and played, changed, and never lost.
+/// </summary>
+public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)
+{
+    private const string Legend = "Isamaru, Hound of Konda";
+
+    private static string Folder() => Directory.CreateTempSubdirectory("majik-scenario-builder-").FullName;
+
+    private static string Screen(ClientApp app) => string.Join('\n', app.Texts);
+
+    private ClientApp Open(string folder, string size = "1440x900",
+        [System.Runtime.CompilerServices.CallerMemberName] string test = "") =>
+        Launch(new ScenarioOptions { DeckSelect = true, DecksDir = folder, Size = size }, test);
+
+    private static void Commander(ClientApp app)
+    {
+        app.Button("Format: Modern").Click();
+        app.WaitUntilIdle();
+        app.Button("Commander").Click();
+        app.WaitUntilIdle(60);
+    }
+
+    private static void Builder(ClientApp app, string button = "New deck")
+    {
+        app.Button(button).Click();
+        app.WaitForScreen("DeckBuilder");
+        app.WaitUntilIdle(180); // the pool's cards are checked once a run
+    }
+
+    private static void Search(ClientApp app, string text)
+    {
+        app.Button("Search cards").Click();
+        app.Type(text, replace: true);
+        app.WaitUntilIdle(60);
+    }
+
+    private static void Add(ClientApp app, string card)
+    {
+        Search(app, card);
+        app.Button($"Card {card}").Click();
+        app.WaitUntilIdle(60);
+    }
+
+    private static string Saved(string folder) => File.ReadAllText(Directory.GetFiles(folder, "*.json").Single());
+
+    private static void Finish(string folder) => Directory.Delete(folder, recursive: true);
+
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void ADeck_IsBuiltFromNothingByMouse_AndPlayedAtOnce(string size)
+    {
+        var folder = Folder();
+        using (var app = Open(folder, size))
+        {
+            Commander(app);
+            Builder(app);
+            app.Layout.ShouldBeClean();
+            Screen(app).Should().Contain("Choose your commander").And.Contain("Commander · 2 players");
+            Add(app, Legend);
+            app.Layout.ShouldBeClean();
+            Screen(app).Should().Contain("Not ready").And.Contain("1 / 100");
+            Add(app, "Swords to Plowshares");
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Count Plains").Click();
+            app.Type("98");
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100").And.Contain("Ready to play with 2 players");
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"builder-ready-{size}"));
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button($"Tile {Legend}").Should().Exist();
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        Saved(folder).Should().Contain("\"count\": 98").And.Contain("Swords to Plowshares");
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
+    public void ADeck_IsBuiltByKeyboardAlone()
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            app.Button("Format: Modern").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle();
+            app.Button("Commander").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            app.Button("New deck").Focus();
+            app.Keyboard.Enter();
+            app.WaitForScreen("DeckBuilder");
+            app.WaitUntilIdle(180);
+
+            // The search box has the focus from the start.
+            app.Type("isamaru hound");
+            app.WaitUntilIdle(60);
+            app.Keyboard.Press("Down").Enter();
+            app.WaitUntilIdle(60);
+            app.Type("plains", replace: true);
+            app.WaitUntilIdle(60);
+            app.Keyboard.Press("Down").Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("2 / 100");
+            app.Keyboard.Press("Plus").Press("Plus");
+            app.WaitUntilIdle(60);
+            app.Keyboard.Press("Minus");
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("3 / 100").And.Contain("in deck: 2");
+
+            // Tab reaches the deck (one stop), the arrows its rows.
+            app.Button($"Commander {Legend}").Focus();
+            app.Keyboard.Press("Down");
+            app.Type("99");
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100").And.Contain("Ready to play");
+            app.Button("Done").Focus();
+            app.Keyboard.Enter();
+            app.WaitForScreen("DeckSelect");
+        }
+        Saved(folder).Should().Contain("\"count\": 99");
+        Finish(folder);
+    }
+
+    private static string Keep(string folder, string extra = "")
+    {
+        var path = Path.Combine(folder, "hounds.json");
+        File.WriteAllText(path,
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{Legend}}"],"main":[{"count":1,"name":"{{Legend}}"},{"count":20,"name":"Plains"}{{extra}}]}""");
+        return path;
+    }
+
+    [UiScenarioFact]
+    public void ASavedDeck_IsEdited_AndDeckSelectHoldsTheChange()
+    {
+        var folder = Folder();
+        // Cards the engine does not take in this deck, and one nobody knows: shown, marked, removable.
+        Keep(folder, """,{"count":1,"name":"Consider"},{"count":1,"name":"No Such Card"}""");
+        using (var app = Open(folder))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain("23 / 100").And.Contain("Consider").And.Contain("No Such Card").And.Contain("Not ready");
+            app.Layout.ShouldBeClean();
+            app.Button("Remove one Consider").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Remove one No Such Card").Click();
+            app.WaitUntilIdle(60);
+            Add(app, "Swords to Plowshares");
+            app.Button("Decks").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("View deck list").Click();
+            app.WaitUntilIdle();
+            Screen(app).Should().Contain("Swords to Plowshares");
+        }
+        Saved(folder).Should().Contain("Swords to Plowshares").And.NotContain("Consider").And.NotContain("No Such Card");
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
+    public void ALastChange_IsNotLost_ByLeavingOrClosingAtOnce()
+    {
+        var folder = Folder();
+        Keep(folder);
+        using (var app = Open(folder))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Button("Add one Plains").Click();
+            app.Button("Decks").Click(); // inside the save delay
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            Saved(folder).Should().Contain("\"count\": 21");
+            Builder(app, "Edit deck");
+            // Escape gives up a count half typed, and stays.
+            app.Button("Count Plains").Click();
+            app.Type("7", replace: true);
+            app.Keyboard.Escape();
+            app.WaitUntilIdle(60);
+            app.State.Screen.Should().Be("DeckBuilder");
+            Screen(app).Should().Contain("22 / 100");
+            app.Type("33", replace: true); // and not entered
+        }
+        Client.QuitAndWait(TimeSpan.FromSeconds(60)); // and the window goes
+        Saved(folder).Should().Contain("\"count\": 33");
+        Finish(folder);
+    }
+
+    /// <summary>From the format the game starts in, the button says what it makes; the deck brings
+    /// its format with it, and leaving with nothing built changes nothing.</summary>
+    [UiScenarioFact]
+    public void FromAnotherFormat_ANewCommanderDeck_IsOneClickAway()
+    {
+        var folder = Folder();
+        using var app = Open(folder, "1280x720");
+        app.WaitUntilIdle(60);
+        app.Layout.ShouldBeClean();
+        Builder(app, "New Commander deck");
+        app.Button("Decks").Click();
+        app.WaitForScreen("DeckSelect");
+        app.WaitUntilIdle(60);
+        app.Button("Format: Modern").Should().Exist();
+        Builder(app, "New Commander deck");
+        Add(app, Legend);
+        app.Button("Done").Click();
+        app.WaitForScreen("DeckSelect");
+        app.WaitUntilIdle(60);
+        app.Button("Format: Commander").Should().Exist();
+        app.Button($"Tile {Legend}").Should().Exist();
+        app.Button("Edit deck").Should().Exist();
+    }
+
+    [UiScenarioTheory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void ADeck_IsBuiltForThatManyPlayers_AndStarts(int players)
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button(players.ToString(System.Globalization.CultureInfo.InvariantCulture)).Click();
+            app.WaitUntilIdle(60);
+            Builder(app);
+            Screen(app).Should().Contain($"Commander · {players} players");
+            Add(app, Legend);
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Count Plains").Click();
+            app.Type("99");
+            app.Button("Done").Click(); // the count is taken without Enter
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain($"Ready to play with {players} players");
+            app.Layout.ShouldBeClean();
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
+    public void Escape_ClearsTheSearch_BeforeItLeaves()
+    {
+        var folder = Folder();
+        using var app = Open(folder);
+        Commander(app);
+        Builder(app);
+        app.Type("isamaru");
+        app.WaitUntilIdle(60);
+        app.Keyboard.Escape();
+        app.WaitUntilIdle(60);
+        app.State.Screen.Should().Be("DeckBuilder");
+        Screen(app).Should().NotContain("1 card can be your commander");
+        app.Keyboard.Escape();
+        app.WaitForScreen("DeckSelect");
+    }
+
+    [UiScenarioFact]
+    public void ThousandsOfCards_AreScrolled_WithAHandfulOfRows()
+    {
+        var folder = Folder();
+        using var app = Open(folder, "1280x720");
+        Commander(app);
+        Builder(app);
+        Add(app, Legend);
+        Search(app, "");
+        app.Keyboard.Press("Down");
+        for (var i = 0; i < 5; i++) app.Keyboard.Press("PageDown");
+        app.Keyboard.Press("End");
+        app.WaitUntilIdle(60);
+        var rows = (int)app.Call("rows")["rows"]!;
+        rows.Should().BeInRange(1, 40);
+        Screen(app).Should().MatchRegex(@"\d{4} cards");
+        app.Layout.ShouldBeClean();
+    }
+
+    [UiScenarioFact]
+    public void AWriteThatFails_IsSaid_AndLeavingAsks()
+    {
+        // The decks folder is a file, so nothing can be written under it.
+        var folder = Folder();
+        var file = Path.Combine(folder, "not-a-folder");
+        File.WriteAllText(file, "");
+        using (var app = Open(file))
+        {
+            Commander(app);
+            Builder(app);
+            Add(app, Legend);
+            app.Button("Decks").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("This deck is not saved").And.Contain("Not saved:");
+            app.Layout.ShouldBeClean();
+            app.Button("Stay").Click();
+            app.WaitUntilIdle(60);
+            app.State.Screen.Should().Be("DeckBuilder");
+            app.Button("Done").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Leave without saving").Click();
+            app.WaitForScreen("DeckSelect");
+        }
+        Finish(folder);
+    }
+}

@@ -24,6 +24,7 @@ public static class Screens
     public const string Match = "res://scenes/Match.tscn";
     public const string Lobby = "res://scenes/Lobby.tscn";
     public const string PlayOnline = "res://scenes/PlayOnline.tscn";
+    public const string DeckBuilder = "res://scenes/DeckBuilder.tscn";
 }
 
 /// <summary>How a game ended, kept for the game-over screen after the session is gone.</summary>
@@ -93,6 +94,9 @@ public partial class SessionHost : Node
     /// <summary>Your choice is this saved deck, not <see cref="ChosenDeck"/>; null when it is a
     /// built-in one.</summary>
     public string? ChosenSaved { get; set; }
+
+    /// <summary>The saved deck the deck builder opens; null for a new one.</summary>
+    public string? BuilderDeck { get; set; }
 
     /// <summary>The last imported list as it was checked, so the import box keeps its marks.</summary>
     public DeckImportResult? LastImport { get; set; }
@@ -678,7 +682,8 @@ public partial class SessionHost : Node
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest) Quit(0);
+        // The deck builder writes first; a write that fails asks before the window goes.
+        if (what == NotificationWMCloseRequest && (GetTree().CurrentScene is not Scenes.DeckBuilder builder || builder.MayQuit(() => Quit(0)))) Quit(0);
     }
 
     /// <summary>End any game, wait briefly for the engine task to stop, release the screen
@@ -687,6 +692,7 @@ public partial class SessionHost : Node
     {
         if (_quitting) return;
         _quitting = true;
+        (GetTree().CurrentScene as Scenes.DeckBuilder)?.WriteNow();
         RememberWindow();
         _abandonStart = true;
         CancelOnline();
