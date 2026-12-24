@@ -838,6 +838,7 @@ public static class DemoBoards
         {
             Label = label,
             Candidates = library.Where(eligible).ToList(),
+            SearchedLibraryOf = me,
             LibraryView = library,
         };
         bool IsIslandOrMountain(CardSnapshotDto c) => c.Name is "Mountain" or "Steam Vents";

@@ -259,7 +259,10 @@ public sealed class CardRowController(MatchScreen screen, PromptModel prompt) : 
                 break;
 
             case RevealPrompt r:
-                shell.Set("Revealed", r.Text, r.EligibleIds.Count == 0 ? "None of these can be chosen." : "Choose one of the outlined cards.");
+                // A look folded into this question (no notice of its own): it says it is a look, not a reveal.
+                var look = Vm.FoldedLook;
+                shell.Set(look != null ? RevealCopy.Eyebrow(look) : "Revealed",
+                    look != null ? RevealCopy.Question(look, Vm.ViewerId, id => View.OtherName(id)) : r.Text, r.EligibleIds.Count == 0 ? "None of these can be chosen." : "Choose one of the outlined cards.");
                 shell.Body.AddChild(CardRow(r.Revealed.Select(c =>
                 {
                     var ok = r.EligibleIds.Contains(c.InstanceId);
@@ -867,9 +870,10 @@ public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) 
         // the line saying a spell or ability is resolving (#115).
         var rejection = Screen.Rejection;
         var resolving = prompt.CanCancelCast ? null : OptionalChoice.Resolving(Vm.Resolving, View);
-        _fan.Show(prompt, new FanData(FanCopy.LibraryEyebrow, prompt.Text, FanCopy.LibrarySub(eligible.Count, Cards.Count),
+        _fan.Show(prompt, new FanData(prompt.IsSearch ? FanCopy.LibraryEyebrow : FanCopy.LookEyebrow(Cards.Count), prompt.Text,
+            prompt.IsSearch ? FanCopy.LibrarySub(eligible.Count, Cards.Count) : FanCopy.ZoneSub(eligible.Count, Cards.Count),
             rejection ?? resolving, rejection != null,
-            Cards.Select(c => new FanCard(c.InstanceId, CardFace.FromName(c.Name, Vm.Cards, c.Power, c.Toughness))).ToList(), eligible));
+            Cards.Select(c => new FanCard(c.InstanceId, CardFace.FromName(c.Name, Vm.Cards, c.Power, c.Toughness))).ToList(), eligible) { Deck = prompt.IsSearch });
         Buttons();
     }
 
@@ -882,7 +886,7 @@ public sealed class FanController(MatchScreen screen, LibraryPickPrompt prompt) 
         _take.Disabled = chosen == null;
         if (chosen != null) _take.AddChild(new Keycap { Key = "Space" });
         var buttons = new List<Button> { _take };
-        if (prompt.CanDecline) buttons.Add(Button(OptionalChoice.FindNothing, V.Secondary, () => Submit(Intents.LibraryPick(null))));
+        if (prompt.CanDecline) buttons.Add(Button(OptionalChoice.Decline(prompt)!, V.Secondary, () => Submit(Intents.LibraryPick(null))));
         if (OptionalChoice.CancelLabel(prompt) is { } cancel)
             buttons.Add(ModalController.Tagged(Button(cancel, V.Secondary, () => Submit(Intents.CancelCast())), "cancel-cast"));
         _fan.SetButtons(buttons.ToArray());
