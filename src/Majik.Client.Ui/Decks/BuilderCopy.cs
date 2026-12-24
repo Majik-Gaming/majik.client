@@ -22,6 +22,34 @@ public static class BuilderCopy
     public const string Confirming = "still checking, a few may drop out";
     public const string NoResults = "No card matches.";
     public const string NoResultsWhy = "Only cards that work in the game and fit your commander are listed.";
+
+    /// <summary>What else than the words and filters keeps cards off the list: only the switches
+    /// that are on. Empty when nothing does.</summary>
+    public static string NoResultsBecause(bool choosingCommander, bool worksOnly, bool allowedOnly) =>
+        choosingCommander
+            ? worksOnly ? NoCommanderResultsWhy : "Only cards that can be a commander are listed."
+            : (worksOnly, allowedOnly) switch
+            {
+                (true, true) => NoResultsWhy,
+                (true, false) => "Only cards that work in the game are listed.",
+                (false, true) => "Only cards that fit your commander are listed.",
+                _ => "",
+            };
+
+    public const string FilteredResultsWhy = "The filters leave nothing.";
+    public const string ClearFilters = "Clear filters";
+    public const string WorksOnly = "Works in the game";
+    public const string AllowedOnly = "Allowed in this deck";
+    public const string NotPlayableYet = "Not playable yet";
+    public const string Legendary = "Legendary";
+    public const string ManaValue = "Mana value";
+    public const string Curve = "Mana value of the nonland cards";
+
+    public static string CannotAdd(string card, string why) => $"{card} can't be added: {why}";
+
+    public static string Kinds(int lands, int creatures, int others) =>
+        $"{(lands == 1 ? "1 land" : $"{lands} lands")} · {(creatures == 1 ? "1 creature" : $"{creatures} creatures")} · {others} other";
+
     public const string NoCommanderResultsWhy = "Only cards that work in the game and can be a commander are listed.";
 
     public const string CardsHint = "Enter adds · - removes · arrows move";

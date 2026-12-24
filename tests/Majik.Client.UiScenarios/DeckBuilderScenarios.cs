@@ -1,5 +1,7 @@
 using Majik.Client.UiScenarios.Driver;
 using Xunit.Abstractions;
+using Majik.Client.Session;
+using Majik.Client.Session.Decks;
 
 namespace Majik.Client.UiScenarios;
 
@@ -264,6 +266,83 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.Mulligan.Keep();
         }
         Finish(folder);
+    }
+
+    /// <summary>Filters by mouse and keyboard, and a card the engine refuses: found, said why, not
+    /// added, taken out of a saved deck, which then plays. Without a renderer (no picture is
+    /// compared; the gallery has the layout).</summary>
+    [UiScenarioFact]
+    public void ARefusedCard_IsFoundAndSaidWhy_NotAdded_AndTheDeckPlaysWithoutIt()
+    {
+        // Asked of the engine, so that no card's being proved breaks this.
+        var (refused, why) = RefusedArtifact();
+        var folder = Folder();
+        File.WriteAllText(Path.Combine(folder, "hounds.json"),
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{Legend}}"],"main":[{"count":1,"name":"{{Legend}}"},{"count":98,"name":"Plains"},{"count":1,"name":"{{refused}}"}]}""");
+        using (var app = Launch(new ScenarioOptions { DeckSelect = true, DecksDir = folder, Size = "1280x720", Headless = true }))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain("Not ready").And.Contain(why);
+            app.Button($"Add one {refused}").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain($"{refused} can't be added").And.Contain("100 / 100");
+
+            app.Button("Enchantment").Click();
+            Search(app, $"\"{refused}\"");
+            Screen(app).Should().Contain("No card matches");
+            app.Button("Works in the game").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("No card matches"); // an artifact, and still filtered out
+            app.Button("Clear filters").Click();
+            app.WaitUntilIdle(60);
+            app.Button($"Card {refused}").Should().Exist();
+
+            // By keyboard: a type on, along the row to another (any of the two), then all cleared.
+            app.Button("Creature").Focus();
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("No card matches");
+            app.Keyboard.Press("Right").Press("Right").Press("Right").Enter();
+            app.WaitUntilIdle(60);
+            app.Button($"Card {refused}").Should().Exist();
+            app.Button("Works in the game").Focus();
+            app.Keyboard.Press("Right").Press("Right").Enter(); // "Clear filters", the row's third
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("1 card");
+
+            app.Button($"Remove one {refused}").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Add one Plains").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("Ready to play");
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        Saved(folder).Should().Contain("\"count\": 99").And.NotContain(refused);
+        Finish(folder);
+    }
+
+    /// <summary>The first artifact, no creature or enchantment, that is colourless, may be in the
+    /// legend's deck, is found alone by its name and that a game of two refuses, with the engine's
+    /// reason.</summary>
+    private static (string Name, string Why) RefusedArtifact()
+    {
+        var cards = CardBrowser.Shared.GetAwaiter().GetResult();
+        var banned = PoolAnswers.Shared.NotAllowedWith([Legend]).GetAwaiter().GetResult();
+        var artifacts = cards.Search(new CardQuery("", Except: banned, Filter: new CardFilter(CardTypes.Artifact)))
+            .Where(n => cards.Find(n) is { Types: CardTypes.Artifact, ColorIdentity: "" }
+                && cards.Search(new CardQuery($"\"{n}\"")).Count == 1);
+        foreach (var name in artifacts)
+            if (DeckSupport.Unsupported([name]) is [var card]) return (card.Name, card.Why);
+        throw new InvalidOperationException("No artifact is refused: this scenario needs another kind of card.");
     }
 
     [UiScenarioFact]

@@ -1,4 +1,5 @@
 using Godot;
+using Majik.Client.Game.Scenes;
 using Majik.Client.Game.Table;
 using Majik.Client.Game.Theme;
 using Majik.Client.Presentation.Cards;
@@ -20,6 +21,9 @@ public partial class CardSide : VBoxContainer
     private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false, PreviewArtMin = Tokens.FanPreviewArtMin,
         PreviewHeightStep = Tokens.BuilderPreviewStep };
     private readonly Label _hint = Label(BuilderCopy.PreviewHint, V.Muted, HorizontalAlignment.Center, wrap: true);
+    private readonly CurveStrip _curve = new(panel: true, Majik.Client.Session.Decks.CardFilter.ManaValueBuckets);
+    private readonly Label _kinds = Label("", V.Small, wrap: true);
+    private readonly HBoxContainer _colours = new();
     private readonly Label _headline = Label("", V.Heading, wrap: true);
     private readonly VBoxContainer _reasons = new();
     private readonly ScrollContainer _scroll;
@@ -53,6 +57,11 @@ public partial class CardSide : VBoxContainer
             _scroll.ScrollVertical += key.Keycode == Key.Up ? -32 : 32;
             _scroll.AcceptEvent();
         };
+        _colours.AddThemeConstantOverride("separation", 4);
+        _curve.TooltipText = BuilderCopy.Curve;
+        _curve.MouseFilter = MouseFilterEnum.Pass;
+        _curve.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        AddChild(VBox(4, _curve, _kinds, _colours));
         var verdict = VBox(8, _headline, _scroll).Expand(true, true);
         AddChild(Panel(V.Log, Margin(verdict, 4, 2, 0, 2)).Expand(true, true));
         Done = Button(BuilderCopy.Done, V.Primary, done, Tokens.PrimaryHeight);
@@ -79,6 +88,25 @@ public partial class CardSide : VBoxContainer
         if (!_card.Visible || _slot.Size.X <= 0) return;
         var width = Mathf.Min(_slot.Size.X, _slot.Size.Y * CardNode.Canonical.X / _card.FrameHeight);
         _card.MoveTo(new Placement(new Box((_slot.Size.X - width) / 2, 0, width, width * CardNode.Canonical.Y / CardNode.Canonical.X), 0, 0), false);
+    }
+
+    /// <summary>The deck's curve, its kinds, and how many cards of each colour.</summary>
+    public void ShowStats(DeckStats stats)
+    {
+        _curve.Set(stats.Curve);
+        _kinds.Text = BuilderCopy.Kinds(stats.Lands, stats.Creatures, stats.Others);
+        foreach (var old in _colours.GetChildren())
+        {
+            _colours.RemoveChild(old);
+            old.QueueFree();
+        }
+        foreach (var (colour, cards) in stats.Colours)
+        {
+            var pip = new ManaPips { PipSize = Tokens.BuilderPip, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            pip.SetCost($"{{{colour}}}");
+            _colours.AddChild(pip);
+            _colours.AddChild(Label(cards.ToString(System.Globalization.CultureInfo.InvariantCulture), V.Small));
+        }
     }
 
     public void ShowVerdict(BuilderVerdict verdict)

@@ -109,7 +109,21 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     handful of nodes.
   - A failed write is said in the header with "Try again"; leaving or closing the window then asks
     first. Leaving, quitting and closing flush a waiting save.
-  - Keyboard: Tab goes back, chooser, search, cards, deck, reasons, Done. Down or Enter from the
+  - Filters (`FilterBar`, `Ui.Decks.BuilderFilters`, `CardFilter`): card types of every face,
+    colour identity within the colours chosen ("Colorless" alone: colourless only), mana value 0 to
+    7+ (a land is 0, CR 202.3a) and legendary. Several of one kind mean any of them; kinds combine.
+    "Clear filters" shows while one is on. Two switches, on by default: "Works in the game" and
+    "Allowed in this deck"; off, the other cards are listed, grey, with the engine's reason in place
+    of the type line.
+  - A card that does not work is never added (nor made commander, nor counted up): the screen says
+    why. A saved deck that already holds one keeps it, marked, until the player takes it out. A card
+    the check has not reached waits for the engine's answer. Reasons are asked only for the rows in
+    view and the deck's cards (`CardReasons`).
+  - Under the preview: the curve of the nonland cards (0 to 7+, as the filter has them; deck select stops at 6+), lands,
+    creatures and others, and the nonland cards of each colour. Deck select and the builder both take
+    mana value from the card data (`CardInfo.ManaValue`), and count a card by its front face.
+  - Keyboard: Tab goes back, chooser, search, the three filter groups (left and right move within
+    one, Enter or Space turns it), cards, deck, reasons, Done. Down or Enter from the
     search enters the cards; Enter or "+" adds, "-" or Delete removes, arrows move, typing returns
     to the search. In the deck "+", "-" and Delete act on the highlighted row. Ctrl+F is the search.
     Escape gives up a count half typed, then clears the search, then leaves. A count typed and not
@@ -117,7 +131,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
     the pair; a pair is marked in "View deck list".
   - Gallery 89w-89zb (`debug/GalleryBuilder`, scripted answers); UI scenarios
-    `DeckBuilderScenarios`; `DeckBuilderModelTests`.
+    `DeckBuilderScenarios` (one names a card the engine refuses, `Illusionary Mask`: change it when
+    that card is proved); `DeckBuilderModelTests`.
 - Deck builder, its cards and deck logic (`Session/Decks`). Commander
   only. Nothing here judges a card or compares a colour: every answer and every word is the engine's.
   - `CardBrowser` (`Shared` is a task: built once, off the main thread): names, type lines and the
@@ -142,7 +157,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - `MatchFormat.DeckSize` is the engine's `DeckRules().MinimumCards`.
   - Tests: `CardBrowserTests`, `PoolAnswersTests` (`TheNameOnlyRules_AgreeWithAGamesCheck` fails
     when the name-only short cut no longer holds), `DeckEditTests`, `DeckVerdictTests`,
-    `DeckSaveTests`.
+    `DeckSaveTests`, `CardReasonsTests`.
 - Commander decks (#186; `DeckImport.Check(text, format, commanders)`, `Ui.Decks.CommanderCopy`,
   `ui/CommanderPicker`, `ui/CommanderDeckModal`): a deck has a format (`DeckImportResult.Format`); a list
   with a commander section is a Commander deck whatever was chosen. Commanders come from the list's

@@ -238,9 +238,10 @@ public partial class DeckColumn : VBoxContainer
         public void Commit()
         {
             if (_box == null || IsQueuedForDeletion() || _box.Text == _box.GetMeta("shown", "").AsString()) return;
-            if (int.TryParse(_box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count))
-                _column._model.SetCount(_card, count);
-            else _box.Text = _copies.ToString(CultureInfo.InvariantCulture);
+            // A count refused is not left in the box.
+            if (!int.TryParse(_box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+                || !_column._model.SetCount(_card, count))
+                _box.Text = _copies.ToString(CultureInfo.InvariantCulture);
         }
 
         private void Keys(InputEvent e)

@@ -44,6 +44,12 @@ public partial class Gallery
         public Task<CardBrowser> Cards => CardBrowser.Shared;
         public PlayableCards? Playable(int seats) => loading ? null : _playable;
         public void Retry(int seats) { }
+        public void AskReasons(IReadOnlyList<string> names, int seats) { }
+        public bool TryReason(string name, int seats, out string? why)
+        {
+            why = name == Refused ? "Adventure is not supported yet." : null;
+            return true;
+        }
         public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
             PoolAnswers.Shared.NotAllowedWith(commanders);
         public void Ask(SavedDeck deck, int seats) => Answer = new DeckAnswer(deck, seats, answer(deck), null);
@@ -83,6 +89,17 @@ public partial class Gallery
         Scene("89w-builder-commander", null);
         Scene("89x-builder-problems", half, then: b => b.Model.Point(Refused));
         Scene("89y-builder-ready", legal, answer: Real, then: b => b.Model.Point(Legend));
+        Scene("89ya-builder-filters", half, then: b =>
+        {
+            b.Model.Filter = new CardFilter(CardTypes.Creature, "W", 1 << 2 | 1 << 3, Legendary: true);
+        });
+        // With the switch off the card the game refuses is listed, grey, with its reason.
+        Scene("89yb-builder-refused", half, then: b =>
+        {
+            b.Model.WorksOnly = false;
+            b.DebugSearch("\"giant killer // chop down\"");
+            b.Model.Point(Refused);
+        });
         Scene("89z-builder-no-results", half, then: b => b.DebugSearch("no card says this"));
         Scene("89za-builder-loading", half, loading: true);
         Scene("89zb-builder-save-failed", half, failSave: true, then: b =>

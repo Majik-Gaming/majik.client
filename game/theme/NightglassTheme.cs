@@ -60,6 +60,8 @@ public static class NightglassTheme
         public const string Tile = "TileButton";
         public const string Chip = "ChipButton";
         public const string ChipSmall = "ChipSmallButton";
+        /// <summary>A chip with little room beside its word: the deck builder's filters.</summary>
+        public const string Filter = "FilterButton";
         public const string Destructive = "DestructiveButton";
         public const string Icon = "IconButton";
         public const string Count = "CountLineEdit";
@@ -181,6 +183,7 @@ public static class NightglassTheme
         Skin(t, V.Tile, Tokens.Buttons.Tile, Text, 20, 16, serif, CapHeightMarcellus, padV: 16, toggle: true);
         Skin(t, V.Chip, Tokens.Buttons.Chip, TextSoft, 13, 16, ui, CapHeightInter, toggle: true);
         Skin(t, V.ChipSmall, Tokens.Buttons.ChipSmall, TextSoft, 12, 12, ui, CapHeightInter);
+        Skin(t, V.Filter, Tokens.Buttons.Chip, TextSoft, 12, 7, ui, CapHeightInter, toggle: true);
         Skin(t, V.Icon, Tokens.Buttons.Icon, TextSoft, 12, 10, ui, CapHeightInter);
         Skin(t, V.Primary, Tokens.Buttons.Primary, TextOnGold, FontPrimary, 28, buttonCaps, CapHeightMarcellus, lit: true);
         Skin(t, V.Attack, Tokens.Buttons.Combat, TextOnEmber, FontPrimary, 28, buttonCaps, CapHeightMarcellus, lit: true);
@@ -192,7 +195,7 @@ public static class NightglassTheme
         foreach (var c in new[] { "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" })
             t.SetColor(c, V.LifeRing, Text);
         // Toggles that are on keep their label bright.
-        foreach (var type in new[] { V.Stop, V.Chip, V.ChipSmall, V.Tile })
+        foreach (var type in new[] { V.Stop, V.Chip, V.ChipSmall, V.Filter, V.Tile })
         {
             t.SetColor("font_pressed_color", type, Text);
             t.SetColor("font_hover_pressed_color", type, Text);

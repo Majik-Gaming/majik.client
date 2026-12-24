@@ -388,6 +388,197 @@ public class DeckBuilderModelTests : IDisposable
         model.Deck.Sideboard.Should().BeEmpty();
     }
 
+    // Deck builder 2.
+    private const string Refused = "Giant Killer // Chop Down";
+    private const string Why = "Adventure is not supported yet.";
+
+    private DeckBuilderModel Built()
+    {
+        var model = Open(Library());
+        model.ChooseCommander(Legend);
+        Ready(model);
+        return model;
+    }
+
+    private void RefuseOne() => _engine.NotWorking[Refused] = Why;
+
+    [Fact]
+    public void CardsThatDoNotWork_AreListedOnlyWithTheSwitchOff_WithTheEnginesReason()
+    {
+        RefuseOne();
+        var model = Built();
+        model.Results.Should().NotContain(Refused);
+
+        model.WorksOnly = false;
+        Ready(model);
+        model.Results.Should().Contain(Refused);
+        model.Look([Refused, "Plains"]);
+        Until(model, () => model.NotWorking(Refused) != null);
+
+        model.RowProblem(Refused).Should().Be(Why);
+        model.RowProblem("Plains").Should().BeNull();
+    }
+
+    [Fact]
+    public void ACardThatDoesNotWork_CannotBeAdded_AndIsSaidWhy()
+    {
+        RefuseOne();
+        var model = Built();
+        model.WorksOnly = false;
+        Ready(model);
+
+        model.Add(Refused);
+        model.Tick();
+
+        model.Copies(Refused).Should().Be(0);
+        model.Refusal.Should().Contain(Refused).And.Contain(Why);
+        model.Add("Plains");
+        model.Refusal.Should().BeNull("the next card went in");
+    }
+
+    [Fact]
+    public void ACardThatDoesNotWork_CannotBeACommander()
+    {
+        const string Legendary = "Rograkh, Son of Rohgahh";
+        _engine.NotWorking[Legendary] = Why;
+        var model = Open(Library());
+        model.WorksOnly = false;
+        Ready(model);
+
+        model.ChooseCommander(Legendary).Should().BeFalse("the screen keeps the search");
+        model.Tick();
+
+        model.Deck.Commanders.Should().BeEmpty();
+        model.Refusal.Should().Contain(Why);
+    }
+
+    [Fact]
+    public void ACardNotYetChecked_WaitsForTheEnginesAnswer_BeforeItGoesIn()
+    {
+        var model = Built();
+        _engine.Unconfirmed();
+        _engine.Hold = true;
+
+        model.Add("Plains");
+        model.Tick();
+        model.Copies("Plains").Should().Be(0);
+
+        _engine.Hold = false;
+        model.Tick();
+        model.Copies("Plains").Should().Be(1);
+    }
+
+    // A deck from an import or an older engine keeps what it holds; it can only lose the card.
+    [Fact]
+    public void ADeckHoldingACardThatDoesNotWork_OpensMarked_AndItsCountOnlyGoesDown()
+    {
+        RefuseOne();
+        var library = Library();
+        var kept = library.Save(new SavedDeck("", "Hounds", "commander", [Legend], [new(1, Legend), new(2, Refused)], []), null);
+        var file = File.ReadAllText(Directory.GetFiles(_folder).Single());
+
+        var model = Open(library, kept);
+        Until(model, () => model.Sections.SelectMany(s => s.Rows).Any(r => r.Problem == Why));
+        model.Add(Refused);
+        model.SetCount(Refused, 9).Should().BeFalse();
+        model.Copies(Refused).Should().Be(2);
+        File.ReadAllText(Directory.GetFiles(_folder).Single()).Should().Be(file);
+
+        _engine.NotWorking.Clear(); // a newer engine
+        var later = Open(Library(), Library().Decks.Single());
+        Ready(later);
+        later.Sections.SelectMany(s => s.Rows).Should().OnlyContain(r => r.Problem == null);
+        File.ReadAllText(Directory.GetFiles(_folder).Single()).Should().Be(file, "the mark is not in the file");
+
+        model.RemoveOne(Refused);
+        model.Copies(Refused).Should().Be(1);
+    }
+
+    [Fact]
+    public void CardsOutsideTheCommandersColours_ShowWithTheirReason_WhenTheSwitchIsOff()
+    {
+        _engine.Refuse(Legend, (Bear, "outside white"));
+        var model = Built();
+
+        model.AllowedOnly = false;
+        Until(model, () => model.Results.Contains(Bear));
+
+        model.RowProblem(Bear).Should().Be("outside white");
+        model.Add(Bear);
+        model.Copies(Bear).Should().Be(1, "only a card that does not work is kept out");
+    }
+
+    [Fact]
+    public void AFilter_IsAnotherQuestion_AndOnlyTheNewestAnswerShows()
+    {
+        var model = Built();
+        var question = model.ResultsQuestion;
+
+        model.Filter = model.Filter with { Types = CardTypes.Instant };
+        model.Tick();
+        model.Filter = model.Filter with { Types = CardTypes.Land, Colours = "W" };
+        Ready(model);
+
+        model.ResultsQuestion.Should().NotBe(question);
+        model.Results.Should().Contain("Plains").And.NotContain("Swords to Plowshares").And.NotContain("Island");
+
+        model.Filter = new CardFilter(CardTypes.Battle, ManaValues: 1 << 0);
+        model.Tick();
+        Ready(model);
+        model.Results.Should().BeEmpty();
+        model.Filter.Any.Should().BeTrue();
+        model.ClearFilters();
+        Until(model, () => model.Results.Contains("Swords to Plowshares"));
+        model.Filter.Any.Should().BeFalse();
+    }
+
+    // CR 202.3: the same curve as on deck select, from the card data's mana value.
+    [Fact]
+    public void TheDecksCurveColoursAndKinds_AreCounted()
+    {
+        var model = Built();
+        model.Stats.Curve.Sum().Should().Be(1, "the commander");
+
+        model.RemoveOne(Legend);
+        model.Stats.Curve.Sum().Should().Be(0);
+        model.Stats.Lands.Should().Be(0);
+
+        model.ChooseCommander(Legend);
+        model.SetCount("Plains", 40);
+        foreach (var card in new[] { "Fire // Ice", "Delver of Secrets // Insectile Aberration", "Fireball", "Lightning Helix", Bear })
+            model.Add(card);
+        Ready(model);
+
+        var stats = model.Stats;
+        (stats.Lands, stats.Creatures, stats.Others).Should().Be((40, 3, 3));
+        stats.Curve.Should().Equal(0, 3, 2, 0, 1, 0, 0, 0);
+        // Deck select ends a bar earlier, at 6+.
+        var tile = DeckSummary.From("d", model.Deck.Main.SelectMany(l => Enumerable.Repeat(l.Name, l.Count)).ToList(),
+            CardInfoService.Shared).Curve;
+        tile.Should().Equal([.. stats.Curve.Take(6), stats.Curve.Skip(6).Sum()]);
+        stats.Colours.Should().Equal(('W', 2), ('U', 2), ('R', 3), ('G', 1));
+
+        model.RemoveOne(Legend);
+        model.SetCount("Plains", 0);
+        model.SetCount("Fire // Ice", 0);
+        model.SetCount(Bear, 99);
+        model.Stats.Curve.Should().Equal(0, 2, 100, 0, 0, 0, 0, 0);
+
+        // 6 and 7 or more are told apart, as by the filters.
+        model.Add("Akroma, Angel of Wrath");
+        Ready(model);
+        model.Stats.Curve.Should().EndWith([0, 1]);
+    }
+
+    [Theory]
+    [InlineData(false, true, true, "Only cards that work in the game and fit your commander are listed.")]
+    [InlineData(false, true, false, "Only cards that work in the game are listed.")]
+    [InlineData(false, false, true, "Only cards that fit your commander are listed.")]
+    [InlineData(false, false, false, "")]
+    [InlineData(true, false, true, "Only cards that can be a commander are listed.")]
+    public void AnEmptyList_NamesOnlyTheSwitchesThatAreOn(bool commander, bool works, bool allowed, string why) =>
+        BuilderCopy.NoResultsBecause(commander, works, allowed).Should().Be(why);
+
     [Fact]
     public void ACardShows_OnlyAfterThePointerRestsOnIt()
     {
@@ -432,6 +623,22 @@ public class DeckBuilderModelTests : IDisposable
 
         public Task<CardBrowser> Cards => CardBrowser.Shared;
 
+        /// <summary>Cards a game refuses, with its words.</summary>
+        public Dictionary<string, string> NotWorking { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>No card's reason has arrived yet.</summary>
+        public bool Hold { get; set; }
+
+        public void Unconfirmed() => _playable = new PlayableCards(Playable(4)!.Names, false);
+
+        public void AskReasons(IReadOnlyList<string> names, int seats) { }
+
+        public bool TryReason(string name, int seats, out string? why)
+        {
+            why = Hold ? null : NotWorking.GetValueOrDefault(name);
+            return !Hold;
+        }
+
         public void Refuse(string commander, params (string Card, string Why)[] cards) =>
             _notAllowed[commander] = cards.ToDictionary(c => c.Card, c => c.Why);
 
@@ -439,7 +646,8 @@ public class DeckBuilderModelTests : IDisposable
         {
             if (Loading) return null;
             if (Failure != null) return new PlayableCards(new HashSet<string>(), false, Failure);
-            return _playable ??= new PlayableCards(Cards.Result.Search(new CardQuery()).ToHashSet(StringComparer.Ordinal), true);
+            return _playable ??= new PlayableCards(Cards.Result.Search(new CardQuery()).Where(n => !NotWorking.ContainsKey(n))
+                .ToHashSet(StringComparer.Ordinal), true);
         }
 
         public void Drop(string card) => _playable = new PlayableCards(Playable(4)!.Names.Where(n => n != card).ToHashSet(StringComparer.Ordinal), false);

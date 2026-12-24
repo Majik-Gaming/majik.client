@@ -25,6 +25,13 @@ public sealed record DeckRow(string Name, int Count, IndexedCard? Card, string? 
 
 public sealed record DeckSection(string Title, int Count, IReadOnlyList<DeckRow> Rows);
 
+/// <summary>What the deck is made of.</summary>
+/// <param name="Curve">Nonland cards by mana value, 0 to 7+ as the filters have them.</param>
+/// <param name="Colours">How many nonland cards have each colour in their identity (WUBRG order,
+/// absent colours left out).</param>
+public sealed record DeckStats(IReadOnlyList<int> Curve, IReadOnlyList<(char Colour, int Cards)> Colours,
+    int Lands, int Creatures, int Others);
+
 /// <summary>
 /// The deck builder without its screen: the deck being built, the search, the verdict and the
 /// saving. The screen calls <see cref="Tick"/> every frame and draws what changed
@@ -55,7 +62,12 @@ public sealed class DeckBuilderModel : IDisposable
 
     private IReadOnlyList<string> _notAllowedFor = [];
     private Task<IReadOnlyDictionary<string, string>>? _notAllowed;
-    private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, bool Commanders) _asked;
+    private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, bool Commanders, CardFilter? Filter) _asked;
+    private IReadOnlyList<string> _looked = [];
+    private IReadOnlyList<string> _askedReasons = [];
+    private int _reasonsIn;
+    // Cards to add once the engine has said they work.
+    private readonly List<(string Name, Action Add)> _waiting = new();
     private Task<IReadOnlyList<string>>? _search;
     private CancellationTokenSource? _cancel;
     private string? _searchFailure;
@@ -98,6 +110,31 @@ public sealed class DeckBuilderModel : IDisposable
     public int ResultsQuestion { get; private set; }
 
     public string Query { get; private set; } = "";
+
+    private CardFilter _filter = new();
+    private bool _worksOnly = true, _allowedOnly = true;
+
+    public CardFilter Filter { get => _filter; set => Narrow(ref _filter, value); }
+
+    /// <summary>List only the cards that work in the game; otherwise the others too, marked.</summary>
+    public bool WorksOnly { get => _worksOnly; set => Narrow(ref _worksOnly, value); }
+
+    /// <summary>List only the cards this commander's deck may hold.</summary>
+    public bool AllowedOnly { get => _allowedOnly; set => Narrow(ref _allowedOnly, value); }
+
+    /// <summary>Why the last card asked for did not go in; null after one that did.</summary>
+    public string? Refusal { get; private set; }
+
+    public void ClearFilters() => Filter = new CardFilter();
+
+    private void Narrow<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        _pointed = null;
+        Refusal = null;
+        Version++;
+    }
 
     public IReadOnlyList<string> Results { get; private set; } = [];
 
@@ -149,18 +186,32 @@ public sealed class DeckBuilderModel : IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
         _pointed = null; // typing is not resting on a card
+        Say(null);
         Query = text;
     }
 
-    public void Add(string name) => Change(DeckEdit.Add(Deck, name));
+    /// <summary>One more of the card. A card that does not work in the game is not added.</summary>
+    public void Add(string name) => IfItWorks(name, () => Change(DeckEdit.Add(Deck, name)));
 
     public void RemoveOne(string name) => Change(DeckEdit.RemoveOne(Deck, name));
 
-    public void SetCount(string name, int count) => Change(DeckEdit.SetCount(Deck, name, count));
+    /// <summary>False when the count is more than now of a card that does not work.</summary>
+    public bool SetCount(string name, int count)
+    {
+        if (count <= Copies(name))
+        {
+            Change(DeckEdit.SetCount(Deck, name, count));
+            return true;
+        }
+        return IfItWorks(name, () => Change(DeckEdit.SetCount(Deck, name, count)));
+    }
 
     public void RemoveFromSideboard(string name) => Change(DeckEdit.RemoveOneFromSideboard(Deck, name));
 
-    public void ChooseCommander(string name)
+    /// <summary>False when the card does not work, so nothing changed.</summary>
+    public bool ChooseCommander(string name) => IfItWorks(name, () => Command(name));
+
+    private void Command(string name)
     {
         _changingCommander = false;
         Query = "";
@@ -183,6 +234,102 @@ public sealed class DeckBuilderModel : IDisposable
         _changingCommander = false;
         Query = "";
         Version++;
+    }
+
+    /// <summary>Why the card does not work in the game, in the engine's words; null when it works
+    /// or the engine has not said.</summary>
+    public string? NotWorking(string name) => Judged(name).Why;
+
+    /// <summary>What a row of the card list says against the card, or null.</summary>
+    public string? RowProblem(string name) => NotWorking(name)
+        ?? (_notAllowed is { IsCompletedSuccessfully: true } done ? done.Result.GetValueOrDefault(name) : null);
+
+    /// <summary>The cards on screen: the engine is asked why those that do not work do not.</summary>
+    public void Look(IReadOnlyList<string> names) => _looked = names;
+
+    // Known is false while the engine has yet to say.
+    private (bool Known, string? Why) Judged(string name)
+    {
+        if (_engine.TryReason(name, Seats, out var why)) return (true, why);
+        var playable = _engine.Playable(Seats);
+        if (playable == null) return (false, null);
+        // Left out by the card check, and the words are on their way.
+        if (!playable.Names.Contains(name)) return (false, BuilderCopy.NotPlayableYet);
+        return (playable.Confirmed, null);
+    }
+
+    private bool IfItWorks(string name, Action add)
+    {
+        var (known, why) = Judged(name);
+        if (why != null)
+        {
+            Say(BuilderCopy.CannotAdd(name, why));
+            return false;
+        }
+        Say(null);
+        if (known) add();
+        else _waiting.Add((name, add));
+        return true;
+    }
+
+    private void Say(string? refusal)
+    {
+        if (refusal == Refusal) return;
+        Refusal = refusal;
+        Version++;
+    }
+
+    // Ask about the deck's cards and the ones on screen, and take up what has arrived.
+    private void TickReasons()
+    {
+        var names = Deck.Main.Concat(Deck.Sideboard).Select(l => l.Name).Concat(_looked)
+            .Concat(_waiting.Select(w => w.Name)).Distinct(StringComparer.Ordinal).ToList();
+        var missing = names.Where(n => !_engine.TryReason(n, Seats, out _)).ToList();
+        if (!missing.SequenceEqual(_askedReasons))
+        {
+            _askedReasons = missing;
+            if (missing.Count > 0) _engine.AskReasons(missing, Seats);
+        }
+        var answered = names.Count - missing.Count;
+        if (answered != _reasonsIn)
+        {
+            _reasonsIn = answered;
+            Version++;
+        }
+        foreach (var waiting in _waiting.ToList())
+        {
+            var (known, why) = Judged(waiting.Name);
+            if (why == null && !known) continue;
+            _waiting.Remove(waiting);
+            if (why != null) Say(BuilderCopy.CannotAdd(waiting.Name, why));
+            else waiting.Add();
+        }
+    }
+
+    public DeckStats Stats
+    {
+        get
+        {
+            // The filters' mana values, so the last bar and the last button say the same.
+            var curve = new int[CardFilter.ManaValueBuckets];
+            var colours = new int[5];
+            int lands = 0, creatures = 0, others = 0;
+            foreach (var line in Deck.Main)
+            {
+                var card = Cards?.Find(line.Name);
+                switch (Kind(card))
+                {
+                    case "Lands": lands += line.Count; continue;
+                    case "Creatures": creatures += line.Count; break;
+                    default: others += line.Count; break;
+                }
+                if (card == null) continue;
+                curve[Math.Clamp(card.ManaValue, 0, curve.Length - 1)] += line.Count;
+                foreach (var colour in card.ColorIdentity) colours["WUBRG".IndexOf(colour)] += line.Count;
+            }
+            return new DeckStats(curve, "WUBRG".Select((c, i) => (c, colours[i])).Where(c => c.Item2 > 0).ToList(),
+                lands, creatures, others);
+        }
     }
 
     /// <summary>The pointer or the keyboard is on this card; null when on none.</summary>
@@ -224,6 +371,7 @@ public sealed class DeckBuilderModel : IDisposable
             Previewed = _pointed;
             Version++;
         }
+        TickReasons();
         TickSearch();
         TickVerdict(now);
     }
@@ -239,6 +387,7 @@ public sealed class DeckBuilderModel : IDisposable
     {
         if (ReferenceEquals(next, Deck)) return;
         Deck = next;
+        Refusal = null;
         _editedAt = _time.GetUtcNow();
         _dirty = true;
         _saveFailed = false;
@@ -317,19 +466,22 @@ public sealed class DeckBuilderModel : IDisposable
             return;
         }
 
-        var asked = (Query, (IReadOnlySet<string>?)playable.Names, (IReadOnlyDictionary<string, string>?)_notAllowed.Result, ChoosingCommander);
+        var asked = (Query, WorksOnly ? playable.Names : null, AllowedOnly ? _notAllowed.Result : null, ChoosingCommander,
+            Filter.Any ? Filter : null);
         if (asked != _asked)
         {
             // The list of another question must not stay under this one.
             if (asked.Item4 != _asked.Commanders) Show(ResultsState.Loading, []);
-            if (asked.Query != _asked.Text || asked.Item3 != _asked.Except || asked.Item4 != _asked.Commanders) ResultsQuestion++;
+            // Fewer cards from the same check are the same question; a switch or a filter is not.
+            if (asked.Query != _asked.Text || asked.Item4 != _asked.Commanders || asked.Item5 != _asked.Filter
+                || (asked.Item3 != _asked.Except) || ((asked.Item2 == null) != (_asked.Among == null))) ResultsQuestion++;
             _searchFailure = null;
             _asked = asked;
             _cancel?.Cancel();
             _cancel?.Dispose();
             _cancel = new CancellationTokenSource();
             var (browser, token) = (cards.Result, _cancel.Token);
-            var query = new CardQuery(Query, playable.Names, _notAllowed.Result, ChoosingCommander);
+            var query = new CardQuery(asked.Query, asked.Item2, asked.Item3, asked.Item4, asked.Item5);
             _search = Task.Run(() => browser.Search(query, token), token);
         }
         if (_search is { IsCompleted: true } done)
@@ -396,8 +548,8 @@ public sealed class DeckBuilderModel : IDisposable
             var refused = _answer?.Result?.Refused.ToDictionary(r => r.Name, r => r.Why, StringComparer.OrdinalIgnoreCase);
             var unknown = _answer?.Result?.Unknown.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             DeckRow Row(DeckListLine l) => new(l.Name, l.Count, cards?.Find(l.Name),
-                refused?.GetValueOrDefault(l.Name) ?? notAllowed?.GetValueOrDefault(l.Name)
-                ?? (unknown?.Contains(l.Name) == true ? "unknown card" : null));
+                unknown?.Contains(l.Name) == true ? "unknown card"
+                : NotWorking(l.Name) ?? refused?.GetValueOrDefault(l.Name) ?? notAllowed?.GetValueOrDefault(l.Name));
             bool Commands(DeckListLine l) => Deck.Commanders.Contains(l.Name, StringComparer.OrdinalIgnoreCase);
 
             var main = Deck.Main.Where(l => !Commands(l)).Select(Row).ToList();

@@ -25,6 +25,7 @@ public partial class DeckBuilder : Control
     private CardResults _results = null!;
     private DeckColumn _deck = null!;
     private CardSide _side = null!;
+    private FilterBar _filters = null!;
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
     private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
     private Control _chooser = null!;
@@ -103,7 +104,8 @@ public partial class DeckBuilder : Control
         _retryCards = Button(BuilderCopy.TryAgain, V.Secondary, () => _model.Retry(), 44);
         _retryCards.Visible = false;
         _results = new CardResults().Expand(true, true);
-        _results.SetSources(name => _model.Cards?.Find(name), name => _model.Copies(name));
+        _results.SetSources(name => _model.Cards?.Find(name), name => _model.Copies(name), name => _model.RowProblem(name));
+        _results.Looked += names => _model.Look(names);
         _results.Chosen += Choose;
         _results.Removed += name => { if (!_model.ChoosingCommander) _model.RemoveOne(name); };
         _results.Pointed += name => _model.Point(name);
@@ -116,7 +118,9 @@ public partial class DeckBuilder : Control
             _model.Search(_search.Text);
         };
         _cardsHint = Label(BuilderCopy.CardsHint, V.Small);
-        var left = VBox(10, _chooser, _search, HBox(12, _found, _retryCards, _cardsHint), _results).Expand(true, true);
+        _filters = new FilterBar();
+        _filters.Use(_model);
+        var left = VBox(10, _chooser, _search, _filters, HBox(12, _found, _retryCards, _cardsHint), _results).Expand(true, true);
 
         _deck = new DeckColumn().MinSize(Tokens.BuilderDeckWidth, 0);
         _deck.Use(_model);
@@ -154,7 +158,8 @@ public partial class DeckBuilder : Control
     {
         ResultsState.Loading => BuilderCopy.Loading,
         ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
-        _ => $"{BuilderCopy.NoResults}\n{(_model.ChoosingCommander ? BuilderCopy.NoCommanderResultsWhy : BuilderCopy.NoResultsWhy)}",
+        _ when _model.Filter.Any => $"{BuilderCopy.NoResults}\n{BuilderCopy.FilteredResultsWhy}",
+        _ => $"{BuilderCopy.NoResults}\n{BuilderCopy.NoResultsBecause(_model.ChoosingCommander, _model.WorksOnly, _model.AllowedOnly)}",
     };
 
     private void Apply()
@@ -176,8 +181,9 @@ public partial class DeckBuilder : Control
         _status.TooltipText = _model.SaveError ?? "";
         _status.MouseFilter = _model.SaveError != null ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         _retrySave.Visible = _model.SaveError != null;
-        _notice.Text = _model.Notice ?? "";
-        _notice.Visible = _model.Notice != null;
+        _notice.Text = _model.Refusal ?? _model.Notice ?? "";
+        _notice.Visible = _notice.Text.Length > 0;
+        _filters.Refresh();
         _found.Text = _model.ResultsState switch
         {
             ResultsState.Loading => BuilderCopy.Loading,
@@ -191,6 +197,7 @@ public partial class DeckBuilder : Control
         _results.Refresh();
         _deck.Refresh();
         _side.ShowCard(_model.Previewed);
+        _side.ShowStats(_model.Stats);
         _side.ShowVerdict(_model.Verdict);
         LinkTabRing();
     }
@@ -199,7 +206,7 @@ public partial class DeckBuilder : Control
     {
         if (_model.ChoosingCommander)
         {
-            _model.ChooseCommander(name);
+            if (!_model.ChooseCommander(name)) return;
             _search.Text = "";
             _search.CallDeferred(Control.MethodName.GrabFocus);
         }
@@ -213,7 +220,9 @@ public partial class DeckBuilder : Control
         var stops = _deck.Stops;
         var owner = GetViewport().GuiGetFocusOwner();
         var deckStop = owner != null && stops.Contains(owner) ? owner : stops.FirstOrDefault();
-        var ring = new List<Control> { _back, _retrySave, _keep, _search, _retryCards, _results };
+        var ring = new List<Control> { _back, _retrySave, _keep, _search };
+        ring.AddRange(_filters.Stops(owner));
+        ring.AddRange([_retryCards, _results]);
         if (deckStop != null) ring.Add(deckStop);
         ring.Add(_side.Reasons);
         ring.Add(_side.Done);
@@ -222,6 +231,17 @@ public partial class DeckBuilder : Control
         {
             ring[i].FocusNext = ring[i].GetPathTo(ring[(i + 1) % ring.Count]);
             ring[i].FocusPrevious = ring[i].GetPathTo(ring[(i - 1 + ring.Count) % ring.Count]);
+        }
+        // Tab from anywhere in a filter group goes where it does from the group's stop.
+        foreach (var group in _filters.Groups)
+        {
+            var stop = group.First(ring.Contains);
+            var at = ring.IndexOf(stop);
+            foreach (var button in group.Where(b => b != stop))
+            {
+                button.FocusNext = button.GetPathTo(ring[(at + 1) % ring.Count]);
+                button.FocusPrevious = button.GetPathTo(ring[(at - 1 + ring.Count) % ring.Count]);
+            }
         }
         foreach (var stop in stops.Where(s => s != deckStop))
         {

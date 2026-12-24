@@ -16,12 +16,13 @@ public partial class CardResults : Control
 {
     private readonly List<CardRow> _rows = new();
     private readonly VScrollBar _bar = new() { Step = 1, FocusMode = FocusModeEnum.None };
-    private readonly Label _empty = Label("", V.Sub, HorizontalAlignment.Center, wrap: true);
+    private readonly Label _empty = Label("", null, HorizontalAlignment.Center, wrap: true);
     private IReadOnlyList<string> _names = [];
     private int _first;
     private int _selected = -1;
     private Func<string, IndexedCard?> _card = _ => null;
     private Func<string, int> _copies = _ => 0;
+    private Func<string, string?> _problem = _ => null;
 
     /// <summary>A card was clicked, or Enter pressed on it.</summary>
     public event Action<string>? Chosen;
@@ -31,6 +32,9 @@ public partial class CardResults : Control
 
     /// <summary>The pointer or the highlight is on this card (null: on none).</summary>
     public event Action<string?>? Pointed;
+
+    /// <summary>The cards the rows now show.</summary>
+    public event Action<IReadOnlyList<string>>? Looked;
 
     /// <summary>A letter typed into the list, or "up" from its first row (null).</summary>
     public event Action<string?>? BackToSearch;
@@ -59,7 +63,8 @@ public partial class CardResults : Control
 
     public string? Selected => _selected >= 0 && _selected < _names.Count ? _names[_selected] : null;
 
-    public void SetSources(Func<string, IndexedCard?> card, Func<string, int> copies) => (_card, _copies) = (card, copies);
+    public void SetSources(Func<string, IndexedCard?> card, Func<string, int> copies, Func<string, string?> problem) =>
+        (_card, _copies, _problem) = (card, copies, problem);
 
     /// <summary>Another list, from its top; with <paramref name="keep"/> the same one with some
     /// cards gone, at the place and the highlight it had.</summary>
@@ -115,9 +120,10 @@ public partial class CardResults : Control
             row.Position = new Vector2(0, i * Tokens.BuilderRow);
             row.Size = new Vector2(width, Tokens.BuilderRow - 2);
             var name = _names[_first + i];
-            if (rebind || row.Card != name) row.Fill(name, _card(name), _copies(name));
+            if (rebind || row.Card != name) row.Fill(name, _card(name), _copies(name), _problem(name));
             row.SetPressedNoSignal(HasFocus() && _first + i == _selected);
         }
+        Looked?.Invoke(_names.Skip(_first).Take(shown).ToList());
     }
 
     private void AddRow()
@@ -182,7 +188,8 @@ public partial class CardResults : Control
     }
 }
 
-/// <summary>One card of the list: its name over its type, how many the deck holds and its cost.</summary>
+/// <summary>One card of the list: its name over its type, how many the deck holds and its cost. A
+/// card the deck can't use is grey, with the engine's reason in place of the type.</summary>
 public partial class CardRow : Button
 {
     private readonly Label _name = UiKit.Label("", null);
@@ -212,13 +219,16 @@ public partial class CardRow : Button
         AddChild(Margin(row, 14, 0, 14, 0).Full());
     }
 
-    public void Fill(string name, IndexedCard? card, int copies)
+    public void Fill(string name, IndexedCard? card, int copies, string? problem)
     {
         Card = name;
         SetMeta("label", "Card " + name);
         _name.Text = name;
         _held.Text = copies > 0 ? BuilderCopy.InDeck(copies) : "";
-        _type.Text = card?.TypeLine ?? "";
+        _name.ThemeTypeVariation = problem != null ? V.Muted : "";
+        _type.Text = problem ?? card?.TypeLine ?? "";
+        _type.ThemeTypeVariation = problem != null ? V.Warning : V.Small;
+        TooltipText = problem ?? "";
         _cost.SetCost(card?.ManaCost);
     }
 }

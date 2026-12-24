@@ -21,6 +21,13 @@ public interface IBuilderEngine
     /// each with the engine's reason.</summary>
     Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders);
 
+    /// <summary>Ask why these cards do not work, those on screen; never waits.</summary>
+    void AskReasons(IReadOnlyList<string> names, int seats);
+
+    /// <summary>Whether the engine has answered for the card; <paramref name="why"/> is its own
+    /// words, null for a card that works.</summary>
+    bool TryReason(string name, int seats, out string? why);
+
     /// <summary>Check this deck; <see cref="Answer"/> says it when done.</summary>
     void Ask(SavedDeck deck, int seats);
 
@@ -44,6 +51,10 @@ public sealed class BuilderEngine : IBuilderEngine
 
     public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
         PoolAnswers.Shared.NotAllowedWith(commanders);
+
+    public void AskReasons(IReadOnlyList<string> names, int seats) => CardReasons.Shared.Ask(names, seats);
+
+    public bool TryReason(string name, int seats, out string? why) => CardReasons.Shared.TryGet(name, seats, out why);
 
     public void Ask(SavedDeck deck, int seats) => _verdict.Ask(deck, MatchFormat.Commander, seats);
 
