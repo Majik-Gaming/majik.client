@@ -17,6 +17,7 @@ using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Interaction;
 using Majik.Client.Ui.Layout;
 using Majik.Client.Ui.Scenario;
+using Majik.Client.Game.Ui;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
 using MatchScreen = Majik.Client.Game.Scenes.Match;
@@ -48,6 +49,7 @@ public partial class ScenarioHost : Node
     // What happened, for assertions and failure reports.
     private readonly List<string> _commands = new();
     private readonly List<string> _actions = new();
+    private string _copied = "";
     private MatchViewModel? _watched;
     private PromptModel? _lastPrompt;
     private int _promptSeq;
@@ -64,6 +66,7 @@ public partial class ScenarioHost : Node
             SessionHost.Instance.Quit(2);
             return;
         }
+        ClipboardText.Taken = text => _copied = text;
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start(1);
         var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -237,6 +240,7 @@ public partial class ScenarioHost : Node
         "drive-floating-mana" => DriveFloatingMana(op),
         "texts" => Ok(Texts()),
         "rows" => Ok(new JsonObject { ["rows"] = (GetTree().CurrentScene as Scenes.DeckBuilder)?.RowsAlive ?? 0 }),
+        "clipboard" => Ok(new JsonObject { ["text"] = _copied }),
         "refuse-next" => RefuseNext(op),
         "search-again" => SearchAgain(),
         "fan" => Fan(),
@@ -1056,7 +1060,7 @@ public partial class ScenarioHost : Node
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
         ["P"] = Key.P, ["1"] = Key.Key1, ["2"] = Key.Key2, ["3"] = Key.Key3, ["4"] = Key.Key4, ["A"] = Key.A, ["R"] = Key.R,
-        ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete, ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
+        ["Z"] = Key.Z, ["Y"] = Key.Y, ["F2"] = Key.F2, ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete, ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
     };
 
     private JsonObject? KeyPress(Op op)
@@ -1066,8 +1070,9 @@ public partial class ScenarioHost : Node
             var name = (string?)op.Req["key"] ?? throw new ArgumentException("key is required");
             if (!Keys.TryGetValue(name, out var key)) return Fail($"unknown key '{name}' (known: {string.Join(", ", Keys.Keys)})");
             var shift = (bool?)op.Req["shift"] ?? false;
-            UiInput.Key(key, shift);
-            Remember(_actions, $"key {(shift ? "Shift+" : "")}{name}");
+            var ctrl = (bool?)op.Req["ctrl"] ?? false;
+            UiInput.Key(key, shift, ctrl);
+            Remember(_actions, $"key {(ctrl ? "Ctrl+" : "")}{(shift ? "Shift+" : "")}{name}");
             op.Stage = 1;
             op.Frames = 0;
             return null;

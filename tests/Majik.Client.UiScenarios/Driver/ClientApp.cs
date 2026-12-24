@@ -230,6 +230,9 @@ public sealed class ClientApp : IDisposable
     /// <summary>Every line of words on screen.</summary>
     public IReadOnlyList<string> Texts => Call("texts")["texts"]!.AsArray().Select(t => (string)t!).ToList();
 
+    /// <summary>The text the client last copied.</summary>
+    public string Clipboard => (string)Call("clipboard")["text"]!;
+
     /// <summary>Type into the focused text box (<paramref name="replace"/>: over what is there).</summary>
     public void Type(string text, bool replace = false) => Act("type", null, new JsonObject { ["text"] = text, ["replace"] = replace });
 
@@ -664,9 +667,9 @@ public sealed class LogAssertions(ClientApp app, IReadOnlyList<string> lines)
 /// <summary>Keyboard-only input.</summary>
 public sealed class KeyboardInput(ClientApp app)
 {
-    public KeyboardInput Press(string key, bool shift = false)
+    public KeyboardInput Press(string key, bool shift = false, bool ctrl = false)
     {
-        app.Act("key", null, new JsonObject { ["key"] = key, ["shift"] = shift });
+        app.Act("key", null, new JsonObject { ["key"] = key, ["shift"] = shift, ["ctrl"] = ctrl });
         return this;
     }
 

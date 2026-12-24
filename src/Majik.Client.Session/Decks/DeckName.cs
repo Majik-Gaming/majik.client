@@ -39,6 +39,25 @@ public static class DeckName
         return clean[..length].Trim();
     }
 
+    /// <summary>A name the client makes: cut at a word, with an ellipsis, when it is longer than
+    /// <paramref name="most"/>.</summary>
+    public static string Shorten(string name, int most = DeckImport.MaxNameLength)
+    {
+        var whole = Clean(name, int.MaxValue);
+        if (whole.Length <= most) return whole;
+        var cut = Clean(whole, most - 1);
+        var space = cut.LastIndexOf(' ');
+        if (space > 0 && whole[cut.Length] != ' ') cut = cut[..space];
+        return cut.TrimEnd(' ', ',', ':', ';', '-', '/') + "…";
+    }
+
+    /// <summary>The name of a deck made for this commander: the front face's (CR 712.8a).</summary>
+    public static string ForCommander(string card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        return Shorten(card.Split(" // ")[0]);
+    }
+
     // The marks, embeddings, overrides and isolates of the Unicode bidirectional algorithm, and the
     // byte order mark. The joiners stay: letters and emoji need them.
     private static bool TurnsText(int c) =>

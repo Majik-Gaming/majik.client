@@ -37,7 +37,7 @@ public static partial class DeckListParser
     /// <summary>The most cards read from one list, far more than any deck holds.</summary>
     public const int MaxCards = 500;
 
-    private const int MaxCopiesPerLine = 250;
+    internal const int MaxCopiesPerLine = 250;
 
     internal const string NoSideboardNote = "No sideboard was read. Put a line \"Sideboard\" before the sideboard cards.";
 

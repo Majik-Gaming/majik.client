@@ -345,6 +345,148 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         throw new InvalidOperationException("No artifact is refused: this scenario needs another kind of card.");
     }
 
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void ADeck_IsEdited_Undone_Duplicated_Renamed_CopiedAsText_ImportedAndPlayed(string size)
+    {
+        var folder = Folder();
+        using (var app = Open(folder, size))
+        {
+            Commander(app);
+            Builder(app);
+            app.Layout.ShouldBeClean();
+            app.Button("Undo").Exists.Should().BeTrue();
+            Add(app, Legend);
+            Add(app, "Swords to Plowshares");
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Count Plains").Click();
+            app.Type("98");
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100");
+
+            // By key and by button, and back again.
+            app.Button("Remove one Swords to Plowshares").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("99 / 100");
+            app.Button("Done").Focus();
+            app.Keyboard.Press("Z", ctrl: true);
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100");
+            app.Keyboard.Press("Y", ctrl: true);
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("99 / 100");
+            app.Button("Undo").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100").And.Contain("Ready to play");
+            app.Button("Redo").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("99 / 100");
+            app.Button("Undo").Click();
+            app.WaitUntilIdle(60);
+
+            // In the search box Ctrl+Z is the box's, not the deck's.
+            Search(app, "swamp");
+            app.Keyboard.Press("Z", ctrl: true);
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100");
+
+            app.Button("Duplicate").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain($"You are now changing \"{Legend} copy\"");
+            app.Layout.ShouldBeClean();
+            // The copy is edited; the original is not.
+            app.Button("Remove one Swords to Plowshares").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Add one Plains").Click();
+            app.WaitUntilIdle(60);
+
+            app.Button("Rename").Click();
+            app.WaitUntilIdle(60);
+            app.Type("Not this", replace: true);
+            app.Keyboard.Escape();
+            app.WaitUntilIdle(60);
+            app.State.Screen.Should().Be("DeckBuilder");
+            app.Button("Rename").Click();
+            app.WaitUntilIdle(60);
+            app.Type("Hounds Two", replace: true);
+            app.Keyboard.Press("Z", ctrl: true).Press("Y", ctrl: true); // the box's own typing
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("Hounds Two").And.NotContain("Not this").And.Contain("100 / 100");
+            app.Layout.ShouldBeClean();
+
+            app.Button("Copy as text").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Copied").Should().Exist();
+            var text = app.Clipboard;
+            text.Should().Be($"Commander\n1 {Legend}\n\nDeck\n99 Plains\n");
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"builder-copied-{size}"));
+
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Import a deck list").Click();
+            app.WaitUntilIdle();
+            app.Type(text);
+            app.WaitUntilIdle(60);
+            app.Button("Use this deck").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        // The text was the copy's own cards, so the import found that deck and made no third one.
+        var files = Directory.GetFiles(folder, "*.json").Select(File.ReadAllText).ToList();
+        files.Should().HaveCount(2);
+        files.Should().ContainSingle(f => f.Contains("\"Hounds Two\"") && f.Contains("\"count\": 99") && !f.Contains("Swords"));
+        files.Should().ContainSingle(f => f.Contains($"\"{Legend}\",") && f.Contains("\"count\": 98") && f.Contains("Swords"));
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
+    public void ASavedDeck_IsCopiedAndDuplicatedFromItsList_AndABuiltInDeckIsChangedAsACopy()
+    {
+        var folder = Folder();
+        Keep(folder);
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            app.Button("View deck list").Click();
+            app.WaitUntilIdle(60);
+            app.Layout.ShouldBeClean();
+            app.Button("Copy as text").Click();
+            app.WaitUntilIdle(60);
+            app.Clipboard.Should().Contain($"1 {Legend}").And.Contain("20 Plains");
+            app.Button("Copied").Should().Exist();
+            app.Button("Duplicate").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Tile Hounds copy").Should().Exist();
+
+            var builtIn = BuiltInDecks.CommanderNames[0];
+            app.Button($"Tile {BuiltInDecks.Label(builtIn)}").Click();
+            app.WaitUntilIdle(60);
+            app.Button("View deck list").Click();
+            app.WaitUntilIdle(60);
+            app.Layout.ShouldBeClean();
+            app.Button("Change a copy").Click();
+            app.WaitForScreen("DeckBuilder");
+            app.WaitUntilIdle(180);
+            Screen(app).Should().Contain($"{BuiltInDecks.Label(builtIn)} copy").And.Contain("100 / 100");
+            app.Layout.ShouldBeClean();
+            app.Button("Decks").Click();
+            app.WaitForScreen("DeckSelect");
+        }
+        Directory.GetFiles(folder, "*.json").Should().HaveCount(3);
+        Finish(folder);
+    }
+
     [UiScenarioFact]
     public void Escape_ClearsTheSearch_BeforeItLeaves()
     {

@@ -172,7 +172,8 @@ public static class DeckImport
         {
             // A format with no sideboard needs no advice on writing one.
             notes.Remove(DeckListParser.NoSideboardNote);
-            var fromSideboard = pasted && parsed.Commanders.Count == 0
+            // A list with a commander heading says where its commander is, if it has one.
+            var fromSideboard = pasted && !parsed.HasCommander
                 ? FromSideboard(main, side, parsed.Companions.Select(PoolName).ToList(), chosen)
                 : [];
             var listed = parsed.Commanders.Count > 0 ? parsed.Commanders.Select(PoolName).ToList() : fromSideboard;
@@ -220,7 +221,7 @@ public static class DeckImport
 
         // The engine's whole answer decides, whatever the screen leaves out.
         var playable = parsed.Unreadable.Count == 0 && unknown.Count == 0 && engine.Count == 0 && refused.Count == 0;
-        var name = DeckName.Clean(parsed.Name) is { Length: > 0 } given ? given : DefaultName;
+        var name = DeckName.Shorten(parsed.Name ?? "") is { Length: > 0 } given ? given : DefaultName;
         var deck = playable
             ? new PlayableDeck(name, Copies(main).AsReadOnly(), Copies(side).AsReadOnly(), marked.AsReadOnly(), seats)
             : null;

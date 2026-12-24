@@ -604,6 +604,162 @@ public class DeckBuilderModelTests : IDisposable
     }
 
     /// <summary>The engine as the model sees it, answering what the test says.</summary>
+    private const string Long = "Kytheon, Hero of Akros // Gideon, Battle-Forged";
+
+    private DeckBuilderModel Started(DeckLibrary library)
+    {
+        var model = Open(library);
+        model.ChooseCommander(Legend);
+        model.Flush().Should().BeTrue();
+        return model;
+    }
+
+    private static string Cards(SavedDeck deck) => string.Join(";", deck.Commanders) + "|"
+        + string.Join(";", deck.Main.Select(l => $"{l.Count} {l.Name}")) + "|" + deck.Name;
+
+    [Fact]
+    public void AnyRowOfEdits_UndoneStepByStep_GivesTheDeckAsOpened_InTheFileToo()
+    {
+        var library = Library();
+        var opened = library.Save(new SavedDeck("", "Hounds", "commander", [Legend], [new(1, Legend), new(2, "Plains")], []), null);
+        var model = Open(library, opened);
+        model.Add("Forest");
+        model.SetCount("Plains", 40);
+        model.Rename("Dogs");
+        model.Flush();
+        model.RemoveOne("Forest");
+        model.ChooseCommander(Bear);
+
+        var steps = 0;
+        for (; model.CanUndo; steps++) model.Undo();
+        model.Flush().Should().BeTrue();
+
+        steps.Should().Be(5, "a typed count is one step");
+        Cards(model.Deck).Should().Be(Cards(opened));
+        Cards(Library().Decks.Single()).Should().Be(Cards(opened));
+        model.Undo();
+        Cards(model.Deck).Should().Be(Cards(opened));
+
+        while (model.CanRedo) model.Redo();
+        model.Deck.Commanders.Should().Equal(Bear);
+        model.Deck.Name.Should().Be("Dogs");
+    }
+
+    [Fact]
+    public void UndoOfTheFirstCommander_LeavesAnEmptyDeck_ThatIsStillThereAfterARestart()
+    {
+        var model = Started(Library());
+
+        model.Undo();
+        model.Flush().Should().BeTrue();
+
+        model.ChoosingCommander.Should().BeTrue();
+        var held = Library().Decks.Should().ContainSingle().Which;
+        held.Main.Should().BeEmpty();
+        held.Commanders.Should().BeEmpty();
+        held.Name.Should().Be(Legend);
+    }
+
+    [Fact]
+    public void AnUndo_EndsWithTheVerdictAndTheFileOfTheUndoneDeck()
+    {
+        var model = Started(Library());
+        model.Add("Forest");
+        model.Tick();
+
+        model.Undo();
+        model.Tick();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        model.Tick();
+
+        _engine.Asked[^1].Main.Should().Equal(new DeckListLine(1, Legend));
+        Library().Decks.Single().Main.Should().Equal(new DeckListLine(1, Legend));
+    }
+
+    [Fact]
+    public void ACardStillWaitingForTheEngine_DoesNotLandAfterAnUndo()
+    {
+        var model = Started(Library());
+        _engine.Hold = true;
+        _engine.Unconfirmed();
+        model.Add("Forest");
+
+        model.Undo();
+        _engine.Hold = false;
+        model.Tick();
+
+        model.Deck.Main.Should().BeEmpty();
+        model.CanRedo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ADuplicate_AndItsOriginal_ChangeIndependently()
+    {
+        var model = Started(Library());
+        model.Add("Plains");
+
+        model.Duplicate().Should().BeTrue();
+
+        model.Deck.Name.Should().Be(Legend + " copy");
+        model.CanUndo.Should().BeFalse("the copy has no steps of its own yet");
+        model.Add("Forest");
+        model.Flush().Should().BeTrue();
+        var decks = Library().Decks;
+        decks.Should().HaveCount(2);
+        decks.Single(d => d.Name == Legend).Main.Select(l => l.Name).Should().Equal(Legend, "Plains");
+        decks.Single(d => d.Name != Legend).Main.Select(l => l.Name).Should().Equal(Legend, "Plains", "Forest");
+    }
+
+    [Fact]
+    public void ADuplicate_OfADeckAnotherRunDeleted_IsStillMade()
+    {
+        var library = Library();
+        var model = Started(library);
+        new DeckLibrary(_folder).Delete(model.Deck.Id);
+
+        model.Duplicate().Should().BeTrue();
+
+        Library().Decks.Should().ContainSingle().Which.Main.Should().Equal(new DeckListLine(1, Legend));
+    }
+
+    [Fact]
+    public void ACopyThatCannotBeWritten_IsSaid_AndTheDeckStays()
+    {
+        var library = Library();
+        var model = Started(library);
+        var id = model.Deck.Id;
+        // The decks folder becomes a file, so nothing can be written.
+        Directory.Delete(_folder, recursive: true);
+        File.WriteAllText(_folder, "");
+
+        model.Duplicate().Should().BeFalse();
+        File.Delete(_folder);
+        Directory.CreateDirectory(_folder);
+
+        model.Notice.Should().StartWith("The copy was not made:");
+        model.Deck.Id.Should().Be(id);
+    }
+
+    [Fact]
+    public void ADeck_IsNamedAfterTheFrontFaceOfItsCommander()
+    {
+        var model = Open(Library());
+
+        model.ChooseCommander(Long);
+
+        model.Deck.Name.Should().Be("Kytheon, Hero of Akros");
+    }
+
+    [Fact]
+    public void ARename_ToNothing_ChangesNothing()
+    {
+        var model = Started(Library());
+
+        model.Rename("  ").Should().BeFalse();
+
+        model.Deck.Name.Should().Be(Legend);
+    }
+
     private sealed class ScriptedEngine : IBuilderEngine
     {
         private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _notAllowed = new();

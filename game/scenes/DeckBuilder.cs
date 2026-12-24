@@ -27,6 +27,9 @@ public partial class DeckBuilder : Control
     private CardSide _side = null!;
     private FilterBar _filters = null!;
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
+    private Button _rename = null!, _undo = null!, _redo = null!, _duplicate = null!, _copy = null!;
+    private LineEdit _nameBox = null!;
+    private object? _copied; // the cards whose text was copied, while "Copied" is said
     private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
     private Control _chooser = null!;
     private int _version = -1, _resultsVersion = -1, _resultsQuestion = -1;
@@ -58,6 +61,9 @@ public partial class DeckBuilder : Control
         _model.Search(text);
     }
 
+    /// <summary>Debug (gallery): as the Rename button.</summary>
+    public void DebugRename() => StartRename();
+
     public override void _Ready()
     {
         // The builder is for a Commander game: deck select has that format when it is left with a
@@ -73,13 +79,25 @@ public partial class DeckBuilder : Control
         _back.SetMeta("label", BuilderCopy.Back);
         _name = Label("", V.ModalTitle).Expand();
         _name.ClipText = true;
+        _name.MouseFilter = MouseFilterEnum.Pass; // a shortened name is read in its tooltip
         _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _players = Label(BuilderCopy.Title(_model.Seats), V.Eyebrow);
+        _nameBox = new LineEdit { MaxLength = DeckLibrary.MaxNameLength, Visible = false }.MinSize(0, 44).Expand();
+        _nameBox.SetMeta("label", "Deck name");
+        _nameBox.TextSubmitted += _ => EndRename(keep: true, refocus: true);
+        _nameBox.FocusExited += () => EndRename(keep: true);
+        _rename = Button(BuilderCopy.Rename, V.Secondary, StartRename, 44).Tip("F2");
+        _undo = Button(BuilderCopy.Undo, V.Secondary, () => Step(_model.Undo), 44).Tip("Ctrl+Z");
+        _redo = Button(BuilderCopy.Redo, V.Secondary, () => Step(_model.Redo), 44).Tip("Ctrl+Y");
+        _duplicate = Button(BuilderCopy.Duplicate, V.Secondary, () => { WriteTyped(); _model.Duplicate(); }, 44);
+        _copy = Button(BuilderCopy.CopyText, V.Secondary, CopyText, 44);
+        // Wide enough for either of its words, so the header does not move.
+        _copy.CustomMinimumSize = new Vector2(Tokens.BuilderCopyWidth, 44);
         _status = Label("", V.Muted, HorizontalAlignment.Right);
         _retrySave = Button(BuilderCopy.TryAgain, V.Secondary, () => _model.Retry(), 44);
         _retrySave.Visible = false;
         _retrySave.SetMeta("label", "Save again");
-        var header = HBox(16, _back, _name, _players, _status, _retrySave);
+        var header = HBox(12, _back, _name, _nameBox, _rename, _players, _status, _retrySave, _undo, _redo);
 
         _notice = Label("", V.Warning, wrap: true);
 
@@ -135,7 +153,10 @@ public partial class DeckBuilder : Control
         _side = new CardSide(() => Leave(ToDeckSelect)).MinSize(Tokens.BuilderSideWidth, 0);
         _side.Done.SetMeta("label", BuilderCopy.Done);
 
-        var columns = HBox(Tokens.BuilderGap, left, _deck, _side).Expand(true, true);
+        // Under the deck, what is done with the whole of it.
+        _deck.Expand(false, true);
+        var middle = VBox(8, _deck, HBox(12, _duplicate.Expand(), _copy)).MinSize(Tokens.BuilderDeckWidth, 0);
+        var columns = HBox(Tokens.BuilderGap, left, middle, _side).Expand(true, true);
         AddChild(Margin(VBox(10, header, _notice, columns), Tokens.BuilderMargin, 14, Tokens.BuilderMargin, 16).Full());
         Apply();
         _search.CallDeferred(Control.MethodName.GrabFocus);
@@ -171,17 +192,20 @@ public partial class DeckBuilder : Control
         _cardsHint.Text = choosing ? BuilderCopy.CommanderCardsHint : BuilderCopy.CardsHint;
         _search.PlaceholderText = choosing ? BuilderCopy.SearchCommanders : BuilderCopy.SearchCards;
         _name.Text = _model.Deck.Name.Length > 0 ? _model.Deck.Name : BuilderCopy.NewDeck;
-        _status.Text = _model.SaveError is { } why ? $"{BuilderCopy.NotSaved}: {why}"
+        _name.TooltipText = _name.Text;
+        _undo.Disabled = !_model.CanUndo;
+        _redo.Disabled = !_model.CanRedo;
+        _duplicate.Disabled = !_model.CanDuplicate;
+        _copy.Disabled = _model.Deck.Main.Count == 0 && _model.Deck.Sideboard.Count == 0;
+        if (!ReferenceEquals(_copied, _model.Deck.Main)) _copied = null;
+        _copy.Text = _copied != null ? BuilderCopy.CopiedText : BuilderCopy.CopyText;
+        _status.Text = _model.SaveError != null ? BuilderCopy.NotSaved
             : _model.Unsaved ? BuilderCopy.Saving
             : _model.HasFile ? BuilderCopy.Saved : BuilderCopy.NotSavedYet;
         _status.ThemeTypeVariation = _model.SaveError != null ? V.Warning : V.Muted;
-        // A failed write's words wrap in a fixed width; the other states are one short word.
-        _status.AutowrapMode = _model.SaveError != null ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-        _status.CustomMinimumSize = new Vector2(_model.SaveError != null ? Tokens.BuilderStatusWidth : 0, 0);
-        _status.TooltipText = _model.SaveError ?? "";
-        _status.MouseFilter = _model.SaveError != null ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         _retrySave.Visible = _model.SaveError != null;
-        _notice.Text = _model.Refusal ?? _model.Notice ?? "";
+        // Why a write failed has the whole width: the header keeps its room for the deck's name.
+        _notice.Text = _model.SaveError is { } why ? $"{BuilderCopy.NotSaved}: {why}" : _model.Refusal ?? _model.Notice ?? "";
         _notice.Visible = _notice.Text.Length > 0;
         _filters.Refresh();
         _found.Text = _model.ResultsState switch
@@ -202,6 +226,60 @@ public partial class DeckBuilder : Control
         LinkTabRing();
     }
 
+    private void StartRename()
+    {
+        WriteTyped();
+        _nameBox.Text = _model.Deck.Name;
+        _nameBox.Visible = true;
+        _name.Visible = _rename.Visible = false;
+        _nameBox.GrabFocus();
+        _nameBox.Edit();
+        _nameBox.SelectAll();
+        LinkTabRing();
+    }
+
+    // Enter and leaving the box keep the name; Escape does not. An empty one changes nothing.
+    private void EndRename(bool keep, bool refocus = false)
+    {
+        if (!_nameBox.Visible) return;
+        var typed = _nameBox.Text;
+        _nameBox.Visible = false;
+        _name.Visible = _rename.Visible = true;
+        if (keep) _model.Rename(typed);
+        if (refocus) _rename.GrabFocus();
+        LinkTabRing();
+    }
+
+    // A count or a name still being typed belongs to the deck before anything is done with it.
+    private void WriteTyped()
+    {
+        _deck.CommitTyped();
+        EndRename(keep: true);
+    }
+
+    private void Step(Action step)
+    {
+        WriteTyped();
+        step();
+        if (_search.Text != _model.Query) _search.Text = _model.Query;
+    }
+
+    private void CopyText()
+    {
+        WriteTyped();
+        ClipboardText.Copy(_model.AsText);
+        _copied = _model.Deck.Main;
+        Apply();
+    }
+
+    // A text box takes Ctrl+Z and Ctrl+Y for its own typing.
+    private bool TypingInABox() => GetViewport().GuiGetFocusOwner() switch
+    {
+        TextEdit => true,
+        LineEdit box => _deck.Typing(box),
+        _ => false,
+    };
+
     private void Choose(string name)
     {
         if (_model.ChoosingCommander)
@@ -220,13 +298,15 @@ public partial class DeckBuilder : Control
         var stops = _deck.Stops;
         var owner = GetViewport().GuiGetFocusOwner();
         var deckStop = owner != null && stops.Contains(owner) ? owner : stops.FirstOrDefault();
-        var ring = new List<Control> { _back, _retrySave, _keep, _search };
+        var ring = new List<Control> { _back, _nameBox, _rename, _retrySave, _undo, _redo, _keep, _search };
         ring.AddRange(_filters.Stops(owner));
         ring.AddRange([_retryCards, _results]);
         if (deckStop != null) ring.Add(deckStop);
+        ring.Add(_duplicate);
+        ring.Add(_copy);
         ring.Add(_side.Reasons);
         ring.Add(_side.Done);
-        ring.RemoveAll(c => !c.IsVisibleInTree() || c.FocusMode == FocusModeEnum.None);
+        ring.RemoveAll(c => !c.IsVisibleInTree() || c.FocusMode == FocusModeEnum.None || c is Button { Disabled: true });
         for (var i = 0; i < ring.Count; i++)
         {
             ring[i].FocusNext = ring[i].GetPathTo(ring[(i + 1) % ring.Count]);
@@ -245,7 +325,7 @@ public partial class DeckBuilder : Control
         }
         foreach (var stop in stops.Where(s => s != deckStop))
         {
-            stop.FocusNext = stop.GetPathTo(_side.Reasons.FocusMode == FocusModeEnum.None ? _side.Done : _side.Reasons);
+            stop.FocusNext = stop.GetPathTo(new Control[] { _duplicate, _copy, _side.Reasons, _side.Done }.First(ring.Contains));
             stop.FocusPrevious = stop.GetPathTo(_results);
         }
     }
@@ -290,7 +370,7 @@ public partial class DeckBuilder : Control
     /// could not be written.</summary>
     public bool WriteNow()
     {
-        _deck.CommitTyped();
+        WriteTyped();
         return _model.Flush();
     }
 
@@ -317,6 +397,7 @@ public partial class DeckBuilder : Control
         if (key.Keycode == Key.Escape)
         {
             if (modal != null) modal.Close();
+            else if (_nameBox.Visible) EndRename(keep: false, refocus: true);
             else if (_deck.GiveUpTyping()) { }
             else if (_search.Text.Length > 0)
             {
@@ -326,6 +407,16 @@ public partial class DeckBuilder : Control
             }
             else if (_model.CanKeepCommander) _model.CancelCommanderChange();
             else Leave(ToDeckSelect);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (modal == null && key.CtrlPressed && key.Keycode is Key.Z or Key.Y && !TypingInABox())
+        {
+            Step(key.Keycode == Key.Y || key.ShiftPressed ? _model.Redo : _model.Undo);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (modal == null && key.Keycode == Key.F2)
+        {
+            StartRename();
             GetViewport().SetInputAsHandled();
         }
         else if (modal == null && key.Keycode == Key.F && key.CtrlPressed)
