@@ -22,17 +22,17 @@ permissions:
   contents: read
 
 jobs:
-  # The runner has no GPU and draws in software, so a scenario takes many times longer than on a
-  # desktop: the tests are dealt out over 12 runners (tools/scenario-shard.ps1). The slowest shard
-  # still takes about 20 minutes, against about 4 for ci.yml.
+  # The runner has no GPU and draws in software, so a scenario takes longer than on a desktop: the
+  # tests are dealt out by recorded duration over 8 runners (tools/scenario-shard.ps1). Each builds
+  # for itself: a shared build job would run before the shards and add its time to the wait.
   shard:
     name: shard ${{ matrix.shard }}
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       # Client and engine side by side, as in ci.yml's build-test.
       - uses: actions/checkout@v7
@@ -80,12 +80,13 @@ jobs:
 
       - name: Test
         working-directory: majik.client
-        timeout-minutes: 25
+        timeout-minutes: 15
         shell: pwsh
         env:
           MAJIK_UI_SCENARIOS: '1'
         run: |
-          $filter = ./tools/scenario-shard.ps1 -Shard ${{ matrix.shard }} -Of 12
+          New-Item -ItemType Directory -Force ../scenario-results | Out-Null
+          $filter = ./tools/scenario-shard.ps1 -Shard ${{ matrix.shard }} -Of 8 -ListedOut ../scenario-results/listed.txt
           dotnet test tests/Majik.Client.UiScenarios --no-build --filter $filter `
             --logger "console;verbosity=normal" --logger trx --results-directory ../scenario-results
 
@@ -99,12 +100,23 @@ jobs:
           if (-not $ran.Sum) { throw 'No UI scenario ran.' }
           "$($ran.Sum) UI scenarios ran."
 
+      # For the gate job, and to record durations (tools/scenario-shard.ps1 -Record).
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-scenario-results-${{ matrix.shard }}
+          path: scenario-results
+          overwrite: true
+          retention-days: 14
+
       # The pictures and state of each failed scenario (text-only cards: no card images).
       - name: Keep the failures
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: ui-scenarios-${{ matrix.shard }}
+          overwrite: true
           path: |
             scenario-results/*.trx
             majik.client/artifacts/ui-scenarios/**/*.json
@@ -123,3 +135,19 @@ jobs:
         env:
           SHARDS: ${{ needs.shard.result }}
         run: test "$SHARDS" = success
+
+      - uses: actions/checkout@v7
+
+      - name: Check the shard script
+        shell: pwsh
+        run: ./tools/scenario-shard.tests.ps1
+
+      # This run's artifacts only.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ui-scenario-results-*
+          path: results
+
+      - name: Every scenario ran in exactly one shard
+        shell: pwsh
+        run: ./tools/scenario-shard.ps1 -Verify results
