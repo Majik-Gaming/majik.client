@@ -24,6 +24,12 @@ public partial class ScenarioHost
     // A settling preview changes its frame a handful of times (at most 4 measured).
     private const int SweepLimit = 20;
 
+    // Canonical pixels; a preview's name is 13 and shrinks from there.
+    private const int ReadableName = 9;
+
+    // The deck builder's header row and top and bottom margins, above and below its columns.
+    private const int BuilderHeader = 90;
+
     private sealed class Sweep
     {
         public required IReadOnlyList<CardFace> Cards { get; init; }
@@ -84,8 +90,12 @@ public partial class ScenarioHost
         IReadOnlyList<CardFace> pool = browser.Search(new CardQuery()).Select(n => CardFace.FromName(n, CardInfoService.Shared)).ToList();
         var anchor = new Control { Position = new Vector2(Size().X * 0.3f, Size().Y * 0.6f), Size = Tokens.CardHand, MouseFilter = Control.MouseFilterEnum.Ignore };
         match.AddChild(anchor);
-        var builder = new CardSide(() => { }) { Position = new Vector2(Size().X - Tokens.BuilderSideWidth, 0), Size = new Vector2(Tokens.BuilderSideWidth, Size().Y) };
+        var builder = new CardSide(() => { });
         match.AddChild(builder);
+        // As tall as the deck builder gives its card column (the window less its header and margins),
+        // set once in the tree so the column sizes its card.
+        builder.Position = new Vector2(Size().X - Tokens.BuilderSideWidth, 0);
+        builder.Size = new Vector2(Tokens.BuilderSideWidth, Size().Y - BuilderHeader);
         var surfaces = new List<(string, CardNode, bool)>
         {
             ("floating preview", (CardNode)((PreviewPanel)match.PreviewLayer).Card, true),
@@ -147,6 +157,8 @@ public partial class ScenarioHost
             if (!node.Visible) continue;
             var (name, rules) = node.CutText();
             if (name) sweep.Cut.Add((JsonNode)$"name\t{surface}\t{face.Name}");
+            // Shrunk past reading, drawn whole or not (project item 355036799).
+            else if (preview && node.NameFontSize < ReadableName) sweep.Cut.Add((JsonNode)$"small name\t{surface}\t{face.Name}");
             // A table card cuts its rules text by design; the preview shows all of it.
             if (preview && rules) sweep.Cut.Add((JsonNode)$"rules\t{surface}\t{face.Name}");
         }
