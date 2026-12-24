@@ -76,10 +76,57 @@ public sealed class ScryfallImageCacheTests : IDisposable
 
         var asked = cache.GetAsync("Lightning Bolt");
         await body.Reading.Task;
-        _time.Advance(ScryfallImageCache.BodyTimeLimit);
+        _time.Advance(ScryfallImageCache.BodyStallLimit);
 
         (await asked).Should().BeNull();
         Directory.GetFiles(_dir).Should().BeEmpty();
+
+        // It can be asked for again once the pause after a network failure is over.
+        _time.Advance(cache.NetworkCoolDown);
+        using var second = new CancellationTokenSource();
+        var again = cache.GetAsync("Lightning Bolt", second.Token);
+        again.Should().NotBeSameAs(asked);
+        second.Cancel();
+        await FluentActions.Awaiting(() => again).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    /// <summary>A deck's images arrive side by side, so on a slow connection one may take minutes.
+    /// As long as something arrives it is waited for.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASlowBodyThatKeepsComing_IsWaitedFor(bool image)
+    {
+        _fake.Card("Lightning Bolt");
+        using var cache = new ScryfallImageCache(_dir, new SlowBody(_fake, image, _time), Wait, time: _time)
+        {
+            BatchWindow = TimeSpan.Zero,
+        };
+
+        (await cache.GetAsync("Lightning Bolt")).Should().NotBeNull();
+        _time.GetUtcNow().Should().BeAfter(_time.Start + 2 * ScryfallImageCache.BodyStallLimit);
+    }
+
+    private sealed class SlowBody(HttpMessageHandler inner, bool image, FakeTimeProvider time) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            if (image == (request.Method == HttpMethod.Get))
+                response.Content = new StreamContent(new Trickle(await response.Content.ReadAsByteArrayAsync(ct), time));
+            return response;
+        }
+    }
+
+    /// <summary>A body in five parts, each just inside the stall limit.</summary>
+    private sealed class Trickle(byte[] body, FakeTimeProvider time) : MemoryStream(body)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (Position < Length) time.Advance(ScryfallImageCache.BodyStallLimit - TimeSpan.FromSeconds(1));
+            ct.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(Read(buffer.Span[..Math.Min(buffer.Length, (int)Length / 5 + 1)]));
+        }
     }
 
     private sealed class StallingBody(HttpMessageHandler inner, bool image, Stream body) : DelegatingHandler(inner)

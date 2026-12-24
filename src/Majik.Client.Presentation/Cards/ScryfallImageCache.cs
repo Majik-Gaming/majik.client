@@ -87,9 +87,10 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
     /// <summary>After a network failure, stop trying for this long.</summary>
     public TimeSpan NetworkCoolDown { get; init; } = TimeSpan.FromSeconds(60);
 
-    /// <summary>How long the body of an answer may take to arrive. <see cref="HttpClient.Timeout"/>
-    /// ends at the headers, since no answer is buffered.</summary>
-    public static readonly TimeSpan BodyTimeLimit = TimeSpan.FromSeconds(20);
+    /// <summary>How long the body of an answer may bring nothing (<see cref="HttpClient.Timeout"/>
+    /// ends at the headers, since no answer is buffered). Not a limit on the whole body: a deck's
+    /// images arrive side by side, so on a slow connection each may rightly take long.</summary>
+    public static readonly TimeSpan BodyStallLimit = TimeSpan.FromSeconds(20);
 
     /// <summary>How long a lookup waits for other names to join its batch (zero: none).</summary>
     public TimeSpan BatchWindow { get; init; } = TimeSpan.FromMilliseconds(50);
@@ -251,10 +252,8 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
             var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
             try
             {
-                using var limit = new CancellationTokenSource(BodyTimeLimit, _time);
-                using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
                 await using (var file = File.Create(temp))
-                    await response.Content.CopyToAsync(file, reading.Token).ConfigureAwait(false);
+                    await CopyBodyAsync(response, file, ct).ConfigureAwait(false);
                 File.Move(temp, path, overwrite: true);
             }
             finally
@@ -272,6 +271,22 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
         {
             // Before the task completes: whoever sees the result can ask again at once.
             lock (_lock) _inFlight.Remove(cardName);
+        }
+    }
+
+    /// <summary>The body of <paramref name="response"/>, given up when nothing of it arrives for
+    /// <see cref="BodyStallLimit"/>.</summary>
+    private async Task CopyBodyAsync(HttpResponseMessage response, Stream to, CancellationToken ct)
+    {
+        using var stall = new CancellationTokenSource(BodyStallLimit, _time);
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, stall.Token);
+        await using var body = await response.Content.ReadAsStreamAsync(reading.Token).ConfigureAwait(false);
+        var buffer = new byte[16 * 1024];
+        int count;
+        while ((count = await body.ReadAsync(buffer, reading.Token).ConfigureAwait(false)) > 0)
+        {
+            await to.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
+            stall.CancelAfter(BodyStallLimit);
         }
     }
 
@@ -299,9 +314,10 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             }, ct).ConfigureAwait(false);
             if (response is not { IsSuccessStatusCode: true }) return;
-            using var limit = new CancellationTokenSource(BodyTimeLimit, _time);
-            using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(reading.Token).ConfigureAwait(false));
+            using var answer = new MemoryStream();
+            await CopyBodyAsync(response, answer, ct).ConfigureAwait(false);
+            answer.Position = 0;
+            using var doc = JsonDocument.Parse(answer);
             if (doc.RootElement.TryGetProperty("data", out var data))
             {
                 var cards = data.EnumerateArray()

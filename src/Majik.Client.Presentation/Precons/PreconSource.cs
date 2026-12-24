@@ -49,6 +49,8 @@ public sealed record PreconAnswer<T>(T? Value, DateTimeOffset? FetchedAt, Precon
 /// a generic User-Agent leave the machine. Every downloaded byte is untrusted: a time limit covers
 /// the whole answer, its size is counted while it is read, redirects stay on the same https host,
 /// and a file is parsed before it is saved and checked again when it is read back.
+/// The checksum comes from the same site as the file: it shows a download that arrived whole and
+/// undamaged, and says nothing about who made it. So a file that matches is no more trusted.
 /// </summary>
 public sealed class PreconSource : IDisposable
 {
@@ -68,6 +70,7 @@ public sealed class PreconSource : IDisposable
     internal const int MaxDeckBytes = 8 * 1024 * 1024;
     internal const int MaxChecksumBytes = 256;
     private const int MaxRedirects = 2;
+    private const int HashDigits = 64;
 
     private readonly string _dir;
     private readonly HttpClient _http;
@@ -139,10 +142,10 @@ public sealed class PreconSource : IDisposable
             if (Offline) return new(saved, savedAt, PreconFailure.Offline);
             try
             {
-                var (bytes, checksum, value) = await DownloadAsync(url, most, parse, ct).ConfigureAwait(false);
+                var (bytes, value) = await DownloadAsync(url, most, parse, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 var now = _time.GetUtcNow();
-                Save(path, bytes, checksum, now);
+                Save(path, bytes, now);
                 return new(value, now, null);
             }
             catch (FetchFailed e)
@@ -162,7 +165,7 @@ public sealed class PreconSource : IDisposable
         public int? Status { get; } = status;
     }
 
-    private async Task<(byte[] Bytes, byte[] Checksum, T Value)> DownloadAsync<T>(string url, int most,
+    private async Task<(byte[] Bytes, T Value)> DownloadAsync<T>(string url, int most,
         Func<ReadOnlyMemory<byte>, T> parse, CancellationToken ct) where T : class
     {
         using var limit = new CancellationTokenSource(TimeLimit, _time);
@@ -182,7 +185,7 @@ public sealed class PreconSource : IDisposable
                 }
                 try
                 {
-                    return (bytes, checksum, parse(bytes));
+                    return (bytes, parse(bytes));
                 }
                 catch (FormatException)
                 {
@@ -242,25 +245,26 @@ public sealed class PreconSource : IDisposable
     private static byte[]? HashIn(byte[] checksum)
     {
         var words = Encoding.ASCII.GetString(checksum).Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
-        return words.Length > 0 && words[0].Length == 64 && words[0].All(char.IsAsciiHexDigit)
+        return words.Length > 0 && words[0].Length == HashDigits && words[0].All(char.IsAsciiHexDigit)
             ? Convert.FromHexString(words[0])
             : null;
     }
 
-    // Both files are written aside and then moved. Should only one move happen, they disagree and
-    // the next read throws both away.
-    private static void Save(string path, byte[] bytes, byte[] checksum, DateTimeOffset now)
+    // One file, the checksum's digits and then the bytes, written aside and moved: a failure or a
+    // second client at any moment leaves the old copy or the new one, never a mix.
+    private static void Save(string path, byte[] bytes, DateTimeOffset now)
     {
-        var tag = "." + Guid.NewGuid().ToString("N")[..8] + ".part";
-        var (data, sum) = (path + tag, path + ".sha256" + tag);
+        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            File.WriteAllBytes(data, bytes);
-            File.WriteAllBytes(sum, checksum);
-            File.SetLastWriteTimeUtc(data, now.UtcDateTime);
-            File.Move(sum, path + ".sha256", overwrite: true);
-            File.Move(data, path, overwrite: true);
+            using (var file = File.Create(temp))
+            {
+                file.Write(Encoding.ASCII.GetBytes(Convert.ToHexStringLower(SHA256.HashData(bytes))));
+                file.Write(bytes);
+            }
+            File.SetLastWriteTimeUtc(temp, now.UtcDateTime);
+            File.Move(temp, path, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -268,8 +272,7 @@ public sealed class PreconSource : IDisposable
         }
         finally
         {
-            TryDelete(data);
-            TryDelete(sum);
+            TryDelete(temp);
         }
     }
 
@@ -277,18 +280,16 @@ public sealed class PreconSource : IDisposable
     private static (T? Value, DateTimeOffset? At) ReadSaved<T>(string path, int most, Func<ReadOnlyMemory<byte>, T> parse)
         where T : class
     {
-        var sum = path + ".sha256";
         try
         {
-            var data = new FileInfo(path);
-            var checksum = new FileInfo(sum);
-            if (!data.Exists) return default;
-            if (checksum.Exists && data.Length <= most && checksum.Length <= MaxChecksumBytes
-                && HashIn(File.ReadAllBytes(sum)) is { } expected)
+            var file = new FileInfo(path);
+            if (!file.Exists) return default;
+            if (file.Length <= HashDigits + most)
             {
-                var bytes = File.ReadAllBytes(path);
-                if (SHA256.HashData(bytes).AsSpan().SequenceEqual(expected))
-                    return (parse(bytes), new DateTimeOffset(data.LastWriteTimeUtc, TimeSpan.Zero));
+                var saved = File.ReadAllBytes(path);
+                if (saved.Length > HashDigits && HashIn(saved[..HashDigits]) is { } expected
+                    && SHA256.HashData(saved.AsSpan(HashDigits)).AsSpan().SequenceEqual(expected))
+                    return (parse(saved.AsMemory(HashDigits)), new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero));
             }
         }
         catch (FormatException)
@@ -299,7 +300,6 @@ public sealed class PreconSource : IDisposable
             return default; // In use or not ours to read: not proof that it is bad.
         }
         TryDelete(path);
-        TryDelete(sum);
         return default;
     }
 

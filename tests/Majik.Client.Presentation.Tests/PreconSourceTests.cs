@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Majik.Client.Presentation.Precons;
+using Majik.Client.Session.Precons;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Majik.Client.Presentation.Tests;
@@ -70,7 +71,7 @@ public sealed class PreconSourceTests : IDisposable
         deck.Value!.Commanders.Should().Equal("Some Leader");
         _site.Requests.Select(r => r.Url).Should().Equal(IndexUrl, IndexUrl + Sum,
             "https://mtgjson.com/api/v5/decks/Invented_ZZZ.json", "https://mtgjson.com/api/v5/decks/Invented_ZZZ.json.sha256");
-        Files().Should().HaveCount(4).And.NotContain(f => f.Contains(DeckFile) || f.EndsWith(".part"));
+        Files().Should().HaveCount(2).And.NotContain(f => f.Contains(DeckFile) || f.EndsWith(".part"));
     }
 
     [Fact]
@@ -353,7 +354,8 @@ public sealed class PreconSourceTests : IDisposable
     [Theory]
     [InlineData("edited")]
     [InlineData("truncated")]
-    [InlineData("checksum gone")]
+    [InlineData("checksum changed")]
+    [InlineData("empty")]
     [InlineData("both rewritten, not a deck")]
     public async Task ASavedFileThatIsNotWhatItShouldBe_IsThrownAwayAndFetchedAgain(string damage)
     {
@@ -362,13 +364,11 @@ public sealed class PreconSourceTests : IDisposable
         var saved = Directory.GetFiles(_dir, "*.json").Single();
         switch (damage)
         {
-            case "edited": File.WriteAllText(saved, Deck.Replace("Forest", "Island")); break;
-            case "truncated": File.WriteAllText(saved, Deck[..20]); break;
-            case "checksum gone": File.Delete(saved + Sum); break;
-            default:
-                File.WriteAllText(saved, "{}");
-                File.WriteAllText(saved + Sum, Hash("{}"u8.ToArray()));
-                break;
+            case "edited": File.WriteAllText(saved, File.ReadAllText(saved).Replace("Forest", "Island")); break;
+            case "truncated": File.WriteAllText(saved, File.ReadAllText(saved)[..100]); break;
+            case "checksum changed": File.WriteAllText(saved, new string('0', 64) + Deck); break;
+            case "empty": File.WriteAllText(saved, ""); break;
+            default: File.WriteAllText(saved, Hash("{}"u8.ToArray()) + "{}"); break;
         }
 
         var answer = await source.GetDeckAsync(DeckFile);
@@ -395,23 +395,49 @@ public sealed class PreconSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task AFolderOfFiles_ServesAsTheSite()
+    public async Task TwoCallsAtOnce_MakeOneDownload()
     {
-        var folder = _dir + "-site";
-        Directory.CreateDirectory(folder);
-        try
-        {
-            File.WriteAllText(Path.Combine(folder, "DeckList.json"), Index);
-            File.WriteAllText(Path.Combine(folder, "DeckList.json.sha256"), Hash(Encoding.UTF8.GetBytes(Index)));
-            using var source = new PreconSource(_dir, new FolderSite(folder), _time);
+        using var source = Source();
 
-            (await source.GetIndexAsync()).Value!.Decks.Should().ContainSingle();
-            (await source.GetDeckAsync(DeckFile)).HttpStatus.Should().Be(404);
-        }
-        finally
+        var answers = await Task.WhenAll(source.GetIndexAsync(), source.GetIndexAsync());
+
+        answers.Should().OnlyContain(a => a.Value != null && a.Failure == null);
+        _site.Requests.Should().HaveCount(2);
+    }
+
+    /// <summary>The new copy cannot replace the old: on Windows because another program holds the
+    /// file, elsewhere because the folder is closed to writing.</summary>
+    [Fact]
+    public async Task ANewCopyThatCannotBeSaved_LeavesTheOldOneWhole()
+    {
+        using var source = Source();
+        var first = await source.GetIndexAsync();
+        _time.Advance(TimeSpan.FromHours(25));
+        _site.File(IndexUrl, Index.Replace("Invented\"", "Newer\""));
+
+        PreconAnswer<PreconIndex> answer;
+        if (OperatingSystem.IsWindows())
         {
-            Directory.Delete(folder, true);
+            using var held = new FileStream(Directory.GetFiles(_dir).Single(), FileMode.Open, FileAccess.Read, FileShare.Read);
+            answer = await source.GetIndexAsync();
         }
+        else
+        {
+            var mode = File.GetUnixFileMode(_dir);
+            File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            answer = await source.GetIndexAsync();
+            File.SetUnixFileMode(_dir, mode);
+        }
+        source.Offline = true;
+        var after = await source.GetIndexAsync();
+
+        answer.Failure.Should().Be(PreconFailure.NotSaved);
+        foreach (var old in new[] { answer, after })
+        {
+            old.Value!.Decks.Single().Name.Should().Be("Invented");
+            old.FetchedAt.Should().Be(first.FetchedAt);
+        }
+        Files().Should().ContainSingle();
     }
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -450,17 +476,6 @@ public sealed class PreconSourceTests : IDisposable
                 .OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => $"{h.Key}: {string.Join(" ", h.Value)}\n"))));
             if (Down) throw new HttpRequestException("no network");
             return Task.FromResult(_answers.TryGetValue(url, out var answer) ? answer() : new HttpResponseMessage(HttpStatusCode.NotFound));
-        }
-    }
-
-    private sealed class FolderSite(string folder) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            var file = Path.Combine(folder, Path.GetFileName(request.RequestUri!.AbsolutePath));
-            return Task.FromResult(File.Exists(file)
-                ? new HttpResponseMessage { Content = new ByteArrayContent(File.ReadAllBytes(file)) }
-                : new HttpResponseMessage(HttpStatusCode.NotFound));
         }
     }
 
