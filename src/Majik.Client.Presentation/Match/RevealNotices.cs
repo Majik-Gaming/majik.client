@@ -109,6 +109,7 @@ public sealed class RevealNotices(TimeProvider? time = null)
     {
         if (_queue.All(e => !e.Unjudged)) return null;
         var shown = CardsShownBy(question);
+        var before = Current;
         RevealNotice? folded = null;
         for (var i = _queue.Count - 1; i >= 0; i--)
         {
@@ -120,7 +121,7 @@ public sealed class RevealNotices(TimeProvider? time = null)
             }
             else _queue[i] = _queue[i] with { Unjudged = false, Held = false };
         }
-        Version++;
+        Redrawn(before);
         return folded;
     }
 
@@ -129,14 +130,21 @@ public sealed class RevealNotices(TimeProvider? time = null)
     public bool Release()
     {
         var released = false;
+        var before = Current;
         for (var i = 0; i < _queue.Count; i++)
         {
             if (!_queue[i].Held || _time.GetElapsedTime(_queue[i].Since) < QuestionGrace) continue;
             _queue[i] = _queue[i] with { Held = false };
             released = true;
         }
-        if (released) Version++;
+        Redrawn(before);
         return released;
+    }
+
+    // Only a different notice on screen is redrawn: one already up stays as it is (no close and reopen).
+    private void Redrawn(RevealNotice? before)
+    {
+        if (!ReferenceEquals(before, Current)) Version++;
     }
 
     // The cards each question puts on screen, face up (ModalControllers).

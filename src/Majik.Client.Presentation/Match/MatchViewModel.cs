@@ -236,8 +236,9 @@ public sealed class MatchViewModel
     private bool Decide(PromptModel? question)
     {
         var version = Reveals.Version;
+        var count = Reveals.Count;
         FoldedLook = Reveals.Ask(question) ?? FoldedLook;
-        return Reveals.Version != version;
+        return Reveals.Version != version || Reveals.Count != count;
     }
 
     /// <summary>Submit a command (build it with <see cref="Intents"/>). Accepted: the answered

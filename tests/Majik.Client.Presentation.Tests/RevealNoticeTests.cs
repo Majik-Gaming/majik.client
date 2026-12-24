@@ -244,6 +244,20 @@ public class RevealNoticeTests
     }
 
     [Fact]
+    public void APromptThatLeavesAShownLook_DoesNotRedrawIt()
+    {
+        Look(Fixtures.Card("Island", "Land"));
+        _vm.Pump();
+        Wait();
+        var before = _vm.Reveals.Version;
+        Ask(nameof(PassPriorityCommand));
+        _vm.Pump();
+
+        _vm.Reveals.Current.Should().NotBeNull();
+        _vm.Reveals.Version.Should().Be(before, "a new version closes and reopens the notice on screen");
+    }
+
+    [Fact]
     public void ReleasingAHeldLook_RaisesChanged()
     {
         Look(Fixtures.Card("Island", "Land"));
