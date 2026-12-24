@@ -1128,11 +1128,13 @@ public partial class Match : Control
         PlaceShownHand();
     }
 
-    /// <summary>Scenario captures: place the arena, its glass and the hidden hand from the layout
-    /// on screen now.</summary>
+    /// <summary>Scenario captures: place the stack's caption and info line, the arena, its glass and
+    /// the hidden hand from the layout on screen now.</summary>
     public void DebugPlaceInlay()
     {
-        if (Vm?.View != null) UpdateInlay();
+        if (Vm?.View == null) return;
+        PlaceStackLabels(); // before the glass, which lies behind them
+        UpdateInlay();
     }
 
     // The shown player's hand over the top edge, across the battlefield column.
