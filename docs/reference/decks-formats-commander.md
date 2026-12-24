@@ -71,6 +71,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     unknown and illegal cards included, saved as a new Commander deck (`ToSavedDeck`,
     `DeckLibrary.Save`; the builder makes no other kind). Lines that were not read and maybeboard or
     token cards do not go in: each is named first (`Ui.Decks.NotTaken`, `ui/NotTakenModal`).
+    A list checked in another format says on the report that it opens as a Commander deck.
 - Saved decks, "My decks" (`Session/Decks/DeckLibrary`, `SavedDeckChecks`, `Ui.Decks.SavedDeckOffer`):
   one JSON file per deck in `user://decks` (`<id>.json`), `version` 1: `name`, `format`,
   `commanders`, `main`, `sideboard` (`{count, name}`). The later deck builder edits these same files;
