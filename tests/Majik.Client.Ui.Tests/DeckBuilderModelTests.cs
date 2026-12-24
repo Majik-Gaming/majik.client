@@ -294,6 +294,66 @@ public class DeckBuilderModelTests : IDisposable
         model.ChoosingCommander.Should().BeTrue();
     }
 
+    // CR 702.124 — an imported deck may have two commanders, and the builder opens it.
+    [Fact]
+    public void ADeckWithAPair_IsJudgedByBoth()
+    {
+        const string Red = "Rograkh, Son of Rohgahh", White = "Prava of the Steel Legion";
+        _engine.Refuse(Red, ("Swords to Plowshares", "outside red"));
+        _engine.Refuse($"{Red}+{White}", (Bear, "outside both"));
+        var library = Library();
+        var pair = library.Save(new SavedDeck("", "Pair", "commander", [Red, White],
+            [new(1, Red), new(1, White), new(1, "Swords to Plowshares"), new(1, Bear)], []), null);
+        var model = Open(library, pair);
+        Ready(model);
+
+        model.Results.Should().Contain("Swords to Plowshares").And.NotContain(Bear);
+        model.Sections.Single(s => s.Title == "Commander").Rows.Select(r => r.Name).Should().BeEquivalentTo(Red, White);
+        model.Sections.SelectMany(s => s.Rows).Where(r => r.Problem != null).Select(r => r.Name).Should().Equal(Bear);
+
+        // An edit keeps both, and without the one the other judges alone.
+        model.Add("Plains");
+        model.Flush().Should().BeTrue();
+        Library().Decks.Single().Commanders.Should().Equal(Red, White);
+        model.RemoveOne(White);
+        Ready(model);
+        model.Results.Should().NotContain("Swords to Plowshares");
+    }
+
+    [Fact]
+    public void ACardTheCheckTakesOut_IsTheSameQuestion_AndAnotherSearchIsNot()
+    {
+        var model = Open(Library());
+        model.ChooseCommander(Legend);
+        Ready(model);
+        var question = model.ResultsQuestion;
+
+        _engine.Drop("Plains");
+        Until(model, () => !model.Results.Contains("Plains"));
+        model.ResultsQuestion.Should().Be(question, "the player keeps their place in the list");
+
+        model.Search("angel");
+        Until(model, () => model.ResultsQuestion != question);
+    }
+
+    [Fact]
+    public void ANewDeckThatLostItsCommanderBeforeItWasWritten_KeepsItsCards()
+    {
+        var full = true;
+        var library = Library();
+        var model = Open(library, save: (deck, was) => full ? throw new IOException("disk full") : library.Save(deck, was));
+        model.ChooseCommander(Legend);
+        model.SetCount("Plains", 60);
+        model.Flush().Should().BeFalse();
+        model.RemoveOne(Legend);
+
+        model.Flush().Should().BeFalse("there are sixty cards to lose");
+        full = false;
+        model.Flush().Should().BeTrue();
+
+        Library().Decks.Should().ContainSingle().Which.Main.Should().Equal(new DeckListLine(60, "Plains"));
+    }
+
     [Fact]
     public void ChangingTheCommander_KeepsEveryCard_AndCanBeGivenUp()
     {
@@ -382,10 +442,12 @@ public class DeckBuilderModelTests : IDisposable
             return _playable ??= new PlayableCards(Cards.Result.Search(new CardQuery()).ToHashSet(StringComparer.Ordinal), true);
         }
 
+        public void Drop(string card) => _playable = new PlayableCards(Playable(4)!.Names.Where(n => n != card).ToHashSet(StringComparer.Ordinal), false);
+
         public void Retry(int seats) => Retries++;
 
-        public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(string? commander) =>
-            Task.FromResult(_notAllowed.GetValueOrDefault(commander ?? "") ?? new Dictionary<string, string>());
+        public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
+            Task.FromResult(_notAllowed.GetValueOrDefault(string.Join('+', commanders)) ?? new Dictionary<string, string>());
 
         public void Ask(SavedDeck deck, int seats) => Asked.Add((deck.Main, seats));
 

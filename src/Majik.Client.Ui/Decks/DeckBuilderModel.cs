@@ -53,11 +53,12 @@ public sealed class DeckBuilderModel : IDisposable
     private DateTimeOffset _editedAt;
     private bool _changingCommander;
 
-    private string? _notAllowedFor;
+    private IReadOnlyList<string> _notAllowedFor = [];
     private Task<IReadOnlyDictionary<string, string>>? _notAllowed;
     private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, bool Commanders) _asked;
     private Task<IReadOnlyList<string>>? _search;
     private CancellationTokenSource? _cancel;
+    private string? _searchFailure;
 
     private DeckAnswer? _answer;
     private DateTimeOffset? _checkingSince;
@@ -91,6 +92,10 @@ public sealed class DeckBuilderModel : IDisposable
     public int Version { get; private set; }
 
     public int ResultsVersion { get; private set; }
+
+    /// <summary>Changes when the results answer another question. While it stays, a new list is the
+    /// old one without the cards a check took out, and the player keeps their place in it.</summary>
+    public int ResultsQuestion { get; private set; }
 
     public string Query { get; private set; } = "";
 
@@ -191,7 +196,8 @@ public sealed class DeckBuilderModel : IDisposable
         if (SaveError != null) Save();
         if (ResultsFailure != null)
         {
-            if (_notAllowed is { IsFaulted: true }) _notAllowed = null;
+            if (_searchFailure != null) (_searchFailure, _asked) = (null, default);
+            else if (_notAllowed is { IsFaulted: true }) _notAllowed = null;
             else _engine.Retry(Seats);
             ResultsFailure = null;
         }
@@ -245,8 +251,9 @@ public sealed class DeckBuilderModel : IDisposable
 
     private void Save()
     {
-        // A new deck gets its file with its commander.
-        if (_was == null && Deck.Commanders.Count == 0)
+        // A new deck gets its file with its commander. One that had a commander and lost it before
+        // it could be written holds cards, and they are not dropped.
+        if (_was == null && Deck.Main.Count == 0)
         {
             _dirty = false;
             return;
@@ -274,17 +281,17 @@ public sealed class DeckBuilderModel : IDisposable
     {
         var cards = _engine.Cards;
         var playable = _engine.Playable(Seats);
-        var commander = ChoosingCommander ? null : Deck.Commanders[0];
-        if (_notAllowed == null || commander != _notAllowedFor)
+        var commanders = ChoosingCommander ? [] : Deck.Commanders;
+        if (_notAllowed == null || !commanders.SequenceEqual(_notAllowedFor))
         {
-            _notAllowedFor = commander;
-            _notAllowed = _engine.NotAllowedWith(commander);
+            _notAllowedFor = commanders;
+            _notAllowed = _engine.NotAllowedWith(commanders);
             Version++;
         }
 
         var failure = cards.IsFaulted ? cards.Exception!.GetBaseException().Message
             : _notAllowed.IsFaulted ? _notAllowed.Exception!.GetBaseException().Message
-            : playable?.Failed;
+            : playable?.Failed ?? _searchFailure;
         if (failure != ResultsFailure)
         {
             ResultsFailure = failure;
@@ -312,6 +319,8 @@ public sealed class DeckBuilderModel : IDisposable
         {
             // The list of another question must not stay under this one.
             if (asked.Item4 != _asked.Commanders) Show(ResultsState.Loading, []);
+            if (asked.Query != _asked.Text || asked.Item3 != _asked.Except || asked.Item4 != _asked.Commanders) ResultsQuestion++;
+            _searchFailure = null;
             _asked = asked;
             _cancel?.Cancel();
             _cancel?.Dispose();
@@ -326,7 +335,7 @@ public sealed class DeckBuilderModel : IDisposable
             if (done.IsCompletedSuccessfully) Show(ResultsState.Ready, done.Result);
             else if (done.IsFaulted)
             {
-                ResultsFailure = done.Exception.GetBaseException().Message;
+                _searchFailure = done.Exception.GetBaseException().Message;
                 Show(ResultsState.Failed, []);
             }
         }

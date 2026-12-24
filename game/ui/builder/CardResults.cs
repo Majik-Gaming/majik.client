@@ -61,12 +61,22 @@ public partial class CardResults : Control
 
     public void SetSources(Func<string, IndexedCard?> card, Func<string, int> copies) => (_card, _copies) = (card, copies);
 
-    /// <summary>Another list: from its top.</summary>
-    public void Show(IReadOnlyList<string> names, string empty)
+    /// <summary>Another list, from its top; with <paramref name="keep"/> the same one with some
+    /// cards gone, at the place and the highlight it had.</summary>
+    public void Show(IReadOnlyList<string> names, string empty, bool keep)
     {
+        var top = keep && _first < _names.Count ? At(_names[_first], _first) : 0;
+        _selected = keep && Selected is { } held ? At(held, _selected) : HasFocus() && names.Count > 0 ? 0 : -1;
         _names = names;
-        _first = 0;
-        _selected = HasFocus() && names.Count > 0 ? 0 : -1;
+        _first = top;
+
+        // Where the card is now; one that is gone leaves its place to the next.
+        int At(string name, int was)
+        {
+            for (var i = Math.Min(was, names.Count - 1); i >= 0; i--)
+                if (names[i] == name) return i;
+            return Math.Min(was, names.Count - 1);
+        }
         _empty.Text = names.Count == 0 ? empty : "";
         Lay(rebind: true);
     }

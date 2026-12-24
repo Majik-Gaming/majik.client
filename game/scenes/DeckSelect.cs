@@ -852,8 +852,10 @@ public partial class DeckSelect : Control
         _botDivider.Visible = !squeezed && !ForOnline;
         _seedRow.Visible = !ForOnline && !(squeezed && plan.Blocked != null);
         _start.Disabled = !plan.CanStart;
-        // The builder makes and changes Commander decks, for a game against the bots.
-        _new.Visible = !ForOnline && Host.Format == MatchFormat.Commander;
+        // The builder makes and changes Commander decks, for a game against the bots. In another
+        // format the button says so; the deck it makes brings its format with it.
+        _new.Visible = !ForOnline;
+        _new.Text = Host.Format == MatchFormat.Commander ? BuilderCopy.NewDeck : BuilderCopy.NewCommanderDeck;
         _edit.Visible = mine?.Format == MatchFormat.Commander;
         _viewList.Disabled = mine != null ? mine.Format.HasCommander && Answer(mine) == null && !CheckFailed(mine) : Host.ChosenDeck == null;
         _change.Disabled = _random.Disabled = !any;

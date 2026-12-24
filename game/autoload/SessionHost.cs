@@ -692,7 +692,7 @@ public partial class SessionHost : Node
     {
         if (_quitting) return;
         _quitting = true;
-        (GetTree().CurrentScene as Scenes.DeckBuilder)?.Model.Flush();
+        (GetTree().CurrentScene as Scenes.DeckBuilder)?.WriteNow();
         RememberWindow();
         _abandonStart = true;
         CancelOnline();

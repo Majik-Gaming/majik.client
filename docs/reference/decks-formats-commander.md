@@ -95,9 +95,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     touch the player's own. `--autoplay --import=a;b` imports each list, `--import-only` then exits.
   - Gallery 89t-89v; UI scenarios `MyDeckScenarios`; `DeckLibraryTests`, `OwnDeckBotTests`.
 - Deck builder screen (`scenes/DeckBuilder`, `ui/builder/`, `Ui.Decks.DeckBuilderModel`,
-  `BuilderCopy`). "New deck" on deck select (shown when the format is Commander and the game is not
-  online) and "Edit deck" on a saved Commander deck open it; "Done" and "‹ Decks" come back with that
-  deck chosen.
+  `BuilderCopy`). "New deck" on deck select ("New Commander deck" while another format is chosen;
+  not online) and "Edit deck" on a saved Commander deck open it; "Done" and "‹ Decks" come back with
+  that deck and its format chosen, or as it was when nothing was built.
   - Three columns: the cards (search box, one list), the deck by kind with the commander first, the
     card rested on over the verdict. A new deck asks for its commander first and is named after it;
     nothing is written before a commander is chosen. Clicking the commander changes it.
@@ -112,7 +112,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - Keyboard: Tab goes back, chooser, search, cards, deck, reasons, Done. Down or Enter from the
     search enters the cards; Enter or "+" adds, "-" or Delete removes, arrows move, typing returns
     to the search. In the deck "+", "-" and Delete act on the highlighted row. Ctrl+F is the search.
-    Escape clears the search first, then leaves.
+    Escape gives up a count half typed, then clears the search, then leaves. A count typed and not
+    entered is taken when the screen is left or the window closes.
+  - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
+    the pair; a pair is marked in "View deck list".
   - Gallery 89w-89zb (`debug/GalleryBuilder`, scripted answers); UI scenarios
     `DeckBuilderScenarios`; `DeckBuilderModelTests`.
 - Deck builder, its cards and deck logic (`Session/Decks`). Commander

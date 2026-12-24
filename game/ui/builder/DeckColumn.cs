@@ -51,6 +51,15 @@ public partial class DeckColumn : VBoxContainer
     /// <summary>The controls the keyboard stops at, one a row, in order.</summary>
     public IReadOnlyList<Control> Stops => _list.GetChildren().OfType<Row>().Select(r => r.Stop).ToList();
 
+    /// <summary>Take a count that is typed and not entered yet, before the deck is written.</summary>
+    public void CommitTyped()
+    {
+        foreach (var row in _rows.Values.ToList()) row.Commit();
+    }
+
+    /// <summary>Put back the count being typed over; false when none is.</summary>
+    public bool GiveUpTyping() => _rows.Values.Any(r => r.GiveUp());
+
     /// <summary>Draw the deck as it is now. A count being typed is left alone.</summary>
     public void Refresh()
     {
@@ -218,7 +227,15 @@ public partial class DeckColumn : VBoxContainer
             _problem.GetParent<Control>().Visible = line.Problem != null;
         }
 
-        private void Commit()
+        public bool GiveUp()
+        {
+            if (_box == null || !_box.HasFocus() || _box.Text == _box.GetMeta("shown", "").AsString()) return false;
+            _box.Text = _copies.ToString(CultureInfo.InvariantCulture);
+            _box.SelectAll();
+            return true;
+        }
+
+        public void Commit()
         {
             if (_box == null || IsQueuedForDeletion() || _box.Text == _box.GetMeta("shown", "").AsString()) return;
             if (int.TryParse(_box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count))

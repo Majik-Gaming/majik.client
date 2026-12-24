@@ -4,6 +4,8 @@ namespace Majik.Client.Ui.Decks;
 public static class BuilderCopy
 {
     public const string NewDeck = "New deck";
+    /// <summary>"New deck" while another format is chosen: it says which kind it makes.</summary>
+    public const string NewCommanderDeck = "New Commander deck";
     public const string Edit = "Edit deck";
     public const string Back = "Decks";
     public const string Done = "Done";

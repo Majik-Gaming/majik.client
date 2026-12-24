@@ -17,9 +17,9 @@ public interface IBuilderEngine
     /// <summary>Check the cards again after a check that stopped.</summary>
     void Retry(int seats);
 
-    /// <summary>The cards a deck with this commander (null: none yet) may not hold, each with the
-    /// engine's reason.</summary>
-    Task<IReadOnlyDictionary<string, string>> NotAllowedWith(string? commander);
+    /// <summary>The cards a deck with this commander or pair (none: not chosen yet) may not hold,
+    /// each with the engine's reason.</summary>
+    Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders);
 
     /// <summary>Check this deck; <see cref="Answer"/> says it when done.</summary>
     void Ask(SavedDeck deck, int seats);
@@ -42,7 +42,8 @@ public sealed class BuilderEngine : IBuilderEngine
 
     public void Retry(int seats) => _ = PoolAnswers.Shared.Confirmation(seats);
 
-    public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(string? commander) => PoolAnswers.Shared.NotAllowedWith(commander);
+    public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
+        PoolAnswers.Shared.NotAllowedWith(commanders);
 
     public void Ask(SavedDeck deck, int seats) => _verdict.Ask(deck, MatchFormat.Commander, seats);
 

@@ -193,10 +193,76 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
             app.WaitUntilIdle(60);
             Saved(folder).Should().Contain("\"count\": 21");
             Builder(app, "Edit deck");
-            app.Button("Add one Plains").Click();
+            // Escape gives up a count half typed, and stays.
+            app.Button("Count Plains").Click();
+            app.Type("7", replace: true);
+            app.Keyboard.Escape();
+            app.WaitUntilIdle(60);
+            app.State.Screen.Should().Be("DeckBuilder");
+            Screen(app).Should().Contain("22 / 100");
+            app.Type("33", replace: true); // and not entered
         }
         Client.QuitAndWait(TimeSpan.FromSeconds(60)); // and the window goes
-        Saved(folder).Should().Contain("\"count\": 22");
+        Saved(folder).Should().Contain("\"count\": 33");
+        Finish(folder);
+    }
+
+    /// <summary>From the format the game starts in, the button says what it makes; the deck brings
+    /// its format with it, and leaving with nothing built changes nothing.</summary>
+    [UiScenarioFact]
+    public void FromAnotherFormat_ANewCommanderDeck_IsOneClickAway()
+    {
+        var folder = Folder();
+        using var app = Open(folder, "1280x720");
+        app.WaitUntilIdle(60);
+        app.Layout.ShouldBeClean();
+        Builder(app, "New Commander deck");
+        app.Button("Decks").Click();
+        app.WaitForScreen("DeckSelect");
+        app.WaitUntilIdle(60);
+        app.Button("Format: Modern").Should().Exist();
+        Builder(app, "New Commander deck");
+        Add(app, Legend);
+        app.Button("Done").Click();
+        app.WaitForScreen("DeckSelect");
+        app.WaitUntilIdle(60);
+        app.Button("Format: Commander").Should().Exist();
+        app.Button($"Tile {Legend}").Should().Exist();
+        app.Button("Edit deck").Should().Exist();
+    }
+
+    [UiScenarioTheory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void ADeck_IsBuiltForThatManyPlayers_AndStarts(int players)
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button(players.ToString(System.Globalization.CultureInfo.InvariantCulture)).Click();
+            app.WaitUntilIdle(60);
+            Builder(app);
+            Screen(app).Should().Contain($"Commander · {players} players");
+            Add(app, Legend);
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Count Plains").Click();
+            app.Type("99");
+            app.Button("Done").Click(); // the count is taken without Enter
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain($"Ready to play with {players} players");
+            app.Layout.ShouldBeClean();
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
         Finish(folder);
     }
 

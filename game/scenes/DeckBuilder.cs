@@ -28,7 +28,8 @@ public partial class DeckBuilder : Control
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
     private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
     private Control _chooser = null!;
-    private int _version = -1, _resultsVersion = -1;
+    private int _version = -1, _resultsVersion = -1, _resultsQuestion = -1;
+    private MatchFormat _formatBefore = MatchFormat.Commander;
 
     /// <summary>Debug (gallery): the engine's answers by script, so pictures do not change as cards
     /// are proved. Null = the engine's.</summary>
@@ -58,7 +59,10 @@ public partial class DeckBuilder : Control
 
     public override void _Ready()
     {
+        // The builder is for a Commander game: deck select has that format when it is left with a
+        // deck, and the one it had when nothing was built.
         var format = MatchFormat.Commander;
+        (_formatBefore, Host.Format) = (Host.Format, format);
         _model = new DeckBuilderModel(Host.Library, Host.Library.Find(Host.BuilderDeck), SavedDeckOffer.Seats(format, Host.TableSize),
             ScriptedEngine?.Invoke() ?? new BuilderEngine(), TimeProvider.System, ScriptedSave);
 
@@ -139,7 +143,8 @@ public partial class DeckBuilder : Control
         if (_model.ResultsVersion != _resultsVersion)
         {
             _resultsVersion = _model.ResultsVersion;
-            _results.Show(_model.Results, EmptyText());
+            _results.Show(_model.Results, EmptyText(), keep: _model.ResultsQuestion == _resultsQuestion);
+            _resultsQuestion = _model.ResultsQuestion;
             _version = -1;
         }
         if (_model.Version != _version) Apply();
@@ -229,6 +234,7 @@ public partial class DeckBuilder : Control
     {
         // The deck just built is the one chosen for you; any bot can be given it there.
         if (_model.HasFile) Host.ChosenSaved = _model.Deck.Id;
+        else Host.Format = _formatBefore;
         Host.GoTo(Screens.DeckSelect);
     }
 
@@ -236,7 +242,7 @@ public partial class DeckBuilder : Control
     /// first.</summary>
     private void Leave(Action go)
     {
-        if (_model.Flush())
+        if (WriteNow())
         {
             go();
             return;
@@ -260,11 +266,19 @@ public partial class DeckBuilder : Control
 
     private ModalShell? Modal() => GetChildren().OfType<ModalShell>().LastOrDefault(m => !m.IsQueuedForDeletion() && !m.HasMeta(ModalShell.ClosingMeta));
 
+    /// <summary>Write everything done so far, a count still being typed included. False when it
+    /// could not be written.</summary>
+    public bool WriteNow()
+    {
+        _deck.CommitTyped();
+        return _model.Flush();
+    }
+
     /// <summary>The window is closing. False when the deck cannot be written: the player is asked,
     /// and <paramref name="quit"/> runs if they leave anyway.</summary>
     public bool MayQuit(Action quit)
     {
-        if (_abandoned || _model.Flush()) return true;
+        if (_abandoned || WriteNow()) return true;
         Leave(quit);
         return false;
     }
@@ -283,6 +297,7 @@ public partial class DeckBuilder : Control
         if (key.Keycode == Key.Escape)
         {
             if (modal != null) modal.Close();
+            else if (_deck.GiveUpTyping()) { }
             else if (_search.Text.Length > 0)
             {
                 _search.Text = "";
