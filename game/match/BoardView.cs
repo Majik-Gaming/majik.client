@@ -55,6 +55,12 @@ public partial class BoardView : Control
     /// <summary>The hand card raised by the pointer or keyboard focus (audit).</summary>
     public Guid? HoverKey => _hoverKey;
 
+    private bool _picking;
+
+    /// <summary>The hand's cards while one is being picked there (none otherwise): the preview keeps
+    /// off them, so the card to click next stays in view.</summary>
+    public IEnumerable<CardNode> PickingHand => _picking ? _nodes.Values.Where(n => n.Zone == BoardZone.Hand && !n.Leaving) : [];
+
     public BoardView()
     {
         MouseFilter = MouseFilterEnum.Ignore;
@@ -251,7 +257,7 @@ public partial class BoardView : Control
     private readonly List<(Rect2 Rect, bool Spot)> _markers = new();
     private readonly Dictionary<(int Row, int Variant), (RowShape Shape, RowSlot[] Slots, RowArrangement Layout)> _rows = new();
     private readonly record struct RowShape(Box Box, Vector2 Size, float Gap, RowAlign Align);
-    private (Box Band, Vector2 Size, float Bottom, int Hover, bool[] Lifted, IReadOnlyList<Placement> Layout)? _handLayout;
+    private (Box Band, Vector2 Size, float Bottom, int Hover, bool Picking, bool[] Lifted, IReadOnlyList<Placement> Layout)? _handLayout;
     private ((int Count, Box Column, float CombatLine) Shape, IReadOnlyList<Placement> Layout)? _stackLayout;
 
     internal static int Layouts { get; private set; }
@@ -266,13 +272,14 @@ public partial class BoardView : Control
         return layout;
     }
 
-    private IReadOnlyList<Placement> ArrangeHand(Box band, float bottom, int hover, bool[] lifted)
+    private IReadOnlyList<Placement> ArrangeHand(Box band, float bottom, int hover, bool picking, bool[] lifted)
     {
         if (_handLayout is { } old && old.Band == band && old.Size == Tokens.CardHand && old.Bottom == bottom && old.Hover == hover
-            && lifted.SequenceEqual(old.Lifted)) return old.Layout;
-        var layout = HandFanLayout.Arrange(lifted.Length, band, Tokens.CardHand.X, Tokens.CardHand.Y, lifted, hover,
-            visibleBottom: bottom);
-        _handLayout = (band, Tokens.CardHand, bottom, hover, lifted, layout);
+            && old.Picking == picking && lifted.SequenceEqual(old.Lifted)) return old.Layout;
+        var layout = picking
+            ? HandFanLayout.ArrangePicking(lifted, band, Tokens.CardHand.X, Tokens.CardHand.Y, bottom)
+            : HandFanLayout.Arrange(lifted.Length, band, Tokens.CardHand.X, Tokens.CardHand.Y, lifted, hover, visibleBottom: bottom);
+        _handLayout = (band, Tokens.CardHand, bottom, hover, picking, lifted, layout);
         Layouts++;
         return layout;
     }
@@ -533,11 +540,13 @@ public partial class BoardView : Control
         var lifted = hand.Select(c => c.Highlight is CardHighlight.Playable or CardHighlight.Selectable).ToList();
         // Picking cards in the hand (the cleanup discard): only the picked ones rise, so they read as pulled out.
         var picked = hand.Select(c => _overlay.Look(c, BoardZone.Hand, CardVisuals.Default(c, BoardZone.Hand, _prompt)).Glow == CardGlow.Chosen).ToList();
-        if (picked.Any(p => p)) lifted = picked;
-        var hover = _hoverKey is Guid hk ? hand.FindIndex(c => c.InstanceId == hk) : -1;
+        // While cards are picked in the hand, hover moves nothing (the preview shows the card).
+        var picking = _picking = PickHomes.PicksInHand(_prompt, view);
+        if (picking || picked.Any(p => p)) lifted = picked;
+        var hover = !picking && _hoverKey is Guid hk ? hand.FindIndex(c => c.InstanceId == hk) : -1;
         // The window's bottom edge, in board coordinates: the fan keeps the top of each card above it.
         var band = BoxOf(HandBand);
-        var fan = ArrangeHand(band, GetViewportRect().Size.Y - GetGlobalRect().Position.Y, hover, lifted.ToArray());
+        var fan = ArrangeHand(band, GetViewportRect().Size.Y - GetGlobalRect().Position.Y, hover, picking, lifted.ToArray());
         for (var i = 0; i < hand.Count; i++)
             _regionOf[hand[i].InstanceId] = new Box(band.X, band.Y - Tokens.CardHand.Y, band.Width, band.Height + 2 * Tokens.CardHand.Y);
         for (var i = 0; i < hand.Count; i++)
