@@ -60,6 +60,6 @@ public static class DeckName
 
     // The marks, embeddings, overrides and isolates of the Unicode bidirectional algorithm, and the
     // byte order mark. The joiners stay: letters and emoji need them.
-    private static bool TurnsText(int c) =>
+    internal static bool TurnsText(int c) =>
         c is 0x061C or 0x200E or 0x200F or 0xFEFF or (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069);
 }

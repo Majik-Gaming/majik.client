@@ -135,6 +135,18 @@ public static class DeckImport
         EngineChecks engine) =>
         Judge(DeckListParser.Parse(text), format, commanders, seats, pasted: true, engine) with { Text = text };
 
+    /// <summary>A list that was not typed (a downloaded precon deck), checked as it stands: nothing
+    /// is guessed, moved from the sideboard or marked beyond what it says.</summary>
+    /// <param name="list">The list; its commanders are among its main deck (CR 903.5a).</param>
+    /// <param name="format">The format of the game it is for.</param>
+    /// <param name="seats">The seats of that game.</param>
+    public static DeckImportResult Check(ParsedDeckList list, MatchFormat format, int seats)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(format);
+        return Judge(list, format, null, seats, pasted: false, EngineChecks.Real);
+    }
+
     /// <summary>A saved deck, checked again by the same check: the engine may refuse today what it
     /// took when the deck was saved.</summary>
     /// <param name="format">The format of the game it is for.</param>

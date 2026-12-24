@@ -10,4 +10,8 @@
     <ProjectReference Include="..\Majik.Client.Session\Majik.Client.Session.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majik.Client.Presentation.Tests" />
+  </ItemGroup>
+
 </Project>
