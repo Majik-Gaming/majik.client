@@ -343,11 +343,12 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
-        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "treasure-pile" or "always-choose")
+        if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose")
         {
             var (session, options) = position switch
             {
                 "floating-mana" => Majik.Client.Session.Scripting.FloatingManaPosition.Start(seed),
+                "attack-table" => Majik.Client.Session.Scripting.AttackTablePosition.Start(seed),
                 "treasure-pile" => Majik.Client.Session.Scripting.TreasurePilePosition.Start(seed),
                 "always-choose" => Majik.Client.Session.Scripting.AlwaysChoosePosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
@@ -581,6 +582,11 @@ public partial class ScenarioHost : Node
         // The scenario protocol's "opponent" is the other player whose side of the table is drawn
         // (the scenarios are two-seat games: that is the one other player).
         o["opponent"] = Player(m?.Shown ?? TableFocus.Shown(v), false);
+        // A table of more: everyone else by id and name, whose board is up and whether it is pinned.
+        o["others"] = new JsonArray(v.Others.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id.ToString(), ["name"] = x.ShortName }).ToArray());
+        o["shown"] = m?.Shown.ShortName;
+        o["pinned"] = m?.Pinned is Guid pin ? v.Player(pin)?.ShortName : null;
+        o["active"] = v.Player(v.ActivePlayerId)?.ShortName;
         if (m != null)
         {
             o["headline"] = m.Cluster.Heading;
@@ -946,8 +952,8 @@ public partial class ScenarioHost : Node
     {
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
-        ["A"] = Key.A, ["R"] = Key.R, ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete,
-        ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
+        ["P"] = Key.P, ["1"] = Key.Key1, ["2"] = Key.Key2, ["3"] = Key.Key3, ["4"] = Key.Key4, ["A"] = Key.A, ["R"] = Key.R,
+        ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete, ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
     };
 
     private JsonObject? KeyPress(Op op)

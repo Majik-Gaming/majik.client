@@ -26,13 +26,15 @@ public partial class PlayerPlate : VBoxContainer
     private PlayerView? _player;
     private readonly Label _priority;
     private readonly Button _show;
+    private readonly Label _turn;
+    private bool _hasTurn;
     private readonly Control _zones;
     private string _ringState = "";
     private readonly CommandSlot _command;
     private readonly Label _libraryLine;
     private readonly Label _commanderDamage;
 
-    private const int LifeRingSize = 64, InfoGap = 12, PlateGap = 10, DamageEntries = 2;
+    private const int LifeRingSize = 64, InfoGap = 12, PlateGap = 10, DamageEntries = 2, TurnDrop = 6;
 
     public PlayerPlate(bool isYou)
     {
@@ -70,6 +72,20 @@ public partial class PlayerPlate : VBoxContainer
         info.CustomMinimumSize = new Vector2(110, 0);
         AddChild(HBox(InfoGap, _life, info));
 
+        // "TURN" sits on the foot of the life sphere, so whose turn it is costs no height.
+        _turn = Label("TURN", V.Tag, HorizontalAlignment.Center);
+        _turn.AddThemeStyleboxOverride("normal", NightglassTheme.Box(Tokens.Brass, Tokens.Brass, 0, 8));
+        _turn.AddThemeColorOverride("font_color", Tokens.TurnText);
+        _turn.MouseFilter = MouseFilterEnum.Ignore;
+        _turn.Visible = false;
+        _life.AddChild(_turn);
+        _turn.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
+        _turn.GrowHorizontal = GrowDirection.Both;
+        _turn.GrowVertical = GrowDirection.Begin;
+        // Hung a little below the sphere, clear of the life total.
+        _turn.OffsetTop += TurnDrop;
+        _turn.OffsetBottom += TurnDrop;
+
         _libraryCount = Label("0", V.Badge, HorizontalAlignment.Center);
         _library = Panel(V.Info, VBox(0, Label("Library", V.Muted, HorizontalAlignment.Center), _libraryCount));
         _library.TooltipText = "Cards left in the library";
@@ -96,6 +112,21 @@ public partial class PlayerPlate : VBoxContainer
 
     /// <summary>"Show board" on a short plate: draw this player's side of the table.</summary>
     public event Action<Guid>? ShowClicked;
+
+    /// <summary>Mark the plate of the player whose turn it is: a tag on the life sphere and a brass
+    /// bar down the left edge.</summary>
+    public void ShowTurn(bool theirs)
+    {
+        _turn.Visible = theirs;
+        if (_hasTurn == theirs) return;
+        _hasTurn = theirs;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_hasTurn) DrawRect(new Rect2(-9, 0, 4, Size.Y), Tokens.Brass);
+    }
 
     /// <summary>The short plate's "Show board" (the via-UI driver presses it).</summary>
     public Button ShowBoardButton => _show;

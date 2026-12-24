@@ -18,13 +18,18 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
 {
     public override bool? Picked(Guid permanentId) => null;
 
+    private bool _passed;
+
+    public override bool Asks => !_passed;
+
     private AbilityMenuPanel? _menu;
 
     public override void Enter()
     {
-        if (YieldNow()) return;
+        if (YieldNow()) { _passed = true; return; }
         if (!Debug.Autoplay.Active && AutoPass.ShouldPass(prompt, View, Screen.Settings.FullControl, Screen.Settings.PhaseStops))
         {
+            _passed = true;
             Cluster.Set("Passing", "Nothing to play here.");
             Cluster.SetPrimary(PriorityCopy.Primary(View), null);
             Submit(Intents.Pass());
@@ -196,6 +201,9 @@ public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) 
 
     public override bool OwnsFan => ZoneFan.Opens(prompt);
 
+    // Choosing targets is the middle of a cast or an activation: the board you chose from stays.
+    public override bool HalfMade => true;
+
     public override void Enter()
     {
         if (ZoneFan.Opens(prompt)) _fan = new PromptFan(Screen, prompt, Pick);
@@ -356,17 +364,35 @@ public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) 
     }
 }
 
-/// <summary>Declare attackers (CR 508.1): click glowing creatures to send them in, at the shown
-/// player by default. When something else can be attacked too (engine #3702 <c>DefenderIds</c>: a
-/// planeswalker, another player), the creature just sent in waits for its defender: click the
-/// planeswalker or a player's plate to aim it.
-/// A creature that must attack is tagged; the button stays disabled, with the reason, until the
-/// declaration obeys the prompt's requirements and restrictions.</summary>
+/// <summary>Declare attackers (CR 508.1): click glowing creatures to send them in at the chosen
+/// defender. With more than one legal defender (CR 508.1b) the cluster shows them all: pick one
+/// there, by its number key or on the table. Clicking an attacker again arms it, and the next
+/// defender picked moves that creature alone. A creature that must attack is tagged; the button stays
+/// disabled, with the reason, until the declaration obeys the prompt's requirements and restrictions.</summary>
 public sealed class AttackersController(MatchScreen screen, AttackersPrompt prompt) : PromptController(screen)
 {
     public override bool? Picked(Guid permanentId) => null;
 
-    private readonly AttackPlan _plan = new(prompt, screen.Shown.Id);
+
+    private readonly AttackPlan _plan = Plan(screen, prompt);
+
+    // The first defender in turn order, never the board shown: looking at a board chooses nothing.
+    private static AttackPlan Plan(MatchScreen screen, AttackersPrompt prompt)
+    {
+        var view = screen.Vm.View;
+        var legal = prompt.Options?.SelectMany(o => o.DefenderIds).ToHashSet() ?? [];
+        var first = AttackDefenders.List(legal, view).FirstOrDefault()?.Id
+            ?? view.Others.FirstOrDefault(p => !p.HasLost)?.Id ?? screen.Shown.Id;
+        return new AttackPlan(prompt, first);
+    }
+
+    private IReadOnlyList<AttackDefender> Defenders => AttackDefenders.List(_plan.Defenders, View);
+
+    public override bool HalfMade => _plan.Attackers.Count > 0 || _plan.Armed != null;
+
+    // At a table the defender is named even when only one is legal: nothing to choose, but whom a
+    // creature attacks still shows before the first click.
+    private bool Named => _plan.HasDefenderChoice || TableFocus.HasChoice(View) && _plan.Defenders.Count == 1;
 
     public override void Enter() => Show();
 
@@ -374,30 +400,51 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
 
     private void Show()
     {
+        var choice = _plan.HasDefenderChoice;
         var hint = _plan.Armed is Guid armed
-            ? $"Click what {NameOf(armed)} attacks: {string.Join(" or ", _plan.DefendersFor(armed).Select(NameOf))}. Click it again to pull it back."
-            : _plan.Defenders.Count > 1
-                ? "Click a glowing creature to send it in, then what it attacks. Click it again to pull it back."
-                : "Click a glowing creature to send it in. Click again to pull it back.";
+            ? $"Choose what {NameOf(armed)} attacks. Click it again to pull it back."
+            : choice ? $"Creatures you click attack {DefenderName(_plan.Next)}. Click an attacker to move it."
+            : Named ? $"Creatures you click attack {DefenderName(_plan.Next)}. Click again to pull one back."
+            : "Click a glowing creature to send it in. Click again to pull it back.";
         var problem = _plan.Problem;
         var reason = problem == null ? null : $"[color=#{Tokens.Danger.ToHtml(false)}]{CombatCopy.Reason(problem, NameOf)}[/color]";
         var reviewing = prompt.Proposal != null;
         var title = reviewing ? "Review your attack" : prompt.EligibleAttackerIds.Count == 0 ? "No creature can attack" : "Choose your attackers";
         Cluster.Set(title, hint, reason);
+        var current = _plan.Armed is Guid moved ? _plan.DefenderOf(moved) : _plan.Next;
+        Cluster.SetDefenders(!choice ? [] : Defenders.Select((d, i) => new DefenderChoice(d.Id, d.Name,
+            i < 9 ? (i + 1).ToString() : null, d.Id == current, _plan.CanPick(d.Id), () => Pick(d.Id))).ToArray());
         var n = _plan.Attackers.Count;
         Cluster.SetPrimary(n == 0 ? "No attacks  ·  Space" : $"Attack with {n}  ·  Space",
             problem == null ? () => Submit(_plan.Command()) : null, n == 0 ? V.Primary : V.Attack);
         Cluster.SetSecondary(
             reviewing ? new SecondaryAction("Restore proposal", () => { _plan.RestoreProposal(); Changed(); })
-                : new SecondaryAction("Attack with all", () => { _plan.All(); Changed(); }, prompt.EligibleAttackerIds.Count > 0),
+                : new SecondaryAction(Named ? $"Attack {DefenderName(_plan.Next)} with all" : "Attack with all",
+                    () => { _plan.All(); Changed(); }, prompt.EligibleAttackerIds.Count > 0),
             new SecondaryAction("Clear  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0));
-        if (problem == null) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
+        if (problem == null && !Cluster.DefenderFocused) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
     }
+
+    private string DefenderName(Guid id) => Defenders.FirstOrDefault(d => d.Id == id)?.Name ?? NameOf(id);
 
     private void Changed()
     {
         Show();
         Restyle();
+    }
+
+    private void Pick(Guid defender)
+    {
+        if (_plan.Pick(defender)) Changed();
+    }
+
+    public override bool KeyPressed(Key key)
+    {
+        var i = key >= Key.Key1 && key <= Key.Key9 ? (int)(key - Key.Key1) : key >= Key.Kp1 && key <= Key.Kp9 ? (int)(key - Key.Kp1) : -1;
+        var list = Defenders;
+        if (i < 0 || !_plan.HasDefenderChoice || i >= list.Count) return false;
+        Pick(list[i].Id);
+        return true;
     }
 
     public override void Cancel()
@@ -409,37 +456,44 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
     public override void CardClicked(CardNode node)
     {
         if (node.Card is not { } c) return;
-        if (_plan.Aim(c.InstanceId) || _plan.Toggle(c.InstanceId)) Changed();
+        if (_plan.Pick(c.InstanceId) || _plan.Toggle(c.InstanceId)) Changed();
     }
 
-    public override void PlayerClicked(Guid playerId)
-    {
-        if (_plan.Aim(playerId)) Changed();
-    }
+    public override void PlayerClicked(Guid playerId) => Pick(playerId);
 
-    public override bool PlayerSelectable(Guid playerId) => _plan.CanAim(playerId);
+    public override bool PlayerSelectable(Guid playerId) => _plan.CanPick(playerId);
+
+    public override bool PlayerChosen(Guid playerId) =>
+        _plan.HasDefenderChoice && playerId == (_plan.Armed is Guid a ? _plan.DefenderOf(a) : _plan.Next);
+
+    private int Coming(IReadOnlyList<Guid> attackers) => attackers.Sum(id => View.FindCard(id)?.Power ?? 0);
+
+    private bool IsNext(Guid id) => Named && _plan.Armed == null && id == _plan.Next;
 
     public override string? PlateStatus(Guid playerId)
     {
         if (playerId == View.ViewerId) return null;
         var at = _plan.AttackersOf(playerId);
-        if (at.Count == 0) return _plan.CanAim(playerId) ? "Can be attacked" : null;
         // Mockup wording: what the defender may take (blocks can lower it).
-        return $"Taking up to {at.Sum(id => View.FindCard(id)?.Power ?? 0)}";
+        if (at.Count > 0) return $"Taking up to {Coming(at)}" + (IsNext(playerId) ? " · next" : "");
+        return IsNext(playerId) ? "Next attack goes here" : _plan.CanPick(playerId) ? "Can be attacked" : null;
     }
 
     public override CardLook Look(CardView card, BoardZone zone, CardLook fallback) =>
         _plan.IsAttacking(card.InstanceId)
             ? new CardLook(CombatGlow.Attacker(declared: true), false)
-            // A planeswalker the armed attacker may attack: a target (cyan).
-            : _plan.CanAim(card.InstanceId) ? new CardLook(CardGlow.Selectable, false)
+            // A planeswalker or battle that can be picked now: a target (cyan).
+            : _plan.CanPick(card.InstanceId) ? new CardLook(CardGlow.Selectable, false)
             : fallback;
 
     public override (string? Text, CardGlow Colour) Tag(CardView card, BoardZone zone)
     {
-        if (_plan.IsAttacking(card.InstanceId)) return ("Attacking", CardGlow.Attacking);
-        var at = _plan.AttackersOf(card.InstanceId);
-        if (at.Count > 0) return ($"Taking up to {at.Sum(id => View.FindCard(id)?.Power ?? 0)}", CardGlow.Attacking);
+        if (_plan.DefenderOf(card.InstanceId) is Guid at)
+            return (!Named ? "Attacking"
+                : $"→ {DefenderName(at)}{(_plan.Armed == card.InstanceId ? " · move" : "")}", CardGlow.Attacking);
+        var coming = _plan.AttackersOf(card.InstanceId);
+        if (coming.Count > 0) return ($"Taking up to {Coming(coming)}", CardGlow.Attacking);
+        if (IsNext(card.InstanceId)) return ("Next attack", CardGlow.Attacking);
         // CR 508.1d: "attacks each combat if able".
         if (_plan.MustAttack(card.InstanceId)) return ("Must attack", CardGlow.Playable);
         return (null, CardGlow.None);
@@ -450,7 +504,9 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
         // Board E: no line across the board; an ember marker under the defender's life total.
         // One marker per player under attack: the head only, just under the defender's plate,
         // pointing up at it. (DrawArrow stops 34 px short of the target, so the target is 34 px
-        // above where the tip should be.)
+        // above where the tip should be.) At a table the short plates have no room under them
+        // for it: the attackers' tags and the plates' totals say it.
+        if (TableFocus.HasChoice(View)) yield break;
         foreach (var defender in View.Others)
         {
             if (_plan.AttackersOf(defender.Id).Count == 0 || PlateFoot(defender.Id) is not Vector2 foot) continue;
@@ -461,7 +517,12 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
 
     public override void DebugStage()
     {
-        if (prompt.EligibleAttackerIds.Count > 0) _plan.Toggle(prompt.EligibleAttackerIds[0]);
+        if (prompt.EligibleAttackerIds.Count > 0)
+        {
+            _plan.Toggle(prompt.EligibleAttackerIds[0]);
+            // With a choice the staged board shows an attacker being moved.
+            if (_plan.HasDefenderChoice) _plan.Toggle(prompt.EligibleAttackerIds[0]);
+        }
         Changed();
     }
 }
@@ -472,6 +533,10 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
     public override bool? Picked(Guid permanentId) => null;
 
     private readonly BlockPlan _plan = new(prompt);
+
+    public override bool HalfMade => _plan.Blocks.Count > 0 || _plan.Armed != null;
+
+    public override Guid? BlockingAgainst => prompt.AttackerIds.Select(id => View.HolderOf(id)?.Id).FirstOrDefault(id => id != null);
 
     public override void Enter() => Show();
 
@@ -607,6 +672,9 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
         : !_auto && View.You.Battlefield.Any(c => c.InstanceId == permanentId && c.Highlight == CardHighlight.Selectable) ? false : null;
 
     private bool _auto;
+
+    // Paying is the middle of casting.
+    public override bool HalfMade => true;
 
     private readonly List<Guid> _sources = new();
 
