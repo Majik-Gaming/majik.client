@@ -198,7 +198,7 @@ public partial class DeckSelect : Control
         if (ForOnline) heading.AddChild(Label(OnlineCopy.FormatWhenHosting, V.Sub));
         // The buttons take what the title leaves, on the right, and wrap in a narrow window.
         var actions = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.End, SizeFlagsVertical = SizeFlags.ShrinkEnd }.Expand();
-        actions.AddThemeConstantOverride("h_separation", 12);
+        actions.AddThemeConstantOverride("h_separation", 8);
         actions.AddThemeConstantOverride("v_separation", 8);
         foreach (var action in new[] { _format, _new, _import, _getPrecons }) actions.AddChild(action);
         var left = VBox(18,
