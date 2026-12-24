@@ -119,6 +119,10 @@ public partial class Gallery : Node
             case 5 when GetTree().CurrentScene is Scenes.DeckSelect { Loaded: false }:
                 _wait = 0;
                 break;
+            // The deck builder's search runs off the main thread; its loading scene never ends.
+            case 5 when GetTree().CurrentScene is Scenes.DeckBuilder { Settled: false } && !_ends[_end].Name.Contains("loading"):
+                _wait = 0;
+                break;
             // The import box's check runs off the main thread too (#185).
             case 5 when _thenDone && GetTree().CurrentScene is Scenes.DeckSelect { ImportBox: { Checked: false } }:
                 _wait = 0;
@@ -385,6 +389,7 @@ public partial class Gallery : Node
         _ends.Add(("89t-deck-select-saved-table", Screens.DeckSelect, Saved, null));
         _ends.Add(("89u-deck-select-saved-bots", Screens.DeckSelect, Saved, n => ((Scenes.DeckSelect)n).OpenBotDeckPicker()));
         _ends.Add(("89v-deck-view-saved", Screens.DeckSelect, Saved, n => ((Scenes.DeckSelect)n).OpenHeldDeckList()));
+        BuilderScenes(host, CommanderFormat);
         if (host.Args.Get("only") is { } only) _ends.RemoveAll(e => !Matches(e.Name, only));
     }
 

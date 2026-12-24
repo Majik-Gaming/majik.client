@@ -214,6 +214,7 @@ public partial class ScenarioHost : Node
         "drive-declaration-review" => DriveDeclarationReview(op),
         "drive-floating-mana" => DriveFloatingMana(op),
         "texts" => Ok(Texts()),
+        "rows" => Ok(new JsonObject { ["rows"] = (GetTree().CurrentScene as Scenes.DeckBuilder)?.RowsAlive ?? 0 }),
         "refuse-next" => RefuseNext(op),
         "search-again" => SearchAgain(),
         "fan" => Fan(),
@@ -525,6 +526,7 @@ public partial class ScenarioHost : Node
     private bool Settled()
     {
         if (GetTree().CurrentScene is Scenes.DeckSelect decks) return decks.Settled;
+        if (GetTree().CurrentScene is Scenes.DeckBuilder builder) return builder.Settled;
         var m = Match;
         var vm = SessionHost.Instance.ViewModel;
         if (m == null || vm == null || m.Vm != vm) return false;
@@ -728,6 +730,8 @@ public partial class ScenarioHost : Node
             // A deck tile has no text of its own: it goes by its deck's name.
             var text = b is Scenes.DeckTile tile ? $"{(tile.ForBot ? "Bot tile" : "Tile")} {tile.Label}"
                 : b is Button bt ? bt.Text : "";
+            // The deck builder's rows and "+" / "-" go by what they are for.
+            if (b.HasMeta("label")) text = (string)b.GetMeta("label");
             if (b.HasMeta(ModalController.AnswerMeta))
             {
                 var tag = (string)b.GetMeta(ModalController.AnswerMeta);
@@ -739,6 +743,9 @@ public partial class ScenarioHost : Node
             var role = primary ? "primary" : text is "Cancel" or "Close" or "Back" ? "cancel" : null;
             Add(b, ScreenNodeKind.Button, text, s => s with { Role = role });
         }
+        // The deck builder's boxes (search, counts), found by what they are for.
+        foreach (var box in All(GetTree().Root).OfType<LineEdit>().Where(f => f.IsVisibleInTree() && !Closing(f) && f.HasMeta("label")))
+            Add(box, ScreenNodeKind.Button, (string)box.GetMeta("label"), s => s);
         foreach (var field in All(GetTree().Root).OfType<LineEdit>()
             .Where(f => f.IsVisibleInTree() && !Closing(f) && f.HasMeta(ModalController.AnswerMeta)))
             Add(field, ScreenNodeKind.Row, field.Text, s => s with { Tag = field.GetMeta(ModalController.AnswerMeta).AsString() });
@@ -906,7 +913,7 @@ public partial class ScenarioHost : Node
     {
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
-        ["A"] = Key.A, ["R"] = Key.R,
+        ["A"] = Key.A, ["R"] = Key.R, ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete,
     };
 
     private JsonObject? KeyPress(Op op)
