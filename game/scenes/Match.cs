@@ -30,6 +30,7 @@ public partial class Match : Control
     private Label _stackInfo = null!;
     private LogPanel _log = null!;
     private Button _pin = null!;
+    private VBoxContainer _logColumn = null!;
     private PreviewPanel _preview = null!;
     private Label _previewHint = null!;
     private ArenaSurface _arena = null!;
@@ -129,6 +130,7 @@ public partial class Match : Control
             : $"Keep {Shown.ShortName}'s board up whoever's turn it is";
         if (_pin.Visible == table) return;
         _pin.Visible = table;
+        UpdateLogWidth();
         LinkTabRing();
     }
 
@@ -552,7 +554,9 @@ public partial class Match : Control
         // cluster would push its heading into the stack's card.
         _pin = Button("Pin board (P)", V.ChipSmall, TogglePin);
         _pin.Visible = false;
-        var upper = HBox(14, stackCol, VBox(8, _log, _pin)).Expand(true, true);
+        _logColumn = VBox(8, _log, _pin).Expand(true, true);
+        _logColumn.Alignment = BoxContainer.AlignmentMode.End;
+        var upper = HBox(14, stackCol, _logColumn).Expand(true, true);
         Cluster = new ActionCluster();
         var right = _right = VBox(14, upper, Cluster).MinSize(Tokens.RightColumn, 0);
         GetViewport().SizeChanged += UpdateLogWidth;
@@ -1472,11 +1476,15 @@ public partial class Match : Control
     {
         _log.Visible = !_logCollapsed;
         var log = _logCollapsed ? 0 : _logWide ? Tokens.LogWide : Tokens.LogCompact;
-        var stack = _logCollapsed ? Tokens.RightColumn : Mathf.Max(Tokens.RightColumn - Tokens.ColumnGap - log, 150);
+        // A collapsed log leaves a narrow column for the pin button, at a table only.
+        var side = _logCollapsed && _pin.Visible ? Tokens.LogCompact : log;
+        _logColumn.Visible = side > 0;
+        var stack = side == 0 ? Tokens.RightColumn : Mathf.Max(Tokens.RightColumn - Tokens.ColumnGap - side, 150);
         _stackCol.CustomMinimumSize = new Vector2(stack, 0);
         _log.CustomMinimumSize = new Vector2(log, 0);
         _log.Wide = _logWide;
-        _right.CustomMinimumSize = new Vector2(_logCollapsed ? Tokens.RightColumn : stack + Tokens.ColumnGap + log, 0);
+        _logColumn.CustomMinimumSize = new Vector2(side, 0);
+        _right.CustomMinimumSize = new Vector2(side == 0 ? Tokens.RightColumn : stack + Tokens.ColumnGap + side, 0);
     }
 
     private Control? FirstFocusable()
