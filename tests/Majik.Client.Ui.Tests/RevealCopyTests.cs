@@ -22,6 +22,10 @@ public class RevealCopyTests
         RevealCopy.Title(Notice(kind, yours ? Me : Bot, from), Me, Name).Should().Be(expected);
 
     [Fact]
+    public void AFoldedHandLook_HeadsTheQuestionAsALook() =>
+        RevealCopy.Question(Notice(RevealKind.Look, Bot, "Hand", 3), Me, Name).Should().Be("You look at Bot's hand: choose a card");
+
+    [Fact]
     public void Eyebrow_NamesTheKind()
     {
         RevealCopy.Eyebrow(Notice(RevealKind.Look, Me, "Library")).Should().Be("Look");

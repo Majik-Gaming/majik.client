@@ -55,5 +55,9 @@ internal sealed class FakeSession(Guid viewerId) : IGameSession
         _queue.Enqueue(new EventMessage(new EventDto(Guid.NewGuid(), type, DateTime.UtcNow,
             JsonSerializer.SerializeToElement(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), ++_seq)));
 
+    public void Replay(string type, object payload) =>
+        _queue.Enqueue(new EventMessage(new EventDto(Guid.NewGuid(), type, DateTime.UtcNow,
+            JsonSerializer.SerializeToElement(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), ++_seq)) { IsReplay = true });
+
     public void End(GameOutcome outcome, Guid? winner, string? fault = null) => _queue.Enqueue(new EndedMessage(outcome, winner, fault));
 }

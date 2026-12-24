@@ -334,6 +334,14 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
+        if (Majik.Client.Session.Scripting.LookPosition.Is(position))
+        {
+            var (session, options) = Majik.Client.Session.Scripting.LookPosition.Start(position!, seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the {position} position, seed {seed}");
+            return Ok();
+        }
         if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "treasure-pile" or "always-choose")
         {
             var (session, options) = position switch
