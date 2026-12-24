@@ -8,8 +8,9 @@ namespace Majik.Client.UiScenarios;
 /// one the preview names and the one a click takes, at every hand size.</summary>
 public sealed class HandPointerScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)
 {
-    private static ScenarioOptions Hand(int cards, string size) =>
-        new() { Position = $"large-hand-{cards}", Seed = 1, FullControl = true, Size = size };
+    // Without a renderer: a sweep is hundreds of frames, minutes each on CI's software renderer.
+    private static ScenarioOptions Hand(int cards, string size, bool headless = true) =>
+        new() { Position = $"large-hand-{cards}", Seed = 1, FullControl = true, Size = size, Headless = headless };
 
     private static void ToPriority(ClientApp app)
     {
@@ -85,7 +86,7 @@ public sealed class HandPointerScenarios(ClientProcess client, ITestOutputHelper
     [UiScenarioFact]
     public void Sixteen_HighOnTheStrip_TheAirElementalIsNotTheMountainBesideIt()
     {
-        using var app = Launch(Hand(16, "1440x900"));
+        using var app = Launch(Hand(16, "1440x900", headless: false));
         ToPriority(app);
 
         app.State.You.Hand.Should().Contain(c => c.Name == "Mountain" && c.Highlight == "Playable");
@@ -150,7 +151,7 @@ public sealed class HandPointerScenarios(ClientProcess client, ITestOutputHelper
     [UiScenarioFact]
     public void TheHiddenHandsRevealedCards_AreTheOnesPointedAt()
     {
-        using var app = Launch(new ScenarioOptions { Board = Boards.OppHandAllRevealed, Size = "1280x720" });
+        using var app = Launch(new ScenarioOptions { Board = Boards.OppHandAllRevealed, Size = "1280x720", Headless = true });
         var cards = app.Nodes().Where(n => n.Visible && n.Zone == "opphand").OrderBy(n => n.Rect.X).ToList();
         cards.Count.Should().BeGreaterThan(1);
         foreach (var card in cards.Concat(cards.AsEnumerable().Reverse()))
