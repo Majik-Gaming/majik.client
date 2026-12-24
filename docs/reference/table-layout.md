@@ -113,7 +113,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   tile with a real image has the plaque inside its corner over the printed box (#26; audit rule
   `badge-clear`: never over its rules text, never under another modal card), and a type line shrinks to fit (`Tokens.TypeShrinkFloor`), never cut. The opening hand is a full sheet
   (`ModalShell.Sheet`, `Tokens.CardMulligan`). The preview's painted frame grows downward
-  (`CardNode.FrameHeight`) to show the whole rules text before its type shrinks; never cut. `HandFanLayout.MinVisibleStrip` keeps each covered hand card's left edge
+  (`CardNode.FrameHeight`) to show the whole rules text before its type shrinks; never cut. Its
+  fonts, unlike a table card's, never grow as the preview is drawn smaller: the frame's height
+  follows them and the drawn scale follows the height, so the fit would not settle
+  (`FanPreviewScenarios`). `HandFanLayout.MinVisibleStrip` keeps each covered hand card's left edge
   in view (up to 10 cards), where `CardNode.SetStrip` shows a cost-then-name tab.
 - Table (#27; the owner picked b2, 2026-11-29): the match screen's whole background is the arena
   (`match/ArenaSurface`, look `Tokens.Arena`); there is no other table and no `--table` switch.
