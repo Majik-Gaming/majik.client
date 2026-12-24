@@ -241,6 +241,8 @@ chosen to "My decks". Pieces: `Session/Precons/MtgjsonJson` (reads the files),
   characters) is asked about before a second one. The added deck is checked like any saved deck, for
   the number of players chosen on deck select, which the message names (some cards are refused only
   at three or more seats); a bot can take it once every card of it can be played.
+  "Choose this deck" is offered only when the check has nothing against the deck; else the main
+  button is "Open in the deck builder".
 - **Ready decks.** `src/Majik.Client.Ui/Decks/ReadyPrecons.tsv` marks the decks known to be ready and
   lists them first: name and set code as MTGJSON's index has them, **never card lists**. It only
   orders and marks; the check after "Add" is what counts. **Update it when a group of target decks is
