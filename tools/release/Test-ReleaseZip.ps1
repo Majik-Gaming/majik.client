@@ -3,7 +3,8 @@
   Checks a release zip before it is published. Throws "Refused: ..." on the first problem.
 
 .DESCRIPTION
-  Every zip: README.txt carries the Wizards of the Coast trademark notice, and no Epic credentials
+  Every zip: README.txt carries the Wizards of the Coast trademark notice, NOTICE carries MTGJSON's
+  MIT notice, and no Epic credentials
   file is inside (any eos-*.json, any EosCredentials* file, at any depth).
   A zip with the Epic native library (EOSSDK-Win64-Shipping.dll) also needs the end-user terms that
   disclaim Epic (EPIC-TERMS.txt), the privacy notice (PRIVACY.txt) and the SDK's third-party notices
@@ -23,10 +24,20 @@ try {
     if (-not $entry) { throw "Refused: README.txt is missing from $Zip." }
     $reader = New-Object System.IO.StreamReader($entry.Open())
     try { $readme = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $licences = ''
+    $entry = $archive.Entries | Where-Object { $_.FullName -eq 'NOTICE' } | Select-Object -First 1
+    if ($entry) {
+        $reader = New-Object System.IO.StreamReader($entry.Open())
+        try { $licences = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    }
 } finally { $archive.Dispose() }
 
 if (-not (Get-Flat $readme).Contains($Notice)) {
     throw "Refused: README.txt in $Zip lacks the trademark notice. Fix tools/release/README.txt and re-export."
+}
+$flatLicences = Get-Flat $licences
+if (-not ($flatLicences.Contains('Copyright (c) 2018 - Present, Zach Halpern') -and $flatLicences.Contains('Permission is hereby granted'))) {
+    throw "Refused: NOTICE in $Zip lacks MTGJSON's MIT notice. Keep it in NOTICE and re-export."
 }
 $leaf = { param($n) ($n.Replace([string][char]92, '/')).TrimEnd('/').Split('/')[-1] }
 $creds = @($names | Where-Object { $l = & $leaf $_; $l -like 'eos-*.json' -or $l -like 'EosCredentials*' })

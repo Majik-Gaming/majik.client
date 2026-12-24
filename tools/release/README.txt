@@ -23,6 +23,8 @@ Play a friend
 Notes
 - Card images are downloaded from Scryfall the first time each card is shown and kept
   on your computer. Without internet the cards are drawn as plain frames.
+- "Get precon decks" downloads deck lists from MTGJSON (mtgjson.com, MIT licence, see
+  NOTICE) only when you ask, and keeps them on your computer.
 - Settings and the image cache live in your user folder, not in this folder.
 - This is an early alpha: some cards are not implemented and some rules may be wrong.
 

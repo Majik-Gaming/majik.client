@@ -3,6 +3,7 @@ using Majik.Client.Game.Debug;
 using Majik.Client.Game.Theme;
 using Majik.Client.Presentation.Cards;
 using Majik.Client.Presentation.Match;
+using Majik.Client.Presentation.Precons;
 using Majik.Client.Session;
 using Majik.Client.Session.Decks;
 using Majik.Client.Session.Online;
@@ -114,10 +115,36 @@ public partial class SessionHost : Node
         for (var i = 0; i < MostBots; i++) BotSeats[i] = deck;
     }
 
+    // A run nobody is at: it never sees the player's files and never reaches the network.
+    private bool Automated => Args.Has("autoplay") || Args.Has("gallery") || Args.Has("scenario-host") || Args.Has("cue-benchmark");
+
+    private PreconSource? _precons;
+    private AddedPrecons? _addedPrecons;
+
+    /// <summary>The precon deck lists of MTGJSON (<c>user://cache/precon</c>), made when the player
+    /// first asks for them. <c>--offline</c> serves only saved files. An automated run is offline
+    /// unless given <c>--precon-source=</c> (debug), and keeps files in <c>--precon-cache=</c>.</summary>
+    public (PreconSource Source, AddedPrecons Added) Precons
+    {
+        get
+        {
+            if (_precons != null) return (_precons, _addedPrecons!);
+            var cache = Args.Get("precon-cache") is { Length: > 0 } dir ? dir
+                : Automated ? Path.Combine(Path.GetTempPath(), "majik-automated-precons")
+                : ProjectSettings.GlobalizePath("user://cache/precon");
+            HttpMessageHandler? folder = null;
+#if DEBUG
+            if (Args.Get("precon-source") is { Length: > 0 } source) folder = new PreconFolderHandler(source);
+#endif
+            _precons = new PreconSource(cache, folder) { Offline = folder == null && (Automated || Args.Has("offline")) };
+            return (_precons, _addedPrecons = new AddedPrecons(cache));
+        }
+    }
+
     /// <summary>Read the saved decks again from where this run keeps them.</summary>
     public void OpenLibrary()
     {
-        var automated = Args.Has("autoplay") || Args.Has("gallery") || Args.Has("scenario-host") || Args.Has("cue-benchmark");
+        var automated = Automated;
         Library = new DeckLibrary(Args.Get("decks-dir") is { Length: > 0 } dir ? dir
             : automated ? null : ProjectSettings.GlobalizePath("user://decks"));
         foreach (var problem in Library.Problems) GD.PushWarning($"[decks] {problem.File}: {problem.Why}");
@@ -154,7 +181,7 @@ public partial class SessionHost : Node
     {
         Instance = this;
         Args = CommandLine.Parse(OS.GetCmdlineUserArgs());
-        Settings = Args.Has("autoplay") || Args.Has("gallery") || Args.Has("scenario-host") || Args.Has("cue-benchmark") ? new ClientSettings() : ClientSettings.Load();
+        Settings = Automated ? new ClientSettings() : ClientSettings.Load();
         OpenLibrary();
         Settings.ReduceMotionChanged += RefreshCardMotion;
         if (Args.Has("reduce-motion")) Settings.ReduceMotion = true;

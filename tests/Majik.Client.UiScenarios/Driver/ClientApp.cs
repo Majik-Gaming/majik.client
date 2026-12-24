@@ -75,6 +75,13 @@ public sealed record ScenarioOptions
     /// only. A scenario never sees the player's own.</summary>
     public string? DecksDir { get; init; }
 
+    /// <summary>Serve the precon deck lists from the files of this folder
+    /// (<c>--precon-source=</c>); null leaves them out of reach. A scenario never uses the network.</summary>
+    public string? PreconSourceDir { get; init; }
+
+    /// <summary>Keep the downloaded lists here (<c>--precon-cache=</c>).</summary>
+    public string? PreconCacheDir { get; init; }
+
     /// <summary>Run an interaction scenario without a renderer.</summary>
     public bool Headless { get; init; }
 
@@ -118,7 +125,7 @@ public sealed class ClientApp : IDisposable
     {
         ArgumentNullException.ThrowIfNull(process);
         ArgumentNullException.ThrowIfNull(options);
-        process.EnsureStarted(options.Size, options.Headless, options.DecksDir);
+        process.EnsureStarted(options.Size, options.Headless, options.DecksDir, options.PreconSourceDir, options.PreconCacheDir);
         var app = new ClientApp(process, test);
         app.Call("setting", new JsonObject { ["name"] = "autoPayMana", ["value"] = options.AutoPayMana });
         app.Call("setting", new JsonObject { ["name"] = "fullControl", ["value"] = options.FullControl });

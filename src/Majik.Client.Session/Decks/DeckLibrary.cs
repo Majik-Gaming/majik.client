@@ -89,9 +89,18 @@ public sealed class DeckLibrary
     {
         ArgumentNullException.ThrowIfNull(checkedList);
         if (!checkedList.CanKeep) throw new ArgumentException("This list cannot be kept.", nameof(checkedList));
+        if (Held(checkedList) is { } held) return held;
         var deck = Of(Guid.NewGuid().ToString("N"), checkedList.Name, checkedList);
-        if (_decks.Values.FirstOrDefault(d => SameCards(d, deck)) is { } held) return held;
         return Write(deck with { Name = Free(deck.Name, deck.Id) });
+    }
+
+    /// <summary>The deck already held with the same format, commanders and cards as the list, under
+    /// whatever name, or null: <see cref="Add"/> would give it back and write nothing.</summary>
+    public SavedDeck? Held(DeckImportResult checkedList)
+    {
+        ArgumentNullException.ThrowIfNull(checkedList);
+        var deck = Of("", checkedList.Name, checkedList);
+        return _decks.Values.FirstOrDefault(d => SameCards(d, deck));
     }
 
     /// <summary>Keep the commanders marked anew on a saved deck (and the cards as the check moved

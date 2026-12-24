@@ -104,7 +104,9 @@ decision, 2026-11-28). The runtime image cache lives in the Godot user folder. S
 ## This repository is public
 
 No personal details or local paths in issues, commits or files. The only runtime network use is the
-Scryfall image cache (off by setting or `--offline`).
+Scryfall image cache (off by setting or `--offline`), MTGJSON's deck lists when the player asks for
+them (off with `--offline`; [precon decks](docs/reference/decks-formats-commander.md#precon-decks)) and
+online play.
 
 ## Topic documents (`docs/reference/`)
 
