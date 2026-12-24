@@ -84,7 +84,8 @@ public partial class ImportCardsModal : ModalShell
             _model.ImportCards(read);
         }
         var lost = NotTaken.From(read, DeckEdit.AddList(_model.Deck, read.Main, read.Sideboard).Left);
-        if (lost.Count == 0 && read.CanOpen) Add();
-        else NotTakenModal.Over(this, "Deck builder", lost, BuilderCopy.AddTheRest, Add);
+        if (lost.Count == 0 && !read.CanOpen) Set("Deck builder", BuilderCopy.ImportCards, BuilderCopy.NoCardsRead);
+        else if (lost.Count == 0) Add();
+        else NotTakenModal.Over(this, TextBox, "Deck builder", lost, BuilderCopy.AddTheRest, Add);
     }
 }

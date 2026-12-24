@@ -172,7 +172,7 @@ public partial class ImportDeckModal : ModalShell
         }
         var lost = NotTaken.From(result);
         if (lost.Count == 0) Go();
-        else NotTakenModal.Over(this, "Deck import", lost, BuilderCopy.OpenTheRest, Go);
+        else NotTakenModal.Over(this, TextBox, "Deck import", lost, BuilderCopy.OpenTheRest, Go);
     }
 
     public override void _Process(double delta)

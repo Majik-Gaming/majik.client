@@ -33,12 +33,19 @@ public partial class NotTakenModal : ModalShell
         });
     }
 
-    public static void Over(ModalShell behind, string eyebrow, IReadOnlyList<ImportSection> sections, string action, Action go)
+    /// <param name="back">What takes the keyboard there again.</param>
+    public static void Over(ModalShell behind, Control back, string eyebrow, IReadOnlyList<ImportSection> sections, string action, Action go)
     {
         var modal = new NotTakenModal(behind.GetViewportRect().Size, eyebrow, sections, action, go);
         behind.Visible = false;
         // Left by its button or by Escape, the box with the list is there again.
-        modal.TreeExiting += () => behind.Visible = true;
+        // Said again as a closed modal is freed, when the box behind may be gone.
+        modal.TreeExiting += () =>
+        {
+            if (!IsInstanceValid(behind) || behind.HasMeta(ClosingMeta) || behind.IsQueuedForDeletion()) return;
+            behind.Visible = true;
+            back.CallDeferred(Control.MethodName.GrabFocus);
+        };
         behind.GetParent().AddChild(modal);
     }
 

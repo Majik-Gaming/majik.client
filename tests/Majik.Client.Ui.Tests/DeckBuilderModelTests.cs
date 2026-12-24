@@ -933,6 +933,20 @@ public class DeckBuilderModelTests : IDisposable
         model.FindReplacement("Giant Killer").Should().BeTrue();
     }
 
+    // While the commander is chosen the list holds commanders only: no card is replaced from it.
+    [Fact]
+    public void WithNoCommanderYet_AReplacementIsNotSearchedFor()
+    {
+        var model = Open(Library());
+        model.ImportCards(Pasted("1 Plains"));
+        Ready(model);
+
+        model.FindReplacement("Plains").Should().BeFalse();
+
+        model.Refusal.Should().Be(BuilderCopy.ChooseCommanderFirst);
+        model.Filter.Any.Should().BeFalse();
+    }
+
     // A card a later version refuses at four seats and not at two, the deck moved between them.
     [Fact]
     public void ACardRefusedAtFourPlayersOnly_IsToFixThereOnly()

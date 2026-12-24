@@ -248,9 +248,10 @@ public sealed class DeckBuilderModel : IDisposable
     /// cards that work and fit. False for a card nothing is known of.</summary>
     public bool FindReplacement(string name)
     {
-        if (Find(name) is not { } card)
+        // While a commander is chosen the list holds commanders only.
+        if (ChoosingCommander || Find(name) is not { } card)
         {
-            Say(BuilderCopy.NothingToSearchBy(name));
+            Say(ChoosingCommander ? BuilderCopy.ChooseCommanderFirst : BuilderCopy.NothingToSearchBy(name));
             return false;
         }
         Query = "";

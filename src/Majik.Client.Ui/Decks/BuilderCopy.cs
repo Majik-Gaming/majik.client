@@ -89,6 +89,9 @@ public static class BuilderCopy
     public static string RemoveThese(int cards, bool commander) =>
         (cards == 1 ? "Remove this card" : $"Remove these {cards} cards") + (commander ? ", your commander too" : "");
 
+    public const string ChooseCommanderFirst = "Choose your commander first, then click the card again.";
+    public const string NoCardsRead = "No cards were read from this text.";
+
     public const string UnknownCard = "unknown card";
 
     public static string NothingToSearchBy(string card) => $"Nothing is known of {card}, so there is nothing to search by.";
