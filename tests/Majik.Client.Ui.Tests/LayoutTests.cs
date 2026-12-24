@@ -81,17 +81,14 @@ public class LayoutTests
     }
 
     [Fact]
-    public void Hand_FifteenCards_StayInsideTheBand_HoveredOnTop()
+    public void Hand_FifteenCards_StayInsideTheBand_InDrawOrderLeftToRight()
     {
-        var band = new Box(200, 700, 700, 195);
-        var p = HandFanLayout.Arrange(15, band, 140, 195, hoverIndex: 4);
-
+        var band = new Box(200, 700, 700, 180);
+        var p = HandFanLayout.Arrange(15, band, 140, 195);
         p.Should().HaveCount(15);
-        p.Min(x => x.Rect.X).Should().BeGreaterThanOrEqualTo(band.X - 0.01f);
-        p.Max(x => x.Rect.Right).Should().BeLessThanOrEqualTo(band.Right + 0.01f);
-        p[4].Z.Should().Be(p.Max(x => x.Z));
-        p[4].Rect.Y.Should().BeLessThan(p[3].Rect.Y);
-        p[4].RotationDegrees.Should().Be(0);
+        p[0].Rect.X.Should().BeGreaterThanOrEqualTo(band.X - 0.01f);
+        p[^1].Rect.Right.Should().BeLessThanOrEqualTo(band.Right + 0.01f);
+        p.Select(c => c.Z).Should().Equal(Enumerable.Range(0, 15));
     }
 
     [Fact]
@@ -218,21 +215,6 @@ public class LayoutTests
             b.X.Should().BeGreaterThanOrEqualTo(StackCol.X - 0.01f);
             b.Right.Should().BeLessThanOrEqualTo(StackCol.Right + 0.01f);
         }
-    }
-
-    [Theory]
-    [InlineData(0)] [InlineData(2)] [InlineData(4)]
-    public void Hand_Hovered_IsRaisedUprightAndEnlarged_InsideTheBand(int index)
-    {
-        var band = new Box(200, 700, 700, 218);
-        var rest = HandFanLayout.Arrange(5, band, 156, 218);
-        var p = HandFanLayout.Arrange(5, band, 156, 218, hoverIndex: index);
-        p[index].Rect.Width.Should().BeApproximately(156 * HandFanLayout.HoverScale, 0.01f);
-        p[index].Rect.Height.Should().BeApproximately(218 * HandFanLayout.HoverScale, 0.01f);
-        p[index].RotationDegrees.Should().Be(0);
-        p[index].Rect.Y.Should().BeLessThan(rest[index].Rect.Y - HandFanLayout.LiftPlayable);
-        p[index].Rect.X.Should().BeGreaterThanOrEqualTo(band.X - 0.01f);
-        p[index].Rect.Right.Should().BeLessThanOrEqualTo(band.Right + 0.01f);
     }
 
     // ── Hand cost tabs: only when the card's own cost is hidden by the next card ──

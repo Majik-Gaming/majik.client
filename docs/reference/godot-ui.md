@@ -119,7 +119,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   saved on close. A resumed guest restores missed events to its log and presents only live cues.
 - Keyboard: Space = primary action, Esc = cancel / close, L = hide / show the log; Tab or an arrow with nothing focused
   focuses the first actionable card, then Tab / Shift+Tab / arrows move focus (pale ring, the
-  card is enlarged) and Enter acts on the focused card. Focusable: hand cards, glowing cards,
+  preview shows the card) and Enter acts on the focused card. Focusable: hand cards, glowing cards,
   clickable modal tiles.
   At a table of more than two, P pins the shown board; while declaring attacks 1-9 choose the defender.
 - Keyboard: `Match.LinkTabRing` links one explicit Tab ring (cards in layout order, a selectable

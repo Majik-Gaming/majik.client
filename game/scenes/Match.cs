@@ -631,7 +631,7 @@ public partial class Match : Control
         _cardOverlays = new CardCueLayer().Full();
         _cueLayer.AddChild(_cardOverlays);
         // The floating preview (#77): over the board, its arrows and cues, under modals.
-        _preview = new PreviewPanel { KeepClear = PreviewKeepClear, AnchorRect = PreviewAnchor }.Full();
+        _preview = new PreviewPanel { KeepClear = PreviewKeepClear, KeepClearWhenRoom = PreviewKeepClearWhenRoom, AnchorRect = PreviewAnchor }.Full();
         AddChild(_preview);
         ModalLayer = new Control { MouseFilter = MouseFilterEnum.Ignore }.Full();
         AddChild(new ConnectionBanner());
@@ -1230,6 +1230,9 @@ public partial class Match : Control
     /// <summary>The name the preview shows, or null (scenario state).</summary>
     public string? PreviewName => Fan is { } fan ? fan.PreviewName : _preview.ShownName;
 
+    /// <summary>The board card the preview stands beside, or null (scenario state).</summary>
+    public Guid? PreviewedKey => _preview.Shown != null && _preview.Beside is CardNode card ? card.Key : null;
+
     /// <summary>The floating preview's layer (layout audit, #77: its own text is under it).</summary>
     public Control PreviewLayer => _preview;
 
@@ -1246,16 +1249,17 @@ public partial class Match : Control
             yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
         // Beside a split pile the anchor is twice as wide: the preview must not end up on your plate.
         if (IsSplitPile(_preview.Beside)) yield return YourPlate.GetGlobalRect();
-        // Picking in the hand: above the whole fan.
-        if (_preview.Beside is CardNode { Zone: BoardZone.Hand })
-            foreach (var card in Board.PickingHand)
-                yield return AnchorRect(card);
     }
+
+    // A hand card's preview stands above the whole fan where it stays readable there, so the card
+    // to point at next is in view.
+    private IEnumerable<Rect2> PreviewKeepClearWhenRoom() =>
+        _preview.Beside is CardNode { Zone: BoardZone.Hand } ? Board.HandCards.Select(AnchorRect) : [];
 
     private bool IsSplitPile(Control? c) =>
         c is CardNode { Zone: BoardZone.Battlefield } card && Board.PileHalves(card.Key).Skip(1).Any();
 
-    // The hovered card where it settles (a hand card rises and grows on hover), as drawn: its
+    // The hovered card where it settles, as drawn: its
     // layout target turned by its rotation, in global coordinates, with its glow ring.
     // A card in a command zone is on a plate (#187): the preview goes clear of the whole left
     // column, so it never lies across that column's piles.

@@ -229,6 +229,10 @@ public partial class PreviewPanel : Control
     /// <summary>Global rects the preview never covers (the action cluster, the log column).</summary>
     public Func<IEnumerable<Rect2>>? KeepClear { get; set; }
 
+    /// <summary>Global rects the preview keeps off while it can stay at least
+    /// <see cref="Tokens.PreviewDocked"/> wide (the hand): readable comes first.</summary>
+    public Func<IEnumerable<Rect2>>? KeepClearWhenRoom { get; set; }
+
     /// <summary>The hovered card's rect as the preview avoids it (global; its final place, so a hand
     /// card rising on hover is never covered); null when nothing is shown.</summary>
     public Func<Control, Rect2>? AnchorRect { get; set; }
@@ -375,14 +379,21 @@ public partial class PreviewPanel : Control
         var anchor = AnchorOf(_anchor);
         _placedFor = anchor;
         static Majik.Client.Ui.Layout.Box B(Rect2 r) => new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
-        var clear = (KeepClear?.Invoke() ?? []).Where(r => r.Size.X > 0 && r.Size.Y > 0).Select(B).ToList();
+        static List<Majik.Client.Ui.Layout.Box> Boxes(Func<IEnumerable<Rect2>>? rects) =>
+            (rects?.Invoke() ?? []).Where(r => r.Size.X > 0 && r.Size.Y > 0).Select(B).ToList();
+        var clear = Boxes(KeepClear);
+        var soft = Boxes(KeepClearWhenRoom);
         var width = Tokens.PreviewDocked * Tokens.PreviewFloatScale;
         var height = width * _card.FrameHeight / CardNode.Canonical.X;
         // The note is measured at the narrowest width the card may take (it only gets shorter wider).
         // A P/T plaque hangs off the card's bottom corner (about 20 canonical px): the note goes under it.
         var gap = NoteGap + (_card.PlaqueBadge != null ? 20 * width / CardNode.Canonical.X : 0);
         var below = _notePanel.Visible ? gap + NoteHeight(Tokens.PreviewDocked * Majik.Client.Ui.Layout.PreviewPlacement.LastResort) : 0;
-        if (Majik.Client.Ui.Layout.PreviewPlacement.Place(window, B(anchor), clear, width, height, Tokens.PreviewDocked, below) is not { } spot)
+        Majik.Client.Ui.Layout.PreviewSpot? At(List<Majik.Client.Ui.Layout.Box> keep) =>
+            Majik.Client.Ui.Layout.PreviewPlacement.Place(window, B(anchor), keep, width, height, Tokens.PreviewDocked, below);
+        var found = soft.Count > 0 ? At([.. clear, .. soft]) : null;
+        if (found is not { } roomy || roomy.Card.Width < Tokens.PreviewDocked - 0.5f) found = At(clear);
+        if (found is not { } spot)
         {
             _card.Visible = false;
             _notePanel.Visible = false;

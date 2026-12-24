@@ -52,14 +52,15 @@ public partial class BoardView : Control
     private bool _first = true, _switchedSeat;
     private Guid? _hoverKey;
 
-    /// <summary>The hand card raised by the pointer or keyboard focus (audit).</summary>
+    /// <summary>The hand card held by the pointer or keyboard focus (ringed; scenarios).</summary>
     public Guid? HoverKey => _hoverKey;
 
-    private bool _picking;
+    /// <summary>The card the last mouse or key click went to (scenarios).</summary>
+    public Guid? LastClicked { get; private set; }
 
-    /// <summary>The hand's cards while one is being picked there (none otherwise): the preview keeps
-    /// off them, so the card to click next stays in view.</summary>
-    public IEnumerable<CardNode> PickingHand => _picking ? _nodes.Values.Where(n => n.Zone == BoardZone.Hand && !n.Leaving) : [];
+    /// <summary>The hand's cards: the preview keeps off them, so the card to point at next stays
+    /// in view.</summary>
+    public IEnumerable<CardNode> HandCards => _nodes.Values.Where(n => n.Zone == BoardZone.Hand && !n.Leaving);
 
     public BoardView()
     {
@@ -174,8 +175,34 @@ public partial class BoardView : Control
         if (pass > _pending) _pending = pass;
     }
 
+    // Where the hand's cards were drawn last frame, and whether the hover below is from their moving.
+    private int _handDrawn;
+    private bool _handMovedHover;
+
+    // Godot looks for the card under the pointer only when the pointer moves. A hand that moves under
+    // a resting one (a card drawn or played, the window resized, a slide) is looked at again, so the
+    // card ringed and previewed stays the one a click takes.
+    private void FollowRestingPointer()
+    {
+        var drawn = new HashCode();
+        foreach (var n in HandCards) drawn.Add((n.Key, n.Position, n.Rotation, n.Scale));
+        var now = drawn.ToHashCode();
+        if (now == _handDrawn) return;
+        _handDrawn = now;
+        // Only for a pointer on the hand, or still holding a card of it: what it rests on elsewhere
+        // (a stack entry and its preview) is not the hand's to change.
+        var mouse = GetViewport().GetMousePosition();
+        var holds = _hoverKey != null && GetViewport().GuiGetHoveredControl() is CardNode held && held.Key == _hoverKey;
+        if (!holds && !HandCards.Any(n => new Rect2(Vector2.Zero, n.Size).HasPoint(n.GetGlobalTransformWithCanvas().AffineInverse() * mouse)))
+            return;
+        _handMovedHover = true;
+        GetViewport().UpdateMouseCursorState();
+        _handMovedHover = false;
+    }
+
     public override void _Process(double delta)
     {
+        FollowRestingPointer();
         if (_pending == Pass.None || _view == null) return;
         var pass = _pending;
         _pending = Pass.None;
@@ -257,7 +284,7 @@ public partial class BoardView : Control
     private readonly List<(Rect2 Rect, bool Spot)> _markers = new();
     private readonly Dictionary<(int Row, int Variant), (RowShape Shape, RowSlot[] Slots, RowArrangement Layout)> _rows = new();
     private readonly record struct RowShape(Box Box, Vector2 Size, float Gap, RowAlign Align);
-    private (Box Band, Vector2 Size, float Bottom, int Hover, bool Picking, bool[] Lifted, IReadOnlyList<Placement> Layout)? _handLayout;
+    private (Box Band, Vector2 Size, float Bottom, bool Picking, bool[] Lifted, IReadOnlyList<Placement> Layout)? _handLayout;
     private ((int Count, Box Column, float CombatLine) Shape, IReadOnlyList<Placement> Layout)? _stackLayout;
 
     internal static int Layouts { get; private set; }
@@ -272,14 +299,14 @@ public partial class BoardView : Control
         return layout;
     }
 
-    private IReadOnlyList<Placement> ArrangeHand(Box band, float bottom, int hover, bool picking, bool[] lifted)
+    private IReadOnlyList<Placement> ArrangeHand(Box band, float bottom, bool picking, bool[] lifted)
     {
-        if (_handLayout is { } old && old.Band == band && old.Size == Tokens.CardHand && old.Bottom == bottom && old.Hover == hover
+        if (_handLayout is { } old && old.Band == band && old.Size == Tokens.CardHand && old.Bottom == bottom
             && old.Picking == picking && lifted.SequenceEqual(old.Lifted)) return old.Layout;
         var layout = picking
             ? HandFanLayout.ArrangePicking(lifted, band, Tokens.CardHand.X, Tokens.CardHand.Y, bottom)
-            : HandFanLayout.Arrange(lifted.Length, band, Tokens.CardHand.X, Tokens.CardHand.Y, lifted, hover, visibleBottom: bottom);
-        _handLayout = (band, Tokens.CardHand, bottom, hover, picking, lifted, layout);
+            : HandFanLayout.Arrange(lifted.Length, band, Tokens.CardHand.X, Tokens.CardHand.Y, lifted, visibleBottom: bottom);
+        _handLayout = (band, Tokens.CardHand, bottom, picking, lifted, layout);
         Layouts++;
         return layout;
     }
@@ -535,18 +562,16 @@ public partial class BoardView : Control
             }
         }
 
-        // Hand: playable cards sit higher; the hovered one rises fully into view.
+        // Hand: playable cards sit higher; the hovered one is only ringed, so no card covers another.
         var hand = view.You.Hand.Where(c => !c.IsHidden).ToList();
         var lifted = hand.Select(c => c.Highlight is CardHighlight.Playable or CardHighlight.Selectable).ToList();
         // Picking cards in the hand (the cleanup discard): only the picked ones rise, so they read as pulled out.
         var picked = hand.Select(c => _overlay.Look(c, BoardZone.Hand, CardVisuals.Default(c, BoardZone.Hand, _prompt)).Glow == CardGlow.Chosen).ToList();
-        // While cards are picked in the hand, hover moves nothing (the preview shows the card).
-        var picking = _picking = PickHomes.PicksInHand(_prompt, view);
+        var picking = PickHomes.PicksInHand(_prompt, view);
         if (picking || picked.Any(p => p)) lifted = picked;
-        var hover = !picking && _hoverKey is Guid hk ? hand.FindIndex(c => c.InstanceId == hk) : -1;
         // The window's bottom edge, in board coordinates: the fan keeps the top of each card above it.
         var band = BoxOf(HandBand);
-        var fan = ArrangeHand(band, GetViewportRect().Size.Y - GetGlobalRect().Position.Y, hover, picking, lifted.ToArray());
+        var fan = ArrangeHand(band, GetViewportRect().Size.Y - GetGlobalRect().Position.Y, picking, lifted.ToArray());
         for (var i = 0; i < hand.Count; i++)
             _regionOf[hand[i].InstanceId] = new Box(band.X, band.Y - Tokens.CardHand.Y, band.Width, band.Height + 2 * Tokens.CardHand.Y);
         for (var i = 0; i < hand.Count; i++)
@@ -555,11 +580,10 @@ public partial class BoardView : Control
         var strips = new Dictionary<Guid, float>();
         var costCovered = new HashSet<Guid>();
         for (var i = 0; i + 1 < hand.Count; i++)
-            if (i != hover)
-            {
-                strips[hand[i].InstanceId] = (fan[i + 1].Rect.X - fan[i].Rect.X) / (fan[i].Rect.Width / CardNode.Canonical.X);
-                if (HandTab.CostCovered(fan[i], fan[i + 1])) costCovered.Add(hand[i].InstanceId);
-            }
+        {
+            strips[hand[i].InstanceId] = (fan[i + 1].Rect.X - fan[i].Rect.X) / (fan[i].Rect.Width / CardNode.Canonical.X);
+            if (HandTab.CostCovered(fan[i], fan[i + 1])) costCovered.Add(hand[i].InstanceId);
+        }
 
         // The top of the stack sits beside the combat line (between the two front rows).
         var combatLine = (BoxOf(ShownFront).Bottom + BoxOf(YourFront).Y) / 2;
@@ -597,7 +621,7 @@ public partial class BoardView : Control
             if (fresh)
             {
                 node = new CardNode { Key = w.Key };
-                node.Clicked += (n, b) => CardClicked?.Invoke(n, b);
+                node.Clicked += (n, b) => { LastClicked = n.Key; CardClicked?.Invoke(n, b); };
                 node.Hovered += OnHovered;
                 _nodes[w.Key] = node;
                 AddChild(node);
@@ -610,6 +634,7 @@ public partial class BoardView : Control
             node.CompactTile = w.Compact;
             node.Visible = w.Visible;
             Style(node, w);
+            node.SetHovered(w.Zone == BoardZone.Hand && _hoverKey == w.Key);
             if (w.Zone == BoardZone.ShownHand)
                 node.SetBottomStrip(_hoverKey != w.Key ? w.Card!.Name : null);
             else if (w.Compact)
@@ -838,8 +863,14 @@ public partial class BoardView : Control
             if (node.Zone == BoardZone.Hand && _hoverKey != node.Key)
             {
                 Debug.MotionTrace.Mark("hover", node, node.Card?.Name ?? "");
+                if (_hoverKey is Guid was) NodeOf(was)?.SetHovered(false);
                 _hoverKey = node.Key;
-                Request(Pass.Glide);
+                node.SetHovered(true);
+                // One held card: a pointer moved onto a card takes the keys' focus with it, so Enter
+                // acts on the card ringed and previewed. A hand moving by itself takes no focus.
+                if (!_handMovedHover && node.FocusMode == FocusModeEnum.All && !node.HasFocus()
+                    && GetViewport().GuiGetFocusOwner() is CardNode { Zone: BoardZone.Hand })
+                    node.GrabFocus();
             }
         }
         else
@@ -848,7 +879,7 @@ public partial class BoardView : Control
             if (_hoverKey == node.Key)
             {
                 _hoverKey = null;
-                Request(Pass.Glide);
+                node.SetHovered(false);
             }
         }
     }

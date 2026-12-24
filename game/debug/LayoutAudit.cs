@@ -283,7 +283,6 @@ public static class LayoutAudit
             OffTarget = !ctx.InModal && n.OffTarget,
             Region = ctx.InModal ? null : region,
             Group = n.Pile,
-            Raised = n.Zone == BoardZone.Hand && (n.HasFocus() || ctx.Match?.Board.HoverKey == n.Key),
         };
     }
 
