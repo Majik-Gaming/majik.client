@@ -421,6 +421,7 @@ public partial class Match : Control
             // A fan beside the live board takes its turn in the ring.
             .Concat(Fan is { Held: false, Mode: FanMode.Beside } beside ? [beside] : Array.Empty<Control>())
             .Concat(_pin.Visible ? [_pin] : Array.Empty<Control>())
+            .Concat(_log.AnswersButton.IsVisibleInTree() ? [_log.AnswersButton] : Array.Empty<Control>())
             .Concat(Cluster.TabOrder)
             .ToList();
         // #29: focus can rest on a control outside the ring (a button turned disabled under it, a
@@ -550,7 +551,8 @@ public partial class Match : Control
             var entry = ability is Guid a ? Vm.View.Stack.FirstOrDefault(s => s.AbilityId == a) : null;
             OnBoardHover(entry != null ? Board.NodeOf(entry.Id) : null);
         };
-        // Under the log, which gives it the room: five plates fill the left column, and a row in the
+        _log.AnswersPressed += OpenAnswers;
+                // Under the log, which gives it the room: five plates fill the left column, and a row in the
         // cluster would push its heading into the stack's card.
         _pin = Button("Pin board (P)", V.ChipSmall, TogglePin);
         _pin.Visible = false;
@@ -1016,6 +1018,7 @@ public partial class Match : Control
                 ? $"{(v.Stack[0].ControllerId == v.ViewerId ? "You are" : $"{v.OtherName(v.Stack[0].ControllerId) ?? "Another player"} is")} casting {v.Stack[0].Description}"
                 : $"{(v.Stack[0].ControllerId == v.ViewerId ? "Yours" : $"{v.OtherName(v.Stack[0].ControllerId) ?? "Another player"}'s")}: {v.Stack[0].Description}")
               + (v.Stack.Count > 1 ? $"\n{v.Stack.Count - 1} more behind it" : "");
+        _log.Answers = Always.All.Count;
         _log.Render(Vm.Log, v.You.Name, v.Others.Select(p => p.ShortName).ToList());
         Cluster.SetPhase(v.Phase, v.IsYourTurn);
         Cluster.SetRejection(Rejection);
@@ -1416,6 +1419,11 @@ public partial class Match : Control
             TogglePin();
             GetViewport().SetInputAsHandled();
         }
+        else if (key.Keycode == Key.R && !key.CtrlPressed && !key.AltPressed && Always.All.Count > 0)
+        {
+            OpenAnswers();
+            GetViewport().SetInputAsHandled();
+        }
         else if (!key.CtrlPressed && !key.AltPressed && _controller.KeyPressed(key.Keycode))
         {
             GetViewport().SetInputAsHandled();
@@ -1432,6 +1440,15 @@ public partial class Match : Control
             else _controller.Cancel();
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    /// <summary>"Always choose this": the answers given for you; per match, never saved.</summary>
+    public AlwaysChoose Always { get; } = new();
+
+    private void OpenAnswers()
+    {
+        if (ModalShells().Any()) return;
+        ModalLayer.AddChild(new RememberedAnswersModal(Always, () => _log.Answers = Always.All.Count));
     }
 
     /// <summary>F6 (#150): yield until my next turn; per match, never saved.</summary>
