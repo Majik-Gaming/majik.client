@@ -108,6 +108,19 @@ public static class HandFanLayout
         }
         return result;
     }
+
+    /// <summary>The fan while a prompt picks cards in the hand: every card keeps its place whatever
+    /// is picked or under the pointer, so each click takes exactly the card pointed at. No card is
+    /// raised or enlarged by hover (the floating preview shows it); a picked card only moves straight
+    /// up by <see cref="LiftPlayable"/>, and draw order stays left to right.</summary>
+    public static IReadOnlyList<Placement> ArrangePicking(IReadOnlyList<bool> picked, Box region,
+        float cardWidth, float cardHeight, float? visibleBottom = null)
+    {
+        ArgumentNullException.ThrowIfNull(picked);
+        return Arrange(picked.Count, region, cardWidth, cardHeight, visibleBottom: visibleBottom)
+            .Select((p, i) => picked[i] ? p with { Rect = p.Rect with { Y = p.Rect.Y - LiftPlayable } } : p)
+            .ToList();
+    }
 }
 
 /// <summary>The stack as a column of cards at the right, top object first and frontmost;

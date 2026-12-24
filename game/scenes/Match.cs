@@ -1227,6 +1227,10 @@ public partial class Match : Control
             yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
         // Beside a split pile the anchor is twice as wide: the preview must not end up on your plate.
         if (IsSplitPile(_preview.Beside)) yield return YourPlate.GetGlobalRect();
+        // Picking in the hand: above the whole fan.
+        if (_preview.Beside is CardNode { Zone: BoardZone.Hand })
+            foreach (var card in Board.PickingHand)
+                yield return AnchorRect(card);
     }
 
     private bool IsSplitPile(Control? c) =>

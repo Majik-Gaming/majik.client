@@ -343,6 +343,14 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
+        if (Majik.Client.Session.Scripting.LargeHandPosition.Is(position))
+        {
+            var (session, options) = Majik.Client.Session.Scripting.LargeHandPosition.Start(position!, seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the {position} position, seed {seed}");
+            return Ok();
+        }
         if (position is "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose")
         {
             var (session, options) = position switch
@@ -600,6 +608,14 @@ public partial class ScenarioHost : Node
             o["rejectionShown"] = m.Rejection;
             o["modalOpen"] = m.ModalLayer.GetChildCount() > 0;
         o["preview"] = m.PreviewName;
+            // Where it is drawn, in the window's pixels like the nodes' rects: x, y, width, height.
+            if (m.PreviewShown is { } shown)
+            {
+                var to = GetTree().Root.GetFinalTransform();
+                var a = to * shown.Overlay.Position;
+                var size = to * shown.Overlay.End - a;
+                o["previewRect"] = new JsonArray(a.X, a.Y, size.X, size.Y);
+            }
         }
         o["focus"] = GetViewport().GuiGetFocusOwner()?.GetPath().ToString();
         return o;
@@ -931,8 +947,13 @@ public partial class ScenarioHost : Node
         return null;
     }
 
+    // With "x" and "y" (fractions of the control) the pointer travels there in small moves, as a
+    // hand does, and what is under it stays for click-again.
+    private const int TravelSteps = 8;
+
     private JsonObject? Hover(Op op)
     {
+        if ((float?)op.Req["x"] is { } x) return Travel(op, x, (float?)op.Req["y"] ?? 0.5f);
         if (op.Stage == 0)
         {
             var (node, control) = Resolve(op.Req);
@@ -947,6 +968,26 @@ public partial class ScenarioHost : Node
         }
         return op.Frames >= 3 ? Ok() : null;
     }
+    private JsonObject? Travel(Op op, float x, float y)
+    {
+        if (op.Stage == 0)
+        {
+            var (node, control) = Resolve(op.Req);
+            op.At = UiInput.PointInWindow(control, new Vector2(x, y), out _);
+            op.Node = node;
+            op.Stage = 1;
+            Remember(_actions, $"point at \"{node.Name}\" ({x:0.00}, {y:0.00})");
+        }
+        if (op.Stage <= TravelSteps)
+        {
+            var from = _clickedAt == Vector2.Zero ? op.At : _clickedAt;
+            UiInput.Move(from.Lerp(op.At, (float)op.Stage / TravelSteps));
+            if (op.Stage++ == TravelSteps) { _clickedAt = op.At; op.Frames = 0; }
+            return null;
+        }
+        return op.Frames >= 3 ? Ok() : null;
+    }
+
 
     private static readonly Dictionary<string, Key> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
