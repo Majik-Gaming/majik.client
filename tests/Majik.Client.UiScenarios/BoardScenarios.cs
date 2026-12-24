@@ -40,6 +40,17 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
         app.State.Commands.Should().HaveCount(2);
     }
 
+    // The preview's name label is clipped, so it needs its full height for a second line: the audit
+    // reports a name bar that draws fewer lines than it has.
+    [UiScenarioFact]
+    public void APreviewedName_OnTwoLines_IsShownWhole()
+    {
+        using var app = Launch(On("55e-creature-planeswalker-your-turn"));
+        app.Board.Card("Kaito, Bane of Nightmares").Hover();
+        app.State.Preview.Should().Be("Kaito, Bane of Nightmares");
+        app.Layout.ShouldBeClean();
+    }
+
     [UiScenarioFact]
     public void Targets_ACreature_ThenThePlayer()
     {

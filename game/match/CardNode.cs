@@ -735,6 +735,7 @@ public partial class CardNode : Control
     }
 
     private int _nameSize = 13;
+    public string Probe() => $"lines={_name.GetLineCount()} visible={_name.GetVisibleLineCount()} size={_name.Size} bar={_nameBar.Size.Y} font={_name.GetThemeFontSize("font_size")} frame={FrameHeight} text={_text.GetLineCount()}/{_text.GetVisibleLineCount()}";
     private float _fittedNameWidth = -1;
 
     // The name fits its bar: one line, shrinking a little; else two lines (the bar grows to hold
@@ -762,7 +763,10 @@ public partial class CardNode : Control
         // (seen at 1920x1080, "Dragon's / Rage / Channeler"); shrink until it holds the lines.
         while (_name.Size.X > 1 && _name.GetLineCount() > lines && size > 8)
             _name.AddThemeFontSizeOverride("font_size", --size);
-        var minimum = new Vector2(0, Mathf.Ceil(lines * font.GetHeight(size)));
+        // The preview's label is clipped (SetFace), so its height is this one alone: it needs the line
+        // spacing too, or the label draws only the first of two lines.
+        var spacing = _preview ? (lines - 1) * _name.GetThemeConstant("line_spacing") : 0;
+        var minimum = new Vector2(0, Mathf.Ceil(lines * font.GetHeight(size) + spacing));
         var changed = oldSize != size || _name.CustomMinimumSize != minimum;
         if (changed) MarkFaceDirty();
         _name.CustomMinimumSize = minimum;
