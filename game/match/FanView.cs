@@ -113,6 +113,9 @@ public partial class FanView : Control
     private FanLayout? _layout;
     private FanPick? _pick;
     private bool _pointerOnArc;
+    // The focus is the pointer's: it is read again where the pointer rests once the cards change.
+    private bool _pointerHolds;
+    private Vector2 _pointer;
     private bool _closing;
     private double _closingFor;
 
@@ -311,6 +314,7 @@ public partial class FanView : Control
         _hint.Size = new Vector2(Size.X, 0);
         FitGlass();
         PlaceLabels(groups);
+        if (_pointerHolds) _pick!.PointAt(Under(_pointer));
         Arrange(Tokens.FanFlightSeconds, stagger: true);
     }
 
@@ -365,7 +369,7 @@ public partial class FanView : Control
     private void Arrange(double seconds, bool stagger = false)
     {
         if (_layout == null || _pick == null) return;
-        var placed = _layout.Place(_pick.Focus, _pick.Risen, _pick.ChosenIndices);
+        var placed = _layout.Place(_pick.FocusedIndex, _pick.Risen, _pick.ChosenIndices);
         var step = _slots.Count == 0 ? 0 : Math.Min(Tokens.FanStaggerSeconds, Tokens.FanStaggerTotalSeconds / _slots.Count);
         for (var i = 0; i < _slots.Count; i++)
         {
@@ -559,7 +563,7 @@ public partial class FanView : Control
 
     /// <summary>Beside the board only the cards take the mouse: everything else passes to the table.</summary>
     public override bool _HasPoint(Vector2 point) =>
-        Mode != FanMode.Beside ? new Rect2(Vector2.Zero, Size).HasPoint(point) : Active && CardAt(point) != null;
+        Mode != FanMode.Beside ? new Rect2(Vector2.Zero, Size).HasPoint(point) : Active && (Under(point) != null || DrawnAt(point) != null);
 
     public override void _Input(InputEvent e)
     {
@@ -572,7 +576,7 @@ public partial class FanView : Control
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel:
                 // Beside the board the wheel is the fan's only over the arc.
-                if (beside && _layout!.FocusAt(wheel.Position.X - GetGlobalRect().Position.X, wheel.Position.Y - GetGlobalRect().Position.Y) == null) break;
+                if (beside && Under(wheel.Position - GetGlobalRect().Position) == null) break;
                 Step(wheel.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
                 GetViewport().SetInputAsHandled();
                 break;
@@ -589,11 +593,14 @@ public partial class FanView : Control
         if (!Active) return;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
         {
-            if (CardAt(click.Position) is int i)
+            // A press the pointer did not travel to (a touch) is read where it landed, as a move is.
+            if (click.Position.DistanceSquaredTo(_pointer) > 1) PointerAt(click.Position);
+            var under = Under(click.Position);
+            if (_pick!.Taken(under) is int i)
             {
-                if (_pick!.Click(i)) OnSelected(i);
+                if (_pick.Click(i)) OnSelected(i);
             }
-            else if (Mode == FanMode.Browse) ClickedAway?.Invoke();
+            else if (Mode == FanMode.Browse && DrawnAt(click.Position) == null) ClickedAway?.Invoke();
             AcceptEvent();
         }
         else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
@@ -612,23 +619,28 @@ public partial class FanView : Control
 
     private void PointerAt(Vector2 local)
     {
-        var focus = _layout!.FocusAt(local.X, local.Y);
+        _pointer = local;
+        var under = Under(local);
         // Only the pointer leaving the arc clears the focus; moving elsewhere keeps a keyboard step.
-        if (focus == null && !_pointerOnArc) return;
-        _pointerOnArc = focus != null;
-        _pick!.PointAt(focus);
+        if (under == null && !_pointerOnArc) return;
+        _pointerOnArc = _pointerHolds = under != null;
+        _pick!.PointAt(under);
         Arrange(Tokens.FanTrackSeconds);
     }
 
     private void Step(int delta)
     {
         _pick!.Step(delta);
+        _pointerHolds = false;
         GrabFocus();
         Arrange(Tokens.FanTrackSeconds);
     }
 
+    // The card the pointer means at a point of the fan, wherever the cards are now.
+    private int? Under(Vector2 local) => _layout!.CardUnder(local.X, local.Y, _pick!.Risen, _pick.ChosenIndices);
+
     // The card drawn on top at a point of the fan, from where the cards are now.
-    private int? CardAt(Vector2 local)
+    private int? DrawnAt(Vector2 local)
     {
         var placed = _slots.Select(s =>
         {
@@ -687,16 +699,28 @@ public partial class FanView : Control
         : null;
 
     /// <summary>The point (global) that brings the magnifier to the card and lies on it then.</summary>
-    public Vector2? PointFor(Guid id)
+    public Vector2? PointFor(Guid id, float up = 0.8f)
     {
         var i = _slots.FindIndex(s => s.Id == id);
         if (i < 0 || _layout == null) return null;
-        var (x, y) = _layout.AnchorOf(i);
+        var (x, y) = _layout.AnchorOf(i, up);
         return GetGlobalRect().Position + new Vector2(x, y);
     }
 
+    /// <summary>What the fan answers where the pointer rests (scenario state): the card the preview
+    /// shows, the one drawn largest under the magnifier, the one drawn on top there, the one a click
+    /// takes, and the one chosen last.</summary>
+    public (Guid? Previewed, Guid? Magnified, Guid? Drawn, Guid? Taken, Guid? Selected) Answers()
+    {
+        Guid? At(int? i) => i is int at ? _slots[at].Id : null;
+        var widest = _slots.Count == 0 ? null : _slots.MaxBy(s => s.Now.W);
+        return (_preview.Visible ? At(_pick?.FocusedIndex) : null,
+            widest != null && widest.Now.W > widest.Node.Size.X * 1.01f ? widest.Id : null,
+            At(_layout == null ? null : DrawnAt(_pointer)), IdAt(GetGlobalRect().Position + _pointer), _pick?.Selected);
+    }
+
     /// <summary>The card a click at <paramref name="global"/> would take, or null.</summary>
-    public Guid? IdAt(Vector2 global) => CardAt(global - GetGlobalRect().Position) is int i ? _slots[i].Id : null;
+    public Guid? IdAt(Vector2 global) => _layout != null && _pick?.Taken(Under(global - GetGlobalRect().Position)) is int i ? _slots[i].Id : null;
 
     /// <summary>How many arrow steps from the focused card to <paramref name="id"/> (0 = focused;
     /// null = nothing focused yet, step once).</summary>

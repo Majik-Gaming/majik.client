@@ -359,6 +359,26 @@ public sealed class ClientApp : IDisposable
         Call("hand-points", new JsonObject { ["across"] = across, ["down"] = down })["points"]!.AsArray()
             .Select(p => new HandPoint(Guid.Parse((string)p!["id"]!), (string)p["name"]!, (float)p["x"]!, (float)p["y"]!)).ToList();
 
+    /// <summary>Per card of the open fan, left to right, the window point "up" its resting place on
+    /// the arc (a share of its height).</summary>
+    public IReadOnlyList<FanPoint> FanPoints(float up) =>
+        Call("fan-points", new JsonObject { ["up"] = up })["points"]!.AsArray()
+            .Select(p => new FanPoint(Guid.Parse((string)p!["id"]!), (string)p["name"]!, (float)p["x"]!, (float)p["y"]!, (bool)p["choosable"]!)).ToList();
+
+    /// <summary>Motion on, the cards all but stopped where they are (false: motion off again).</summary>
+    public void SlowMotion(bool on) => Act("slow-motion", null, new JsonObject { ["on"] = on });
+
+    /// <summary>A click at a window point the pointer did not travel to (a touch).</summary>
+    public void Tap(float x, float y) => Act("click-again", null, new JsonObject { ["at"] = new JsonArray(x, y) });
+
+    /// <summary>What the open fan answers where the pointer rests.</summary>
+    public FanAnswers FanAnswers()
+    {
+        var o = FanState;
+        Guid? Id(string key) => o[key] is { } v ? Guid.Parse((string)v!) : null;
+        return new FanAnswers(Id("previewed"), Id("magnified"), Id("drawn"), Id("taken"), Id("selected"));
+    }
+
     /// <summary>The pointer travels to a window point and rests there.</summary>
     public void PointerTo(float x, float y) => Act("hover", null, new JsonObject { ["at"] = new JsonArray(x, y) });
 
@@ -431,6 +451,13 @@ public sealed class GameState(JsonObject o)
 
     public override string ToString() => $"{Screen} turn {Turn} {PromptKind}: {PromptText}";
 }
+
+/// <summary>A point of a fan card to aim the pointer at, in window pixels.</summary>
+public sealed record FanPoint(Guid Id, string Name, float X, float Y, bool Choosable);
+
+/// <summary>What a fan answers for one pointer position: the card previewed, the one drawn largest,
+/// the one drawn on top under the pointer, the one a click takes, and the one chosen last.</summary>
+public sealed record FanAnswers(Guid? Previewed, Guid? Magnified, Guid? Drawn, Guid? Taken, Guid? Selected);
 
 /// <summary>A point of a hand card to aim the pointer at, in window pixels.</summary>
 public sealed record HandPoint(Guid Id, string Name, float X, float Y);

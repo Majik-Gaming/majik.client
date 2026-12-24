@@ -41,12 +41,13 @@ public sealed record FanGeometry(float CentreX, float CentreY, float Radius, flo
     /// <summary>How far a choosable card rises out of the arc.</summary>
     public float RiseLift => 30 * Unit;
 
-    public float FocusLift => 22 * Unit;
-
     public float SelectLift => 14 * Unit;
 
-    /// <summary>The farthest a card reaches above the arc: a choosable, focused, selected one.</summary>
-    public float Reach => RiseLift + FocusLift + SelectLift + CardHeight * FocusScale;
+    // Kept clear above a focused card, over what it needs.
+    private float Headroom => 22 * Unit;
+
+    /// <summary>The room a fan keeps above the arc: for a choosable, focused, selected card.</summary>
+    public float Reach => RiseLift + SelectLift + CardHeight * FocusScale + Headroom;
 
     /// <summary>A smaller, flatter fan along the foot of <paramref name="area"/> (the centre column),
     /// for a pick that also offers things on the board (#153): no header or buttons of its own (the
@@ -97,10 +98,11 @@ public sealed record FanGeometry(float CentreX, float CentreY, float Radius, flo
 
 /// <summary>
 /// The zone fan (#166, design 2026-12-06): N cards in order, left to right, along an arc across the
-/// table. A Gaussian magnifier around a fractional focus index gives the cards near it more of the
-/// arc, lifts them and grows them to <see cref="FanGeometry.FocusScale"/>; the rest compress. The
-/// magnifier is anchored: the focused card stays at its resting place along the arc, so the card the
-/// pointer focused is the card under the pointer. Godot-free: <c>game/match/FanView</c> draws it.
+/// table. A Gaussian magnifier around the focused card gives the cards near it more of the arc and
+/// grows them, from their feet, up to <see cref="FanGeometry.FocusScale"/>; the rest compress. The
+/// magnifier is anchored: the focused card stays at its resting place along the arc and only grows
+/// over the ground it already covers, so the card the pointer means (<see cref="CardUnder"/>) is
+/// the card drawn under it. Godot-free: <c>game/match/FanView</c> draws it.
 /// </summary>
 public sealed class FanLayout
 {
@@ -159,14 +161,6 @@ public sealed class FanLayout
 
     private double Rest(int i) => _start[i] + _step / 2;
 
-    // The resting place of a fractional index.
-    private double RestAt(double focus)
-    {
-        var i = Math.Clamp((int)Math.Floor(focus), 0, Count - 1);
-        var next = Math.Min(i + 1, Count - 1);
-        return Rest(i) + (Rest(next) - Rest(i)) * Math.Clamp(focus - i, 0, 1);
-    }
-
     /// <summary>Where a group's label goes: the middle of its top edge, upright, over the foot of
     /// the middle of its cards at rest (their names are at the top; under the arc the labels of the
     /// end groups would run into the buttons). An end group's label, low on the arc, stops above the
@@ -188,44 +182,50 @@ public sealed class FanLayout
     // A group label's height: its foot sits on the arc, where its cards stand.
     private const float LabelHeight = 22;
 
-    /// <summary>Where every card goes: <paramref name="focus"/> the fractional index under the
-    /// magnifier (null = none), <paramref name="risen"/> the cards lifted out of the arc,
-    /// <paramref name="selected"/> the chosen ones (lifted further, over their neighbours).</summary>
-    public IReadOnlyList<Placement> Place(double? focus, IReadOnlySet<int> risen, IReadOnlySet<int>? selected)
+    /// <summary>Where every card goes: <paramref name="focus"/> the card under the magnifier (null =
+    /// none), <paramref name="risen"/> the cards lifted out of the arc, <paramref name="selected"/>
+    /// the chosen ones (lifted further, over their neighbours).</summary>
+    public IReadOnlyList<Placement> Place(int? focus, IReadOnlySet<int> risen, IReadOnlySet<int>? selected)
     {
         ArgumentNullException.ThrowIfNull(risen);
         var placed = new Placement[Count];
         if (Count == 0) return placed;
-        double? f = focus is double v ? Math.Clamp(v, 0, Count - 1) : null;
+        int? f = focus is int v ? Math.Clamp(v, 0, Count - 1) : null;
         var mids = Magnified(f);
-        var g = Geometry;
         for (var i = 0; i < Count; i++)
         {
-            var near = f is double at ? Math.Exp(-Math.Pow((i - at) / ScaleSigma, 2)) : 0;
-            var angle = (mids[i] - _total / 2) / g.Radius;
-            var scale = 1 + (FanGeometry.FocusScale - 1) * near;
-            var chosen = selected?.Contains(i) == true;
-            var lift = (risen.Contains(i) ? g.RiseLift : 0) + near * g.FocusLift + (chosen ? g.SelectLift : 0);
-            var (width, height) = (g.CardWidth * scale, g.CardHeight * scale);
-            // Up the card from the arc: its lift, then half its height to the centre.
-            var radius = g.Radius + lift + height / 2;
-            var x = g.CentreX + radius * Math.Sin(angle);
-            var y = g.CentreY - radius * Math.Cos(angle);
-            // The focused card is always on top (what the pointer chose is what it clicks); a
-            // chosen one is over its neighbours.
-            var z = i + (int)Math.Round(near * 100) + (chosen ? 20 : 0);
-            placed[i] = new Placement(new Box((float)(x - width / 2), (float)(y - height / 2), (float)width, (float)height),
-                (float)(angle * 180 / Math.PI), z);
+            var near = f is int at ? Math.Exp(-Math.Pow((i - at) / ScaleSigma, 2)) : 0;
+            placed[i] = Stand(i, mids[i], near, risen.Contains(i), selected?.Contains(i) == true);
         }
         return placed;
     }
 
+    // One card, its middle "mid" along the arc, "near" the focus from 0 to 1.
+    private Placement Stand(int i, double mid, double near, bool risen, bool chosen)
+    {
+        var g = Geometry;
+        var angle = (mid - _total / 2) / g.Radius;
+        var scale = 1 + (FanGeometry.FocusScale - 1) * near;
+        // The magnifier never lifts a card: one that left the arc would leave the pointer behind.
+        var lift = (risen ? g.RiseLift : 0) + (chosen ? g.SelectLift : 0);
+        var (width, height) = (g.CardWidth * scale, g.CardHeight * scale);
+        // Up the card from the arc: its lift, then half its height to the centre.
+        var radius = g.Radius + lift + height / 2;
+        var x = g.CentreX + radius * Math.Sin(angle);
+        var y = g.CentreY - radius * Math.Cos(angle);
+        // The focused card is always on top (what the pointer chose is what it clicks); a chosen
+        // one is over its neighbours.
+        var z = i + (int)Math.Round(near * 100) + (chosen ? 20 : 0);
+        return new Placement(new Box((float)(x - width / 2), (float)(y - height / 2), (float)width, (float)height),
+            (float)(angle * 180 / Math.PI), z);
+    }
+
     // Each card's middle along the arc under the magnifier. Both sides of the focus are squeezed
     // separately, so the focus keeps its resting place.
-    private double[] Magnified(double? focus)
+    private double[] Magnified(int? focus)
     {
         var mids = new double[Count];
-        if (focus is not double f || _boost <= 0)
+        if (focus is not int f || _boost <= 0)
         {
             for (var i = 0; i < Count; i++) mids[i] = Rest(i);
             return mids;
@@ -241,11 +241,8 @@ public sealed class FanLayout
             width[i] = _step * Weight(i - f, _boost);
             sum += width[i];
         }
-        var floor = (int)Math.Floor(f);
-        var next = Math.Min(floor + 1, Count - 1);
-        var pivot = weighted[floor] + width[floor] / 2;
-        pivot += (weighted[next] + width[next] / 2 - pivot) * (f - floor);
-        var anchor = RestAt(f);
+        var pivot = weighted[f] + width[f] / 2;
+        var anchor = Rest(f);
         for (var i = 0; i < Count; i++)
         {
             var x = weighted[i] + width[i] / 2;
@@ -254,33 +251,35 @@ public sealed class FanLayout
         return mids;
     }
 
-    /// <summary>The fractional index the pointer at (x, y) means, or null away from the arc. By the
-    /// angle alone against the resting places, so the magnifier never feeds back into the focus.</summary>
-    public double? FocusAt(float x, float y)
+    /// <summary>The card the pointer at (x, y) means, or null: of the cards that would cover the
+    /// point once magnified, the one whose resting place is nearest its angle. The one answer for the
+    /// magnifier, the preview and a click. It takes no account of where the cards are now, so the
+    /// magnifier never feeds back into it and a resting pointer keeps its card.</summary>
+    public int? CardUnder(float x, float y, IReadOnlySet<int> risen, IReadOnlySet<int>? selected)
     {
-        if (Count == 0) return null;
+        ArgumentNullException.ThrowIfNull(risen);
         var g = Geometry;
-        double dx = x - g.CentreX, dy = g.CentreY - y;
-        var height = Math.Sqrt(dx * dx + dy * dy) - g.Radius;
-        if (height < -18 || height > g.Reach + 4) return null;
-        var angle = Math.Atan2(dx, dy);
-        var at = angle * g.Radius + _total / 2;
-        var slack = g.CardWidth * 0.8;
-        if (at < -slack || at > _total + slack) return null;
-        if (at <= Rest(0)) return 0;
-        if (at >= Rest(Count - 1)) return Count - 1;
-        var i = 0;
-        while (Rest(i + 1) < at) i++;
-        return i + (at - Rest(i)) / (Rest(i + 1) - Rest(i));
+        var at = Math.Atan2(x - g.CentreX, g.CentreY - y) * g.Radius + _total / 2;
+        int? best = null;
+        var nearest = double.MaxValue;
+        for (var i = 0; i < Count; i++)
+        {
+            var distance = Math.Abs(Rest(i) - at);
+            if (distance < nearest && Covers(Stand(i, Rest(i), 1, risen.Contains(i), selected?.Contains(i) == true), x, y))
+                (best, nearest) = (i, distance);
+        }
+        return best;
     }
 
     /// <summary>The point that focuses card <paramref name="index"/> and lies on it once focused:
     /// where a pointer (or the debug driver) goes to click it.</summary>
-    public (float X, float Y) AnchorOf(int index)
+    /// <param name="index">The card.</param>
+    /// <param name="up">How far up the card from the arc, as a share of its height at rest.</param>
+    public (float X, float Y) AnchorOf(int index, float up = 0.8f)
     {
         var g = Geometry;
         var angle = (Rest(index) - _total / 2) / g.Radius;
-        var radius = g.Radius + g.CardHeight * 0.8;
+        var radius = g.Radius + g.CardHeight * up;
         return ((float)(g.CentreX + radius * Math.Sin(angle)), (float)(g.CentreY - radius * Math.Cos(angle)));
     }
 
@@ -290,15 +289,16 @@ public sealed class FanLayout
         ArgumentNullException.ThrowIfNull(placed);
         int? best = null;
         for (var i = 0; i < placed.Count; i++)
-        {
-            var p = placed[i];
-            var a = -p.RotationDegrees * MathF.PI / 180;
-            float dx = x - p.Rect.CentreX, dy = y - p.Rect.CentreY;
-            var localX = dx * MathF.Cos(a) - dy * MathF.Sin(a);
-            var localY = dx * MathF.Sin(a) + dy * MathF.Cos(a);
-            if (MathF.Abs(localX) > p.Rect.Width / 2 || MathF.Abs(localY) > p.Rect.Height / 2) continue;
-            if (best is not int b || p.Z >= placed[b].Z) best = i;
-        }
+            if (Covers(placed[i], x, y) && (best is not int b || placed[i].Z >= placed[b].Z)) best = i;
         return best;
+    }
+
+    private static bool Covers(Placement p, float x, float y)
+    {
+        var a = -p.RotationDegrees * MathF.PI / 180;
+        float dx = x - p.Rect.CentreX, dy = y - p.Rect.CentreY;
+        var localX = dx * MathF.Cos(a) - dy * MathF.Sin(a);
+        var localY = dx * MathF.Sin(a) + dy * MathF.Cos(a);
+        return MathF.Abs(localX) <= p.Rect.Width / 2 && MathF.Abs(localY) <= p.Rect.Height / 2;
     }
 }
