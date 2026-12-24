@@ -1116,7 +1116,8 @@ public partial class Match : Control
         foreach (var plate in _otherPlates) yield return plate.GetGlobalRect();
         yield return YourPlate.GetGlobalRect();
         if (_previewHint.Visible) yield return _previewHint.GetGlobalRect();
-        if (_stackCaption.Visible) yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
+        // The caption only turns transparent with an empty stack and stays where the last spell was.
+        if (Vm?.View is { Stack.Count: > 0 }) yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
         yield return _log.GetGlobalRect();
         yield return Cluster.GetGlobalRect();
     }
