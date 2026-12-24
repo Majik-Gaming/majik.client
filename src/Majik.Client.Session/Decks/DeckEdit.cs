@@ -116,6 +116,35 @@ public static class DeckEdit
         return line == null ? deck : with with { Commanders = [line.Name] };
     }
 
+    /// <summary>Make the card one of two commanders (CR 702.124): beside the one the deck has, or in
+    /// place of <paramref name="replacing"/>, which stays in the deck as a card. Added to the deck as
+    /// <see cref="SetCommander"/> adds one. Whether the two may be a pair is the engine's check.</summary>
+    public static SavedDeck SetSecondCommander(SavedDeck deck, string name, string? replacing = null)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (deck.Commanders.Any(c => Same(c, name)) && Copies(deck, name) > 0) return deck;
+        var kept = deck.Commanders.Where(c => replacing == null || !Same(c, replacing)).ToList();
+        // Never more than two (CR 702.124g).
+        if (kept.Count != 1) return deck;
+        var with = SetCommander(deck with { Commanders = [] }, name);
+        if (with.Commanders is not [var line]) return deck;
+        var at = replacing == null ? -1 : deck.Commanders.ToList().FindIndex(c => Same(c, replacing));
+        return with with { Commanders = at == 0 ? [line, kept[0]] : [kept[0], line] };
+    }
+
+    /// <summary>The one card outside the deck (CR 702.139, 903.11a): put there, or in place of the
+    /// one card there. A sideboard holding more than one card (a pasted list) is not dropped: the
+    /// deck stays as it is.</summary>
+    public static SavedDeck SetCompanion(SavedDeck deck, string name)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (deck.Sideboard.Count > 1 || deck.Sideboard is [{ Count: > 1 }]) return deck;
+        if (deck.Sideboard is [var only] && Same(only.Name, name)) return deck;
+        return deck with { Sideboard = [new DeckListLine(1, name)] };
+    }
+
     /// <summary>No commander; the card stays in the deck.</summary>
     public static SavedDeck ClearCommander(SavedDeck deck)
     {

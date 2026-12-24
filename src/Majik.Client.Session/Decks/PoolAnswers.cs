@@ -31,6 +31,13 @@ public sealed class PoolAnswers
 
     public static PoolAnswers Shared => Process.Value;
 
+    private static IReadOnlyList<DeckProblem> RealCheck(IReadOnlyList<DeckListEntry> main, IReadOnlyList<DeckListEntry> outside) =>
+        DeckValidator.Check(main, outside, MatchFormat.Commander.Engine, CardPool.Value);
+
+    // A card with a legendary face: the only ones asked about as a second commander.
+    private static bool RealLegendary(string name) =>
+        CardPool.Value.GetByName(name)?.TypeLine?.Contains("Legendary", StringComparison.Ordinal) == true;
+
     private readonly Func<IReadOnlyList<string>> _pool;
     private readonly Func<IReadOnlyList<string>, int, IReadOnlyList<UnsupportedCard>> _refused;
     private readonly Lazy<IReadOnlyList<string>> _named;
@@ -38,14 +45,22 @@ public sealed class PoolAnswers
     private readonly Dictionary<int, Table> _tables = new();
     private readonly Dictionary<string, Task<IReadOnlyDictionary<string, string>>> _notAllowed =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Task<IReadOnlySet<string>>> _partners = new(StringComparer.OrdinalIgnoreCase);
+    private Task<IReadOnlySet<string>>? _companions;
+    private readonly Func<IReadOnlyList<DeckListEntry>, IReadOnlyList<DeckListEntry>, IReadOnlyList<DeckProblem>> _check;
+    private readonly Func<string, bool> _legendary;
 
     /// <param name="pool">Every card name.</param>
     /// <param name="refusedByName">What the name alone says a game refuses.</param>
     /// <param name="refusedIn">What a game of that many seats refuses of these names
     /// (<see cref="DeckSupport.Unsupported"/>, which keeps the answers).</param>
     internal PoolAnswers(Func<IReadOnlyList<string>> pool, Func<string, bool> refusedByName,
-        Func<IReadOnlyList<string>, int, IReadOnlyList<UnsupportedCard>> refusedIn)
+        Func<IReadOnlyList<string>, int, IReadOnlyList<UnsupportedCard>> refusedIn,
+        Func<IReadOnlyList<DeckListEntry>, IReadOnlyList<DeckListEntry>, IReadOnlyList<DeckProblem>>? check = null,
+        Func<string, bool>? legendary = null)
     {
+        _check = check ?? RealCheck;
+        _legendary = legendary ?? RealLegendary;
         _pool = pool;
         _refused = refusedIn;
         _named = new(() => _pool().Where(n => !refusedByName(n)).ToList(), LazyThreadSafetyMode.PublicationOnly);
@@ -144,13 +159,58 @@ public sealed class PoolAnswers
         return not;
     }
 
+    /// <summary>The legendary cards the engine takes as a second commander beside this one: one deck
+    /// check of the two marked cards each, and a card fits when nothing is said against the two
+    /// (CR 702.124; the colours of the pair then count together, so they are not a reason here).
+    /// Kept per commander. A cancelled look is forgotten and asked again.</summary>
+    public Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commander);
+        lock (_gate)
+        {
+            if (_partners.TryGetValue(commander, out var known) && !known.IsFaulted && !known.IsCanceled) return known;
+            // Of a commander the engine does not know, its check says nothing about the pair.
+            return _partners[commander] = Below(() => _check([new(commander, 1, true)], [])
+                .Any(p => p.Kind == DeckProblemKind.UnknownCard)
+                ? new HashSet<string>()
+                : Among(_legendary, name => !_check([new(commander, 1, true), new(name, 1, true)], [])
+                    // InvalidEntry, TooManyCopies: the same card twice, under one name or two.
+                    .Any(p => p.Kind is DeckProblemKind.Commander or DeckProblemKind.PartnerPair
+                        or DeckProblemKind.InvalidEntry or DeckProblemKind.TooManyCopies), cancel), cancel);
+        }
+    }
+
+    /// <summary>The cards that may be the one card outside a Commander deck: those the engine gives
+    /// no <c>Sideboard</c> problem when set there (CR 702.139, 903.11a). Kept for the process.</summary>
+    public Task<IReadOnlySet<string>> Companions(CancellationToken cancel = default)
+    {
+        lock (_gate)
+        {
+            if (_companions is { IsFaulted: false, IsCanceled: false } known) return known;
+            return _companions = Below(() => Among(_ => true, name => !_check([], [new(name, 1)])
+                .Any(p => p.Kind == DeckProblemKind.Sideboard), cancel), cancel);
+        }
+    }
+
+    private IReadOnlySet<string> Among(Func<string, bool> asked, Func<string, bool> fits, CancellationToken cancel)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in _pool())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (asked(name) && fits(name)) found.Add(name);
+        }
+        return found;
+    }
+
     // A thread of its own, so that a long check holds no pool thread and yields to the game.
-    private static Task<T> Below<T>(Func<T> work)
+    private static Task<T> Below<T>(Func<T> work, CancellationToken cancel = default)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         new Thread(() =>
         {
             try { done.SetResult(work()); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { done.SetCanceled(cancel); }
             catch (Exception ex)
             {
                 done.SetException(ex);

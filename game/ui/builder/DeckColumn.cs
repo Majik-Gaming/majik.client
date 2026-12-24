@@ -23,11 +23,22 @@ public partial class DeckColumn : VBoxContainer
     private readonly Label _none = Label("", V.Sub, HorizontalAlignment.Center, wrap: true);
     private readonly Dictionary<(string Section, string Name, bool Sideboard, bool Commander), Row> _rows = new();
     private readonly Dictionary<string, Header> _titles = new();
+    private readonly Button _second, _addCompanion;
+    private readonly VBoxContainer _companionSlot = new();
     private DeckBuilderModel _model = null!;
     private Control? _reveal;
     private int _revealIn;
 
-    public event Action? ChangeCommander;
+    /// <summary>A commander's row is clicked: another card is wanted there.</summary>
+    public event Action<string>? ChangeCommander;
+
+    public event Action? AddSecondCommander;
+
+    /// <summary>The companion slot, empty or filled, is clicked.</summary>
+    public event Action? ChooseCompanion;
+
+    /// <summary>The buttons of the slots that can be filled, in order.</summary>
+    public IReadOnlyList<Control> Slots => new Control[] { _second, _addCompanion }.Where(b => b.IsVisibleInTree()).ToList();
 
     public event Action<string?>? Pointed;
 
@@ -47,6 +58,14 @@ public partial class DeckColumn : VBoxContainer
         _scroll.AddChild(Margin(_list, 6, 4, 10, 4).Expand());
         _hint.Text = BuilderCopy.DeckHint;
         _hint.ClipText = true;
+        _second = UiKit.Button(BuilderCopy.AddSecondCommander, V.Secondary, () => AddSecondCommander?.Invoke(), 36);
+        _addCompanion = UiKit.Button(BuilderCopy.AddCompanion, V.Secondary, () => ChooseCompanion?.Invoke(), 36);
+        _second.SizeFlagsHorizontal = _addCompanion.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _companionSlot.AddThemeConstantOverride("separation", 2);
+        _companionSlot.AddChild(Label(BuilderCopy.Companion, V.Eyebrow));
+        _companionSlot.AddChild(_addCompanion);
+        _list.AddChild(_second);
+        _list.AddChild(_companionSlot);
         var frame = Panel(V.Well, _scroll).Expand(true, true);
         AddChild(frame);
         var foot = HBox(12, _count, _hint);
@@ -116,7 +135,7 @@ public partial class DeckColumn : VBoxContainer
                 var key = (KeyOf(section), line.Name, line.Sideboard, line.Commander);
                 if (!_rows.TryGetValue(key, out var row))
                 {
-                    row = _rows[key] = new Row(this, line, section.Why != null);
+                    row = _rows[key] = new Row(this, line, section.Why != null, section.Title == BuilderCopy.Companion);
                     _list.AddChild(row);
                 }
                 if (line.Count > row.Copies) grown.Add(row);
@@ -124,6 +143,12 @@ public partial class DeckColumn : VBoxContainer
                 _list.MoveChild(row, index++);
             }
         }
+        // Under the commander's row, the button for a second; last, the empty companion slot.
+        _second.Visible = _model.CanAddSecond;
+        var under = _list.GetChildren().OfType<Row>().LastOrDefault(r => r.Commander)?.GetIndex() + 1 ?? 0;
+        _list.MoveChild(_second, under > _second.GetIndex() ? under - 1 : under);
+        _companionSlot.Visible = _model.CanAddCompanion;
+        _list.MoveChild(_companionSlot, _list.GetChildCount() - 1);
         if (had && grown is [var added]) (_reveal, _revealIn) = (added, 2);
         if (_none.GetParent() == null) _list.AddChild(_none);
         _none.Text = sections.Count == 0 ? BuilderCopy.ChooseCommander : "";
@@ -200,21 +225,24 @@ public partial class DeckColumn : VBoxContainer
 
         public int Copies => _copies;
 
+        public bool Commander { get; }
+
         public Control Stop => (Control?)_box ?? _name!;
 
         /// <summary>The count box holds something not entered.</summary>
         public bool Typed => _box != null && _box.Text != _box.GetMeta("shown", "").AsString();
 
-        public Row(DeckColumn column, DeckRow card_, bool fix)
+        public Row(DeckColumn column, DeckRow card_, bool fix, bool companion)
         {
             var (card, commander, side) = (card_.Name, card_.Commander, card_.Sideboard);
             (_column, _card, _side, _fix) = (column, card, side, fix);
+            Commander = commander;
             AddThemeConstantOverride("separation", 0);
             var line = new HBoxContainer();
             line.AddThemeConstantOverride("separation", 6);
             if (commander)
             {
-                _name = UiKit.Button(card, V.Chip, () => _column.ChangeCommander?.Invoke(), 40).Expand();
+                _name = UiKit.Button(card, V.Chip, () => _column.ChangeCommander?.Invoke(card), 40).Expand();
                 _name.ClipText = true;
                 _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
                 _name.SetMeta("label", "Commander " + card);
@@ -259,10 +287,11 @@ public partial class DeckColumn : VBoxContainer
                 else if (side)
                 {
                     // A sideboard card has no count box: its name is the row's keyboard stop.
-                    _name = UiKit.Button(card, V.Chip, () => { }, 32).Expand();
+                    _name = UiKit.Button(card, V.Chip, () => { if (companion) _column.ChooseCompanion?.Invoke(); }, 32).Expand();
                     _name.ClipText = true;
                     _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-                    _name.SetMeta("label", "Sideboard " + card);
+                    _name.SetMeta("label", (companion ? "Companion " : "Sideboard ") + card);
+                    if (companion) _name.Tip(BuilderCopy.ChangeCommander);
                     _name.GuiInput += Keys;
                     _name.MouseEntered += () => _column.Pointed?.Invoke(card);
                     line.AddChild(_name);

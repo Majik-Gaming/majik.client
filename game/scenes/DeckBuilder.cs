@@ -12,7 +12,7 @@ using V = Majik.Client.Game.Theme.NightglassTheme.V;
 namespace Majik.Client.Game.Scenes;
 
 /// <summary>
-/// The deck builder (Commander, one commander): the cards that work and fit on the left, the deck
+/// The deck builder (Commander: one commander or two, and a companion): the cards that work and fit on the left, the deck
 /// in the middle, the card rested on and the engine's verdict on the right. All of it is
 /// <see cref="DeckBuilderModel"/>'s; this draws it and passes on what the player does. The deck
 /// saves itself, and nothing is lost by leaving or closing the window: a write that fails is said,
@@ -104,7 +104,7 @@ public partial class DeckBuilder : Control
 
         _prompt = Label(BuilderCopy.ChooseCommander, V.Heading);
         _promptHint = Label(BuilderCopy.ChooseCommanderHint, V.Sub, wrap: true);
-        _keep = Button(BuilderCopy.KeepCommander, V.Secondary, () => _model.CancelCommanderChange(), 44);
+        _keep = Button(BuilderCopy.KeepCommander, V.Secondary, () => _model.CancelPick(), 44);
         _chooser = HBox(12, VBox(2, _prompt, _promptHint).Expand(), _keep);
         _search = new LineEdit { ClearButtonEnabled = true, MaxLength = 500 }.MinSize(0, 44).Expand();
         _search.SetMeta("label", "Search cards");
@@ -126,7 +126,7 @@ public partial class DeckBuilder : Control
         _results.SetSources(name => _model.Cards?.Find(name), name => _model.Copies(name), name => _model.RowProblem(name));
         _results.Looked += names => _model.Look(names);
         _results.Chosen += Choose;
-        _results.Removed += name => { if (!_model.ChoosingCommander) _model.RemoveOne(name); };
+        _results.Removed += name => { if (_model.Picking == Picking.Cards) _model.RemoveOne(name); };
         _results.Pointed += name => _model.Point(name);
         _results.BackToSearch += typed =>
         {
@@ -143,12 +143,9 @@ public partial class DeckBuilder : Control
 
         _deck = new DeckColumn().MinSize(Tokens.BuilderDeckWidth, 0);
         _deck.Use(_model);
-        _deck.ChangeCommander += () =>
-        {
-            _model.ChangeCommander();
-            _search.Text = "";
-            _search.GrabFocus();
-        };
+        _deck.ChangeCommander += card => Slot(() => _model.ChangeCommander(card));
+        _deck.AddSecondCommander += () => Slot(_model.AddSecondCommander);
+        _deck.ChooseCompanion += () => Slot(_model.ChooseACompanion);
         _deck.Pointed += name => _model.Point(name);
         _deck.Replace += name =>
         {
@@ -188,17 +185,48 @@ public partial class DeckBuilder : Control
         ResultsState.Loading => BuilderCopy.Loading,
         ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
         _ when _model.Filter.Any => $"{BuilderCopy.NoResults}\n{BuilderCopy.FilteredResultsWhy}",
-        _ => $"{BuilderCopy.NoResults}\n{BuilderCopy.NoResultsBecause(_model.ChoosingCommander, _model.WorksOnly, _model.AllowedOnly)}",
+        _ => $"{BuilderCopy.NoResults}\n{_model.Picking switch
+        {
+            Picking.SecondCommander => BuilderCopy.NoSecondResultsWhy,
+            Picking.Companion => BuilderCopy.NoCompanionResultsWhy,
+            _ => BuilderCopy.NoResultsBecause(_model.ChoosingCommander, _model.WorksOnly, _model.AllowedOnly),
+        }}",
     };
+
+    private string CountOfResults() => _model.Picking switch
+    {
+        Picking.Commander => BuilderCopy.Commanders(_model.Results.Count),
+        Picking.SecondCommander => BuilderCopy.SecondCommanders(_model.Results.Count),
+        Picking.Companion => BuilderCopy.Companions(_model.Results.Count),
+        _ => BuilderCopy.Found(_model.Results.Count),
+    };
+
+    // A slot of the deck column is to be filled: the list turns to its cards.
+    private void Slot(Action pick)
+    {
+        WriteTyped();
+        pick();
+        _search.Text = "";
+        _search.GrabFocus();
+    }
 
     private void Apply()
     {
         _version = _model.Version;
-        var choosing = _model.ChoosingCommander;
+        var picking = _model.Picking;
+        var choosing = picking != Picking.Cards;
         _chooser.Visible = choosing;
-        _keep.Visible = _model.CanKeepCommander;
+        _keep.Visible = _model.CanCancelPick;
+        _keep.Text = picking == Picking.Commander ? BuilderCopy.KeepCommander : BuilderCopy.Cancel;
+        (_prompt.Text, _promptHint.Text, _search.PlaceholderText) = picking switch
+        {
+            Picking.SecondCommander => (BuilderCopy.ChooseSecondCommander, BuilderCopy.SecondBeside(_model.PartnerFor ?? ""),
+                BuilderCopy.SearchSecondCommanders),
+            Picking.Companion => (BuilderCopy.ChooseCompanion, BuilderCopy.CompanionHint, BuilderCopy.SearchCompanions),
+            Picking.Commander => (BuilderCopy.ChooseCommander, BuilderCopy.ChooseCommanderHint, BuilderCopy.SearchCommanders),
+            _ => (_prompt.Text, _promptHint.Text, BuilderCopy.SearchCards),
+        };
         _cardsHint.Text = choosing ? BuilderCopy.CommanderCardsHint : BuilderCopy.CardsHint;
-        _search.PlaceholderText = choosing ? BuilderCopy.SearchCommanders : BuilderCopy.SearchCards;
         _name.Text = _model.Deck.Name.Length > 0 ? _model.Deck.Name : BuilderCopy.NewDeck;
         _name.TooltipText = _name.Text;
         _undo.Disabled = !_model.CanUndo;
@@ -221,8 +249,8 @@ public partial class DeckBuilder : Control
             ResultsState.Loading => BuilderCopy.Loading,
             ResultsState.Failed => BuilderCopy.ChecksStopped(_model.ResultsFailure ?? ""),
             _ when _model.ResultsFailure != null => BuilderCopy.ChecksStopped(_model.ResultsFailure),
-            _ when _model.Confirming => $"{(choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count))} · {BuilderCopy.Confirming}",
-            _ => choosing ? BuilderCopy.Commanders(_model.Results.Count) : BuilderCopy.Found(_model.Results.Count),
+            _ when _model.Confirming => $"{CountOfResults()} · {BuilderCopy.Confirming}",
+            _ => CountOfResults(),
         };
         _found.TooltipText = _found.Text;
         _retryCards.Visible = _model.ResultsFailure != null;
@@ -296,13 +324,21 @@ public partial class DeckBuilder : Control
 
     private void Choose(string name)
     {
-        if (_model.ChoosingCommander)
+        var picking = _model.Picking;
+        if (picking == Picking.Cards)
         {
-            if (!_model.ChooseCommander(name)) return;
-            _search.Text = "";
-            _search.CallDeferred(Control.MethodName.GrabFocus);
+            _model.Add(name);
+            return;
         }
-        else _model.Add(name);
+        var taken = picking switch
+        {
+            Picking.SecondCommander => _model.ChooseSecondCommander(name),
+            Picking.Companion => _model.ChooseCompanion(name),
+            _ => _model.ChooseCommander(name),
+        };
+        if (!taken) return;
+        _search.Text = "";
+        _search.CallDeferred(Control.MethodName.GrabFocus);
     }
 
     // Tab: back, the chooser's button, search, the cards, the deck (one stop), the reasons, Done.
@@ -316,6 +352,7 @@ public partial class DeckBuilder : Control
         ring.AddRange(_filters.Stops(owner));
         ring.AddRange([_retryCards, _results]);
         if (deckStop != null) ring.Add(deckStop);
+        ring.AddRange(_deck.Slots);
         ring.AddRange(_deck.Removers);
         ring.Add(_duplicate);
         ring.Add(_paste);
@@ -341,7 +378,7 @@ public partial class DeckBuilder : Control
         }
         foreach (var stop in stops.Where(s => s != deckStop))
         {
-            stop.FocusNext = stop.GetPathTo(_deck.Removers.Concat([_duplicate, _paste, _copy, _side.Reasons, _side.Done]).First(ring.Contains));
+            stop.FocusNext = stop.GetPathTo(_deck.Slots.Concat(_deck.Removers).Concat([_duplicate, _paste, _copy, _side.Reasons, _side.Done]).First(ring.Contains));
             stop.FocusPrevious = stop.GetPathTo(_results);
         }
     }
@@ -421,7 +458,7 @@ public partial class DeckBuilder : Control
                 _model.Search("");
                 _search.GrabFocus();
             }
-            else if (_model.CanKeepCommander) _model.CancelCommanderChange();
+            else if (_model.CanCancelPick) _model.CancelPick();
             else Leave(ToDeckSelect);
             GetViewport().SetInputAsHandled();
         }

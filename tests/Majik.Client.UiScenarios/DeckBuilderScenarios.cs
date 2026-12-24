@@ -465,6 +465,95 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         Finish(folder);
     }
 
+    private const string Akiri = "Akiri, Line-Slinger", Bruse = "Bruse Tarl, Boorish Herder";
+
+    [UiScenarioFact]
+    public void APairOfCommanders_IsBuiltByMouse_AndBothStartInTheCommandZone_AtFourSeats()
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("4").Click();
+            app.WaitUntilIdle(60);
+            Builder(app);
+            Add(app, Akiri);
+            app.Button("Add a second commander").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("Choose your second commander").And.Contain($"together with {Akiri}");
+            app.Layout.ShouldBeClean();
+            Add(app, Bruse);
+            Screen(app).Should().Contain("2 / 100").And.NotContain("Choose your second commander");
+            app.Layout.ShouldBeClean();
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Count Plains").Click();
+            app.Type("98");
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("Ready to play with 4 players");
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture("builder-pair"));
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+            var game = app.WaitUntilIdle(60);
+            game.Players.Should().Be(4);
+            game.You.Command.Select(c => c.Name).Should().BeEquivalentTo(Akiri, Bruse);
+        }
+        Saved(folder).Should().Contain(Akiri).And.Contain(Bruse);
+        Finish(folder);
+    }
+
+    [UiScenarioFact]
+    public void APairOfCommanders_IsBuiltAndChangedByKeyboard()
+    {
+        var folder = Folder();
+        File.WriteAllText(Path.Combine(folder, "pair.json"),
+            $$"""{"version":1,"name":"Pair","format":"commander","commanders":["{{Akiri}}"],"main":[{"count":1,"name":"{{Akiri}}"},{"count":98,"name":"Plains"}]}""");
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Pair").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+
+            TabTo(app, "Add a second commander");
+            app.Keyboard.Enter();
+            app.WaitUntilIdle(60);
+            // The search box has the focus.
+            app.Type("bruse tarl");
+            app.WaitUntilIdle(60);
+            app.Keyboard.Press("Down").Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100");
+
+            // Enter on one of the two asks for another to go with the other; Escape keeps it.
+            // The deck column is one Tab stop; the arrows move between its rows.
+            TabTo(app, $"Commander {Akiri}");
+            app.Keyboard.Press("Down").Enter();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain($"together with {Akiri}");
+            app.Keyboard.Press("Escape");
+            app.WaitUntilIdle(60);
+            Screen(app).Should().NotContain("Choose your second commander");
+            app.Button($"Commander {Bruse}").Should().Exist();
+        }
+        Saved(folder).Should().Contain(Bruse);
+        Finish(folder);
+    }
+
+    // Tab goes round the screen: the button is one of its stops.
+    private static void TabTo(ClientApp app, string button)
+    {
+        for (var i = 0; i < 60 && !app.Button(button).Node.Focused; i++) app.Keyboard.Tab();
+        app.Button(button).Node.Focused.Should().BeTrue();
+    }
+
     /// <summary>Filters by mouse and keyboard, and a card the engine refuses: found, said why, not
     /// added, taken out of a saved deck, which then plays. Without a renderer (no picture is
     /// compared; the gallery has the layout).</summary>

@@ -14,6 +14,9 @@ public enum ResultsState
     Ready,
 }
 
+/// <summary>What a click on a card of the list does: add it, or fill one of the deck's slots.</summary>
+public enum Picking { Cards, Commander, SecondCommander, Companion }
+
 public enum VerdictState { None, Checking, Ready, NotReady, Failed }
 
 /// <summary>What is said of the deck: a headline and the engine's reasons, unchanged.</summary>
@@ -67,11 +70,25 @@ public sealed class DeckBuilderModel : IDisposable
     private bool _dirty;
     private bool _saveFailed; // since the last change: not tried again by itself
     private DateTimeOffset _editedAt;
-    private bool _changingCommander;
+    private Picking _picking = Picking.Cards;
+    private string? _replacing; // the commander of a pair being changed
+
+    // The engine's answers for the slots, each cancelled when the player moves on.
+    private Task<IReadOnlySet<string>>? _partners;
+    private string? _partnersOf;
+    private CancellationTokenSource? _partnersCancel;
+    private Task<IReadOnlySet<string>>? _companions;
+    private bool _companionsIn; // they name the sideboard's card, so their arrival is a change
+    private Task<IReadOnlyDictionary<string, string>>? _notAllowedByAny; // whoever commands (banned, not legal)
+    private readonly CancellationTokenSource _closed = new();
+    private IReadOnlyDictionary<string, string>? _listExcept; // against the rows of the list shown
 
     private IReadOnlyList<string> _notAllowedFor = [];
     private Task<IReadOnlyDictionary<string, string>>? _notAllowed;
-    private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, bool Commanders, CardFilter? Filter) _asked;
+    private (string Text, IReadOnlySet<string>? Among, IReadOnlyDictionary<string, string>? Except, Picking For, CardFilter? Filter) _asked;
+    private IReadOnlySet<string>? _askedPlayable; // the set Among was made from
+    private IReadOnlySet<string>? _askedSlot;
+    private IReadOnlySet<string>? _slotAmong; // the slot's cards that work, made once for both
     private IReadOnlyList<string> _looked = [];
     private IReadOnlyList<string> _askedReasons = [];
     private int _reasonsIn;
@@ -176,9 +193,24 @@ public sealed class DeckBuilderModel : IDisposable
     /// <summary>The card shown large, or null before any was rested on.</summary>
     public string? Previewed { get; private set; }
 
-    public bool ChoosingCommander => _changingCommander || Deck.Commanders.Count == 0;
+    public Picking Picking => Deck.Commanders.Count == 0 ? Picking.Commander : _picking;
 
-    public bool CanKeepCommander => _changingCommander && Deck.Commanders.Count > 0;
+    public bool ChoosingCommander => Picking == Picking.Commander;
+
+    /// <summary>A card is being chosen for a slot and the choice can be given up.</summary>
+    public bool CanCancelPick => Picking != Picking.Cards && Deck.Commanders.Count > 0;
+
+    /// <summary>The commander a second one is chosen for; null when none is.</summary>
+    public string? PartnerFor => Picking == Picking.SecondCommander
+        ? Deck.Commanders.FirstOrDefault(c => !Same(c, _replacing)) : null;
+
+    /// <summary>The engine takes a card that works beside the one commander.</summary>
+    public bool CanAddSecond { get; private set; }
+
+    /// <summary>The companion slot is empty and the engine takes a card that works there.</summary>
+    public bool CanAddCompanion { get; private set; }
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The index, once built.</summary>
     public CardBrowser? Cards => _engine.Cards.IsCompletedSuccessfully ? _engine.Cards.Result : null;
@@ -239,7 +271,7 @@ public sealed class DeckBuilderModel : IDisposable
             group.Rows.Where(r => r.Sideboard).Select(r => r.Name).ToList());
         if (ReferenceEquals(next, Deck)) return;
         var lost = Deck.Commanders.Except(next.Commanders, StringComparer.OrdinalIgnoreCase).ToList();
-        if (lost.Count > 0) (_changingCommander, Query) = (false, "");
+        if (lost.Count > 0) Reset();
         Change(next);
         Notice = lost.Count > 0 ? BuilderCopy.CommanderRemoved(string.Join(" and ", lost)) : null;
     }
@@ -248,10 +280,11 @@ public sealed class DeckBuilderModel : IDisposable
     /// cards that work and fit. False for a card nothing is known of.</summary>
     public bool FindReplacement(string name)
     {
-        // While a commander is chosen the list holds commanders only.
-        if (ChoosingCommander || Find(name) is not { } card)
+        // While a slot is filled the list holds its cards only.
+        if (Picking != Picking.Cards || Find(name) is not { } card)
         {
-            Say(ChoosingCommander ? BuilderCopy.ChooseCommanderFirst : BuilderCopy.NothingToSearchBy(name));
+            Say(ChoosingCommander ? BuilderCopy.ChooseCommanderFirst
+                : Picking != Picking.Cards ? BuilderCopy.FinishChoosingFirst : BuilderCopy.NothingToSearchBy(name));
             return false;
         }
         Query = "";
@@ -271,28 +304,65 @@ public sealed class DeckBuilderModel : IDisposable
 
     private void Command(string name)
     {
-        _changingCommander = false;
-        Query = "";
+        Reset();
         var next = DeckEdit.SetCommander(Deck, name);
         if (next.Name.Length == 0) next = next with { Name = DeckName.ForCommander(name) };
         Change(next);
         Version++;
     }
 
-    public void ChangeCommander()
+    /// <summary>False when the card does not work, so nothing changed.</summary>
+    public bool ChooseSecondCommander(string name)
     {
-        _changingCommander = true;
-        Query = "";
+        var replacing = _replacing;
+        return IfItWorks(name, () =>
+        {
+            Reset();
+            Change(DeckEdit.SetSecondCommander(Deck, name, replacing));
+            Version++;
+        });
+    }
+
+    /// <summary>False when the card does not work, so nothing changed.</summary>
+    public bool ChooseCompanion(string name) => IfItWorks(name, () =>
+    {
+        Reset();
+        Change(DeckEdit.SetCompanion(Deck, name));
+        Version++;
+    });
+
+    /// <summary>Choose again. With a pair, <paramref name="card"/> is the one to change, and the
+    /// cards offered are those that go with the other.</summary>
+    public void ChangeCommander(string? card = null)
+    {
+        if (card != null && Deck.Commanders.Count == 2) Pick(Picking.SecondCommander, card);
+        else Pick(Picking.Commander);
+    }
+
+    public void AddSecondCommander()
+    {
+        if (Deck.Commanders.Count == 1) Pick(Picking.SecondCommander);
+    }
+
+    public void ChooseACompanion()
+    {
+        if (Deck.Commanders.Count > 0) Pick(Picking.Companion);
+    }
+
+    public void CancelPick()
+    {
+        if (!CanCancelPick) return;
+        Reset();
         Version++;
     }
 
-    public void CancelCommanderChange()
+    private void Pick(Picking what, string? replacing = null)
     {
-        if (!CanKeepCommander) return;
-        _changingCommander = false;
-        Query = "";
+        (_picking, _replacing, Query, _pointed) = (what, replacing, "", null);
         Version++;
     }
+
+    private void Reset() => (_picking, _replacing, Query) = (Picking.Cards, null, "");
 
     public bool CanUndo => _history.CanUndo;
 
@@ -333,7 +403,7 @@ public sealed class DeckBuilderModel : IDisposable
         }
         _history.Forget();
         _waiting.Clear();
-        _changingCommander = false;
+        (_picking, _replacing) = (Picking.Cards, null);
         Refusal = null; // it would hide what is said of the copy
         Notice = BuilderCopy.Duplicated(Deck.Name);
         Ask();
@@ -350,11 +420,11 @@ public sealed class DeckBuilderModel : IDisposable
         if (step == null) return;
         // A card still on its way in belongs to what is being taken back.
         _waiting.Clear();
-        var chose = ChoosingCommander;
-        _changingCommander = false;
+        var chose = Picking;
+        (_picking, _replacing) = (Picking.Cards, null);
         // A deck with a file keeps a name: there is no file without one.
         Put(step with { Id = Deck.Id, Name = step.Name.Length == 0 && HasFile ? Deck.Name : step.Name });
-        if (ChoosingCommander != chose) Query = "";
+        if (Picking != chose) Query = "";
     }
 
     /// <summary>Why the card does not work in the game, in the engine's words; null when it works
@@ -363,7 +433,7 @@ public sealed class DeckBuilderModel : IDisposable
 
     /// <summary>What a row of the card list says against the card, or null.</summary>
     public string? RowProblem(string name) => NotWorking(name)
-        ?? (_notAllowed is { IsCompletedSuccessfully: true } done ? done.Result.GetValueOrDefault(name) : null);
+        ?? _listExcept?.GetValueOrDefault(name);
 
     /// <summary>The cards on screen: the engine is asked why those that do not work do not.</summary>
     public void Look(IReadOnlyList<string> names) => _looked = names;
@@ -469,6 +539,9 @@ public sealed class DeckBuilderModel : IDisposable
         {
             if (_searchFailure != null) (_searchFailure, _asked) = (null, default);
             else if (_notAllowed is { IsFaulted: true }) _notAllowed = null;
+            else if (_notAllowedByAny is { IsFaulted: true }) _notAllowedByAny = null;
+            else if (_partners is { IsFaulted: true }) (_partners, _partnersOf) = (null, null);
+            else if (_companions is { IsFaulted: true }) _companions = null;
             else _engine.Retry(Seats);
             ResultsFailure = null;
         }
@@ -502,6 +575,8 @@ public sealed class DeckBuilderModel : IDisposable
         _cancel?.Cancel();
         _cancel?.Dispose();
         _cancel = null;
+        _partnersCancel?.Cancel();
+        _closed.Cancel();
     }
 
     private void Change(SavedDeck next)
@@ -514,6 +589,10 @@ public sealed class DeckBuilderModel : IDisposable
     private void Put(SavedDeck next)
     {
         Deck = next;
+        // The commander being changed, or the one it was to go with, is gone.
+        if (_picking == Picking.SecondCommander && (_replacing != null
+                ? !Deck.Commanders.Contains(_replacing, StringComparer.OrdinalIgnoreCase) : Deck.Commanders.Count != 1))
+            Reset();
         Refusal = null;
         _editedAt = _time.GetUtcNow();
         _dirty = true;
@@ -565,16 +644,25 @@ public sealed class DeckBuilderModel : IDisposable
     {
         var cards = _engine.Cards;
         var playable = _engine.Playable(Seats);
-        var commanders = ChoosingCommander ? [] : Deck.Commanders;
+        var picking = Picking;
+        var commanders = picking == Picking.Commander ? [] : Deck.Commanders;
         if (_notAllowed == null || !commanders.SequenceEqual(_notAllowedFor))
         {
             _notAllowedFor = commanders;
             _notAllowed = _engine.NotAllowedWith(commanders);
             Version++;
         }
+        _notAllowedByAny ??= _engine.NotAllowedWith([]);
+        TickSlots(picking, playable);
+        // A second commander is not held to the first one's colours: the two count together.
+        var listExcept = picking == Picking.SecondCommander ? _notAllowedByAny! : _notAllowed;
+        var slot = picking switch { Picking.SecondCommander => _partners, Picking.Companion => _companions, _ => null };
 
         var failure = cards.IsFaulted ? cards.Exception!.GetBaseException().Message
             : _notAllowed.IsFaulted ? _notAllowed.Exception!.GetBaseException().Message
+            : listExcept.IsFaulted ? listExcept.Exception!.GetBaseException().Message
+            : _partners is { IsFaulted: true } p ? p.Exception!.GetBaseException().Message
+            : _companions is { IsFaulted: true } c ? c.Exception!.GetBaseException().Message
             : playable?.Failed ?? _searchFailure;
         if (failure != ResultsFailure)
         {
@@ -588,32 +676,44 @@ public sealed class DeckBuilderModel : IDisposable
             Version++;
         }
 
-        if (!cards.IsCompletedSuccessfully || playable == null || !_notAllowed.IsCompletedSuccessfully
+        var slotReady = picking is Picking.Cards or Picking.Commander || slot is { IsCompletedSuccessfully: true };
+        if (!cards.IsCompletedSuccessfully || playable == null || !listExcept.IsCompletedSuccessfully || !slotReady
             || (failure != null && playable.Names.Count == 0))
         {
             Show(failure != null ? ResultsState.Failed : ResultsState.Loading, []);
             _cancel?.Cancel();
             _search = null;
             _asked = default;
+            _listExcept = null;
             return;
         }
 
-        var asked = (Query, WorksOnly ? playable.Names : null, AllowedOnly ? _notAllowed.Result : null, ChoosingCommander,
-            Filter.Any ? Filter : null);
+        _listExcept = listExcept.Result;
+        IReadOnlySet<string>? among = WorksOnly ? playable.Names : null;
+        if (slot != null)
+        {
+            if (!ReferenceEquals(_askedSlot, slot.Result) || !ReferenceEquals(_askedPlayable, among) || _slotAmong == null)
+            {
+                (_askedSlot, _askedPlayable) = (slot.Result, among);
+                _slotAmong = among == null ? slot.Result : slot.Result.Where(among.Contains).ToHashSet(StringComparer.Ordinal);
+            }
+            among = _slotAmong;
+        }
+        var asked = (Query, among, AllowedOnly ? listExcept.Result : null, picking, Filter.Any ? Filter : null);
         if (asked != _asked)
         {
             // The list of another question must not stay under this one.
-            if (asked.Item4 != _asked.Commanders) Show(ResultsState.Loading, []);
+            if (asked.picking != _asked.For) Show(ResultsState.Loading, []);
             // Fewer cards from the same check are the same question; a switch or a filter is not.
-            if (asked.Query != _asked.Text || asked.Item4 != _asked.Commanders || asked.Item5 != _asked.Filter
-                || (asked.Item3 != _asked.Except) || ((asked.Item2 == null) != (_asked.Among == null))) ResultsQuestion++;
+            if (asked.Query != _asked.Text || asked.picking != _asked.For || asked.Item5 != _asked.Filter
+                || (asked.Item3 != _asked.Except) || ((asked.among == null) != (_asked.Among == null))) ResultsQuestion++;
             _searchFailure = null;
             _asked = asked;
             _cancel?.Cancel();
             _cancel?.Dispose();
             _cancel = new CancellationTokenSource();
             var (browser, token) = (cards.Result, _cancel.Token);
-            var query = new CardQuery(asked.Query, asked.Item2, asked.Item3, asked.Item4, asked.Item5);
+            var query = new CardQuery(asked.Query, asked.among, asked.Item3, asked.picking == Picking.Commander, asked.Item5);
             _search = Task.Run(() => browser.Search(query, token), token);
         }
         if (_search is { IsCompleted: true } done)
@@ -627,6 +727,41 @@ public sealed class DeckBuilderModel : IDisposable
             }
         }
     }
+
+    // Ask what may fill the slots, and say whether there is anything to offer.
+    private void TickSlots(Picking picking, PlayableCards? playable)
+    {
+        var anchor = picking == Picking.SecondCommander ? PartnerFor
+            : picking == Picking.Cards && Deck.Commanders is [var only] ? only : null;
+        if (!Same(anchor, _partnersOf) || _partners is { IsCanceled: true })
+        {
+            _partnersCancel?.Cancel();
+            _partnersCancel?.Dispose();
+            _partnersCancel = anchor == null ? null : new CancellationTokenSource();
+            _partnersOf = anchor;
+            _partners = anchor == null ? null : _engine.PartnersOf(anchor, _partnersCancel!.Token);
+            Version++;
+        }
+        if (Deck.Commanders.Count > 0 && (_companions == null || _companions.IsCanceled))
+            _companions = _engine.Companions(_closed.Token);
+        if (!_companionsIn && _companions is { IsCompletedSuccessfully: true })
+        {
+            _companionsIn = true;
+            Version++;
+        }
+
+        var second = picking == Picking.Cards && Deck.Commanders.Count == 1 && Offers(_partners, _notAllowedByAny, playable);
+        var companion = picking == Picking.Cards && Deck.Commanders.Count > 0 && Deck.Sideboard.Count == 0
+            && Offers(_companions, _notAllowed, playable);
+        if (second == CanAddSecond && companion == CanAddCompanion) return;
+        (CanAddSecond, CanAddCompanion) = (second, companion);
+        Version++;
+    }
+
+    // A card of the slot that works and that the deck may hold.
+    private static bool Offers(Task<IReadOnlySet<string>>? slot, Task<IReadOnlyDictionary<string, string>>? not, PlayableCards? playable) =>
+        slot is { IsCompletedSuccessfully: true } && not is { IsCompletedSuccessfully: true } && playable != null
+        && slot.Result.Any(n => playable.Names.Contains(n) && !not.Result.ContainsKey(n));
 
     private void Show(ResultsState state, IReadOnlyList<string> results)
     {
@@ -700,10 +835,14 @@ public sealed class DeckBuilderModel : IDisposable
 
             Section("Commander", commanders.Where(r => r.Problem == null));
             foreach (var kind in new[] { "Creatures", "Spells", "Lands", "Cards" }) Section(kind, Of(kind));
-            Section("Sideboard", outside.Where(r => r.Problem == null));
+            Section(IsCompanion(Deck.Sideboard) ? BuilderCopy.Companion : "Sideboard", outside.Where(r => r.Problem == null));
             return sections;
         }
     }
+
+    // The one card outside the deck, when the engine takes it as a companion.
+    private bool IsCompanion(IReadOnlyList<DeckListLine> outside) =>
+        outside is [{ Count: 1 } only] && _companions is { IsCompletedSuccessfully: true } done && done.Result.Contains(only.Name);
 
     // A card's section, from its type line's first face; "Cards" until the index knows it.
     private static string Kind(IndexedCard? card) => card == null ? "Cards"

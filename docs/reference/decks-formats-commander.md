@@ -146,8 +146,15 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   - "Import cards" (`ui/ImportCardsModal`) adds a pasted list to the open deck: counts add up, its
     sideboard to the sideboard, the commander stays, one undo step. Refused and unknown cards go in,
     to be fixed; lines not read, cards left out and cards past the 500 a deck holds are named first.
-  - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
-    the pair; a pair is marked in "View deck list".
+  - Two commanders (CR 702.124): under one commander "Add a second commander" shows when the engine
+    takes a card that works beside it, and lists only those. Clicking one of a pair lists what goes
+    with the other; the old one stays as a card. "−" on one leaves the other commander. A saved deck
+    with two commanders is judged by both; a pair is marked in "View deck list".
+  - The companion (CR 702.139, 903.11a) is the one card outside the deck: with an empty sideboard,
+    "Add a companion" shows when the engine takes a card that works there and fits the commanders.
+    A sideboard of more than one card (a pasted list) is never dropped. No card with companion works
+    in a game yet, and no game offers the companion action (CR 116.2g), so today the slot is not
+    offered.
   - Undo and redo (`Ui.Decks.DeckHistory`, 200 steps): buttons, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
     A typed count is one step, a rename is one. A name the file gave the deck (another window's, or
     a numbered one) stays through undo. An undone deck is saved like any other change;
@@ -158,7 +165,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `Commander`, `Deck` and `Sideboard` sections, plain card names, on the clipboard
     (`DeckListWriter`), which the import reads back to the same deck, refused and unfinished ones
     too. An automated run keeps the text instead (`ClipboardText.Taken`).
-  - Gallery 89w-89zb and 89yd (`debug/GalleryBuilder`, scripted answers); UI scenarios
+  - Gallery 89w-89zb, 89wa-89wc and 89yd (`debug/GalleryBuilder`, scripted answers); UI scenarios
     `DeckBuilderScenarios` (one names a card the engine refuses, `Illusionary Mask`: change it when
     that card is proved); `DeckBuilderModelTests`.
 - Deck builder, its cards and deck logic (`Session/Decks`). Commander
@@ -175,6 +182,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `DeckValidator.Check` with the whole pool as the deck; a card named by a colour identity, ban,
     legality or not-a-deck-card problem is not allowed, with that message. Kept for no commander and
     for the newest one only (7 to 9 MB each).
+    `PartnersOf(commander)` is one `DeckValidator.Check` of the two marked cards for each legendary
+    card (no `Commander`, `PartnerPair` or `InvalidEntry` problem), kept per commander;
+    `Companions()` one of each card set outside (no `Sideboard` problem). Both stop when cancelled
+    and are then asked again.
   - `DeckEdit`: each edit is a new `SavedDeck`; the commander is a line of the main deck
     (CR 903.5a), and removing the line removes the mark.
   - `DeckVerdict` runs `DeckImport.Check(SavedDeck, ...)` off the main thread: one running, one

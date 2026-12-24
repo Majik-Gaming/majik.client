@@ -21,6 +21,12 @@ public interface IBuilderEngine
     /// each with the engine's reason.</summary>
     Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders);
 
+    /// <summary>The cards the engine takes as a second commander beside this one.</summary>
+    Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel);
+
+    /// <summary>The cards the engine takes as a companion.</summary>
+    Task<IReadOnlySet<string>> Companions(CancellationToken cancel);
+
     /// <summary>Ask why these cards do not work, those on screen; never waits.</summary>
     void AskReasons(IReadOnlyList<string> names, int seats);
 
@@ -51,6 +57,11 @@ public sealed class BuilderEngine : IBuilderEngine
 
     public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
         PoolAnswers.Shared.NotAllowedWith(commanders);
+
+    public Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel) =>
+        PoolAnswers.Shared.PartnersOf(commander, cancel);
+
+    public Task<IReadOnlySet<string>> Companions(CancellationToken cancel) => PoolAnswers.Shared.Companions(cancel);
 
     public void AskReasons(IReadOnlyList<string> names, int seats) => CardReasons.Shared.Ask(names, seats);
 

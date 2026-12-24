@@ -31,6 +31,12 @@ public partial class Gallery
         "Wall of Omens", "Windborn Muse", "Wrath of God", "Youthful Valkyrie",
     ];
 
+    // The two commanders and the companion of the pictures with slots; only those list them.
+    private const string FirstOfPair = "Akiri, Line-Slinger", SecondOfPair = "Bruse Tarl, Boorish Herder",
+        Companion = "Zirda, the Dawnwaker";
+
+    private static readonly string[] OthersToPair = ["Rograkh, Son of Rohgahh", "Yoshimaru, Ever Faithful"];
+
     // The half-built deck's answer: what the engine says of a short deck with cards it refuses.
     private static readonly string[] Problems =
     [
@@ -38,12 +44,19 @@ public partial class Gallery
         "Grizzly Bears: colour identity {G} is outside Isamaru, Hound of Konda's colour identity ({W}) (CR 903.5c)",
     ];
 
-    private sealed class ScriptedBuilderEngine(bool loading, Func<SavedDeck, DeckImportResult> answer) : IBuilderEngine
+    private sealed class ScriptedBuilderEngine(bool loading, Func<SavedDeck, DeckImportResult> answer, bool slots) : IBuilderEngine
     {
-        private readonly PlayableCards _playable = new(new HashSet<string>(Listed), true);
+        private readonly PlayableCards _playable = new(new HashSet<string>(slots
+            ? [.. Listed, FirstOfPair, SecondOfPair, Companion, .. OthersToPair] : Listed), true);
         public Task<CardBrowser> Cards => CardBrowser.Shared;
         public PlayableCards? Playable(int seats) => loading ? null : _playable;
         public void Retry(int seats) { }
+        public Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlySet<string>>(slots
+                ? new HashSet<string>([FirstOfPair, SecondOfPair, .. OthersToPair]).Where(n => n != commander).ToHashSet()
+                : new HashSet<string>());
+        public Task<IReadOnlySet<string>> Companions(CancellationToken cancel) =>
+            Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(slots ? [Companion] : []));
         public void AskReasons(IReadOnlyList<string> names, int seats) { }
         public bool TryReason(string name, int seats, out string? why)
         {
@@ -73,13 +86,13 @@ public partial class Gallery
         var legal = Deck("Hounds", [Legend], (1, Legend), (99, "Plains"));
 
         void Scene(string name, SavedDeck? deck, bool loading = false, Func<SavedDeck, DeckImportResult>? answer = null,
-            Action<Scenes.DeckBuilder>? then = null, bool failSave = false)
+            Action<Scenes.DeckBuilder>? then = null, bool failSave = false, bool slots = false)
         {
             _ends.Add((name, Screens.DeckBuilder, () =>
             {
                 commanderFormat();
                 host.TableSize = 4;
-                Scenes.DeckBuilder.ScriptedEngine = () => new ScriptedBuilderEngine(loading, answer ?? Short);
+                Scenes.DeckBuilder.ScriptedEngine = () => new ScriptedBuilderEngine(loading, answer ?? Short, slots);
                 Scenes.DeckBuilder.ScriptedSave = failSave ? (_, _) => throw new IOException("There is not enough space on the disk.") : null;
                 host.BuilderDeck = deck == null ? null : host.Library.Save(deck, null).Id;
                 host.GoTo(Screens.DeckBuilder);
@@ -87,6 +100,13 @@ public partial class Gallery
         }
 
         Scene("89w-builder-commander", null);
+        var one = Deck("Two who lead, a deck with a very long name", [FirstOfPair], (1, FirstOfPair), (20, "Plains"), (20, "Mountain"));
+        var pair = one with { Commanders = [FirstOfPair, SecondOfPair], Main = [.. one.Main, new(1, SecondOfPair)] };
+        static DeckImportResult Unfinished(SavedDeck d) =>
+            new(d.Main, d.Sideboard, [], [], ["deck has 42 cards; Commander takes exactly 100 (CR 903.5a)"], [], [], null);
+        Scene("89wa-builder-pair", pair, answer: Unfinished, slots: true);
+        Scene("89wb-builder-second-commander", one, answer: Unfinished, slots: true, then: b => b.Model.AddSecondCommander());
+        Scene("89wc-builder-companion", pair with { Sideboard = [new(1, Companion)] }, answer: Unfinished, slots: true);
         Scene("89x-builder-problems", half, then: b => b.Model.Point(Refused));
         Scene("89y-builder-ready", legal, answer: Real, then: b => b.Model.Point(Legend));
         Scene("89ya-builder-filters", half, then: b =>
