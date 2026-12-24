@@ -126,6 +126,7 @@ public partial class Match : Control
     private void RenderPin(bool table, bool pinned)
     {
         _pin.Text = pinned ? "Unpin (P)" : "Pin board (P)";
+        _pin.SetPressedNoSignal(pinned);
         _pin.TooltipText = pinned ? $"{Shown.ShortName}'s board stays up until you unpin it"
             : $"Keep {Shown.ShortName}'s board up whoever's turn it is";
         if (_pin.Visible == table) return;
@@ -134,9 +135,24 @@ public partial class Match : Control
         LinkTabRing();
     }
 
+    // The window system says the pointer left the window: its last position is not a hover.
+    private bool _pointerGone;
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMMouseExit) _pointerGone = true;
+        else if (what == NotificationWMMouseEnter) _pointerGone = false;
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouse) _pointerGone = false;
+    }
+
     // The pointer over the shown side of the table: the board does not change under it.
     private bool PointerOverShown()
     {
+        if (_pointerGone) return false;
         var centre = _centre.GetGlobalRect();
         return new Rect2(centre.Position, new Vector2(centre.Size.X, _shownFront.GetGlobalRect().End.Y - centre.Position.Y))
             .HasPoint(GetGlobalMousePosition());
@@ -556,6 +572,8 @@ public partial class Match : Control
         // cluster would push its heading into the stack's card.
         _pin = Button("Pin board (P)", V.ChipSmall, TogglePin);
         _pin.Visible = false;
+        // Lit while pinned: the board has stopped following, which must be seen.
+        _pin.ToggleMode = true;
         _logColumn = VBox(8, _log, _pin).Expand(true, true);
         _logColumn.Alignment = BoxContainer.AlignmentMode.End;
         var upper = HBox(14, stackCol, _logColumn).Expand(true, true);

@@ -390,6 +390,10 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
 
     public override bool HalfMade => _plan.Attackers.Count > 0 || _plan.Armed != null;
 
+    // At a table the defender is named even when only one is legal: nothing to choose, but whom a
+    // creature attacks still shows before the first click.
+    private bool Named => _plan.HasDefenderChoice || TableFocus.HasChoice(View) && _plan.Defenders.Count == 1;
+
     public override void Enter() => Show();
 
     public override void Refresh() => Show();
@@ -400,6 +404,7 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
         var hint = _plan.Armed is Guid armed
             ? $"Choose what {NameOf(armed)} attacks. Click it again to pull it back."
             : choice ? $"Creatures you click attack {DefenderName(_plan.Next)}. Click an attacker to move it."
+            : Named ? $"Creatures you click attack {DefenderName(_plan.Next)}. Click again to pull one back."
             : "Click a glowing creature to send it in. Click again to pull it back.";
         var problem = _plan.Problem;
         var reason = problem == null ? null : $"[color=#{Tokens.Danger.ToHtml(false)}]{CombatCopy.Reason(problem, NameOf)}[/color]";
@@ -414,7 +419,7 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
             problem == null ? () => Submit(_plan.Command()) : null, n == 0 ? V.Primary : V.Attack);
         Cluster.SetSecondary(
             reviewing ? new SecondaryAction("Restore proposal", () => { _plan.RestoreProposal(); Changed(); })
-                : new SecondaryAction(choice ? $"Attack {DefenderName(_plan.Next)} with all" : "Attack with all",
+                : new SecondaryAction(Named ? $"Attack {DefenderName(_plan.Next)} with all" : "Attack with all",
                     () => { _plan.All(); Changed(); }, prompt.EligibleAttackerIds.Count > 0),
             new SecondaryAction("Clear  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0));
         if (problem == null && !Cluster.DefenderFocused) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
@@ -463,7 +468,7 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
 
     private int Coming(IReadOnlyList<Guid> attackers) => attackers.Sum(id => View.FindCard(id)?.Power ?? 0);
 
-    private bool IsNext(Guid id) => _plan.HasDefenderChoice && _plan.Armed == null && id == _plan.Next;
+    private bool IsNext(Guid id) => Named && _plan.Armed == null && id == _plan.Next;
 
     public override string? PlateStatus(Guid playerId)
     {
@@ -484,7 +489,7 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
     public override (string? Text, CardGlow Colour) Tag(CardView card, BoardZone zone)
     {
         if (_plan.DefenderOf(card.InstanceId) is Guid at)
-            return (!_plan.HasDefenderChoice ? "Attacking"
+            return (!Named ? "Attacking"
                 : $"→ {DefenderName(at)}{(_plan.Armed == card.InstanceId ? " · move" : "")}", CardGlow.Attacking);
         var coming = _plan.AttackersOf(card.InstanceId);
         if (coming.Count > 0) return ($"Taking up to {Coming(coming)}", CardGlow.Attacking);
