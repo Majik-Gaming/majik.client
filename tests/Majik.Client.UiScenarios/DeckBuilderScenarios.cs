@@ -297,6 +297,46 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         Finish(folder);
     }
 
+    /// <summary>A list checked as Modern is saved as a Commander deck: said before it is opened.</summary>
+    [UiScenarioFact]
+    public void APastedModernList_SaysItWillBeACommanderDeck_BeforeItIsOpened()
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            Paste(app, "4 Lightning Bolt\n56 Mountain\n");
+            Screen(app).Should().Contain("saves this list as a Commander deck, not a Modern one");
+            app.Layout.ShouldBeClean();
+            app.Keyboard.Escape();
+        }
+        Finish(folder);
+    }
+
+    /// <summary>A refused commander is a card to fix; once another is chosen it is an ordinary row of
+    /// that group, with a count to change.</summary>
+    [UiScenarioFact]
+    public void ARefusedCommander_ReplacedByAnother_BecomesAnOrdinaryCardToFix()
+    {
+        var (refused, _) = RefusedArtifact();
+        var folder = Folder();
+        File.WriteAllText(Path.Combine(folder, "hounds.json"),
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{refused}}"],"main":[{"count":1,"name":"{{refused}}"},{"count":98,"name":"Plains"}]}""");
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Button($"Commander {refused}").Click();
+            app.WaitUntilIdle(60);
+            Add(app, Legend);
+            app.Button($"Commander {Legend}").Should().Exist();
+            app.Button($"Count {refused}").Should().Exist();
+            app.Layout.ShouldBeClean();
+        }
+        Finish(folder);
+    }
+
     private static string Keep(string folder, string extra = "")
     {
         var path = Path.Combine(folder, "hounds.json");

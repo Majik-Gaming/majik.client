@@ -21,7 +21,7 @@ public partial class DeckColumn : VBoxContainer
     private readonly Label _count = Label("", V.Heading);
     private readonly Label _hint = Label("", V.Muted);
     private readonly Label _none = Label("", V.Sub, HorizontalAlignment.Center, wrap: true);
-    private readonly Dictionary<(string Section, string Name, bool Sideboard), Row> _rows = new();
+    private readonly Dictionary<(string Section, string Name, bool Sideboard, bool Commander), Row> _rows = new();
     private readonly Dictionary<string, Header> _titles = new();
     private DeckBuilderModel _model = null!;
     private Control? _reveal;
@@ -78,7 +78,7 @@ public partial class DeckColumn : VBoxContainer
     {
         var sections = _model.Sections;
         _count.Text = _model.CountText;
-        var wanted = sections.SelectMany(s => s.Rows.Select(r => (KeyOf(s), r.Name, r.Sideboard))).ToHashSet();
+        var wanted = sections.SelectMany(s => s.Rows.Select(r => (KeyOf(s), r.Name, r.Sideboard, r.Commander))).ToHashSet();
         var focused = GetViewport()?.GuiGetFocusOwner();
         Row? lost = null;
         var at = 0;
@@ -112,7 +112,8 @@ public partial class DeckColumn : VBoxContainer
             _list.MoveChild(header, index++);
             foreach (var line in section.Rows)
             {
-                var key = (KeyOf(section), line.Name, line.Sideboard);
+                // A commander's row has other controls: one that stops or starts being it is another row.
+                var key = (KeyOf(section), line.Name, line.Sideboard, line.Commander);
                 if (!_rows.TryGetValue(key, out var row))
                 {
                     row = _rows[key] = new Row(this, line, section.Why != null);

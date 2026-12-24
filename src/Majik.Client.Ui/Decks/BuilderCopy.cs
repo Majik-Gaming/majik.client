@@ -80,6 +80,10 @@ public static class BuilderCopy
 
     public const string OpenInBuilder = "Open in the deck builder";
     public const string OpenTheRest = "Open the rest";
+
+    /// <summary>Said of a list checked in another format, before it is opened.</summary>
+    public static string OpensAsCommander(string format) =>
+        $"The deck builder makes Commander decks: \"{OpenInBuilder}\" saves this list as a Commander deck, not a {format} one.";
     public const string ImportCards = "Import cards";
     public const string ImportCardsHint = "Paste a list: its cards are added to this deck. Your commander stays.";
     public const string AddToDeck = "Add to the deck";

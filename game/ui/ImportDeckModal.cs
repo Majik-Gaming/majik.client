@@ -232,7 +232,10 @@ public partial class ImportDeckModal : ModalShell
         var good = result.Deck != null;
         var verdict = Label(report.Verdict, good ? null : V.Warning, wrap: true);
         verdict.SetMeta("import_verdict", report.CanUse);
-        _report.AddChild(VBox(4, Label(report.Counts, V.Muted), verdict));
+        var head = VBox(4, Label(report.Counts, V.Muted), verdict);
+        if (result.CanOpen && result.Format.Id != MatchFormat.Commander.Id)
+            head.AddChild(Label(BuilderCopy.OpensAsCommander(result.Format.Name), V.Warning, wrap: true));
+        _report.AddChild(head);
         if (result.Format.HasCommander)
         {
             _picker = new CommanderPicker(result, Mark);
