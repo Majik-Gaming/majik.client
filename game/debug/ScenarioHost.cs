@@ -632,6 +632,12 @@ public partial class ScenarioHost : Node
         o["active"] = v.Player(v.ActivePlayerId)?.ShortName;
         if (m != null)
         {
+            o["inlay"] = new JsonObject
+            {
+                ["placements"] = m.InlayPlacements,
+                ["glassStale"] = m.GlassStale,
+                ["combatLineLit"] = m.CombatLineLit,
+            };
             o["headline"] = m.Cluster.Heading;
             o["hint"] = m.Cluster.Hint;
             o["primary"] = new JsonObject
@@ -1181,15 +1187,6 @@ public partial class ScenarioHost : Node
 
     private JsonObject? Capture(Op op)
     {
-        // The arena and its glass are placed once after a render, while the containers may still be
-        // sorting, so they keep a trace of the screen before. Place them from the settled layout, so
-        // a golden does not depend on which scenario ran first.
-        if (op.Stage == 0)
-        {
-            Match?.DebugPlaceInlay();
-            op.Stage = 1;
-            op.Frames = 0;
-        }
         // Two frames so the last input's redraw is in the image.
         if (op.Frames < 2) return null;
         var path = Save((string?)op.Req["name"] ?? "capture");

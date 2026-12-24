@@ -412,6 +412,11 @@ public sealed class GameState(JsonObject o)
     public string? PrimaryLabel => (string?)o["primary"]?["label"];
     public bool PrimaryEnabled => (bool?)o["primary"]?["enabled"] ?? false;
     public string? Ended => (string?)o["ended"];
+    /// <summary>How often the arena, its glass and the stack's words have been placed.</summary>
+    public int InlayPlacements => (int)o["inlay"]!["placements"]!;
+    /// <summary>A glass panel is not behind the block it belongs to.</summary>
+    public bool GlassStale => (bool)o["inlay"]!["glassStale"]!;
+    public bool CombatLineLit => (bool)o["inlay"]!["combatLineLit"]!;
     public string? Rejection => (string?)o["rejection"];
     public string? RejectionShown => (string?)o["rejectionShown"];
     public int Turn => (int?)o["turn"] ?? 0;

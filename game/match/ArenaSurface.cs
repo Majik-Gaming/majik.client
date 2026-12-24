@@ -200,6 +200,7 @@ public partial class ArenaSurface : Control
     /// <summary>The text blocks over the floor that get glass behind them (this control's coordinates).</summary>
     public void SetGlass(IReadOnlyList<Rect2> glass)
     {
+        Glass = glass.Take(GlassMax).ToList();
         var rects = new Vector4[GlassMax];
         var n = Mathf.Min(glass.Count, GlassMax);
         for (var i = 0; i < n; i++)
@@ -207,6 +208,12 @@ public partial class ArenaSurface : Control
         Set("glass_rects", rects);
         Set("glass_count", n);
     }
+
+    /// <summary>The glass as last set.</summary>
+    public IReadOnlyList<Rect2> Glass { get; private set; } = [];
+
+    /// <summary>Attackers are declared: the front line is flared, or on its way there.</summary>
+    public bool Flaring => _flareTarget > 0;
 
     /// <summary>The layout (in this control's coordinates) and the state the floor reacts to.</summary>
     public void Layout(Rect2 field, float lineY, Rect2 shownBack, Rect2 shownFront, Rect2 youFront, Rect2 youBack,
