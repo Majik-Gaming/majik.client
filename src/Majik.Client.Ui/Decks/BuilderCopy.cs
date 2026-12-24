@@ -18,6 +18,27 @@ public static class BuilderCopy
     public const string KeepCommander = "Keep the commander";
     public const string ChangeCommander = "Change";
 
+    public const string AddSecondCommander = "Add a second commander";
+    public const string AddCompanion = "Add a companion";
+    public const string Companion = "Companion";
+    public const string ChooseSecondCommander = "Choose your second commander";
+    public const string ChooseCompanion = "Choose your companion";
+    public const string SearchSecondCommanders = "Search for your second commander by name, type or text";
+    public const string SearchCompanions = "Search for your companion by name, type or text";
+    public const string SecondCommanderHint = "Cards that can lead your deck together with";
+    public const string CompanionHint = "One card outside the 100. Your deck has to meet its condition.";
+    public const string Cancel = "Cancel";
+    public const string NoSecondResultsWhy = "Only cards that work in the game and can be a commander beside yours are listed.";
+    public const string NoCompanionResultsWhy = "Only companions that work in the game and fit your commander are listed.";
+    public const string FinishChoosingFirst = "Choose a card or cancel first, then click the card again.";
+
+    public static string SecondBeside(string commander) => $"{SecondCommanderHint} {commander}.";
+
+    public static string SecondCommanders(int cards) =>
+        cards == 1 ? "1 card can be your second commander" : $"{cards} cards can be your second commander";
+
+    public static string Companions(int cards) => cards == 1 ? "1 card can be your companion" : $"{cards} cards can be your companion";
+
     public const string Loading = "Loading the cards...";
     public const string Confirming = "still checking, a few may drop out";
     public const string NoResults = "No card matches.";

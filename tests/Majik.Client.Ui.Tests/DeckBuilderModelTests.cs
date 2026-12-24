@@ -363,7 +363,7 @@ public class DeckBuilderModelTests : IDisposable
 
         model.ChangeCommander();
         model.ChoosingCommander.Should().BeTrue();
-        model.CancelCommanderChange();
+        model.CancelPick();
         model.Deck.Commanders.Should().Equal(Legend);
 
         model.ChangeCommander();
@@ -975,6 +975,118 @@ public class DeckBuilderModelTests : IDisposable
         return model;
     }
 
+    private const string Second = "Thalia, Guardian of Thraben";
+    private const string Third = "Brimaz, King of Oreskos";
+    private const string Lurrus = "Lurrus of the Dream-Den";
+
+    // The engine takes Legend with Second or Third, and Second with Legend.
+    private DeckBuilderModel WithOne()
+    {
+        _engine.Partners[Legend] = [Second, Third];
+        _engine.Partners[Second] = [Legend, Third];
+        _engine.CompanionCards = [Lurrus];
+        var model = Open(Library());
+        Ready(model);
+        model.ChooseCommander(Legend);
+        Ready(model);
+        return model;
+    }
+
+    [Fact]
+    public void TheSecondCommander_IsOfferedOnlyWhenTheEngineTakesOne_AndItsListHoldsThose()
+    {
+        _engine.Refuse(Legend, (Second, "outside the colours of the first"));
+        var model = WithOne();
+
+        model.CanAddSecond.Should().BeTrue();
+        model.AddSecondCommander();
+        Ready(model);
+
+        model.Picking.Should().Be(Picking.SecondCommander);
+        model.Results.Should().BeEquivalentTo([Second, Third], "the first one's colours do not keep a second one off the list");
+        model.RowProblem(Second).Should().BeNull();
+
+        model.ChooseSecondCommander(Second);
+        Ready(model);
+
+        model.Picking.Should().Be(Picking.Cards);
+        model.Deck.Commanders.Should().Equal(Legend, Second);
+        model.CardCount.Should().Be(2);
+        model.CanAddSecond.Should().BeFalse("never three");
+    }
+
+    [Fact]
+    public void NoCardThatWorks_MeansNoSecondButton_AndNoCompanionSlot()
+    {
+        _engine.NotWorking[Second] = _engine.NotWorking[Third] = _engine.NotWorking[Lurrus] = "Not yet.";
+
+        var model = WithOne();
+
+        model.CanAddSecond.Should().BeFalse();
+        model.CanAddCompanion.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ChangingOneOfAPair_OffersWhatGoesWithTheOther_AndRemovingOneKeepsTheOther()
+    {
+        var model = WithOne();
+        model.AddSecondCommander();
+        Ready(model);
+        model.ChooseSecondCommander(Second);
+        Ready(model);
+
+        model.ChangeCommander(Legend);
+        Ready(model);
+        model.PartnerFor.Should().Be(Second);
+        model.Results.Should().BeEquivalentTo([Legend, Third]);
+        model.ChooseSecondCommander(Third);
+        Ready(model);
+        model.Deck.Commanders.Should().Equal(Third, Second);
+        model.Copies(Legend).Should().Be(1, "the old one stays as a card");
+
+        model.RemoveOne(Third);
+        Ready(model);
+
+        model.Deck.Commanders.Should().Equal(Second);
+        model.Picking.Should().Be(Picking.Cards);
+    }
+
+    [Fact]
+    public void AChoiceGivenUp_OrUndoneUnderneath_GoesBackToTheCards()
+    {
+        var model = WithOne();
+        model.AddSecondCommander();
+        model.CancelPick();
+        model.Picking.Should().Be(Picking.Cards);
+
+        model.AddSecondCommander();
+        model.Undo();
+
+        model.Picking.Should().Be(Picking.Commander, "the deck has no commander again");
+    }
+
+    [Fact]
+    public void TheCompanion_HasItsOwnSlot_AndOneCard()
+    {
+        var model = WithOne();
+
+        model.CanAddCompanion.Should().BeTrue();
+        model.ChooseACompanion();
+        Ready(model);
+        model.Results.Should().Equal(Lurrus);
+        model.ChooseCompanion(Lurrus);
+        Ready(model);
+
+        model.Deck.Sideboard.Should().Equal(new DeckListLine(1, Lurrus));
+        model.CardCount.Should().Be(1, "it is outside the deck");
+        model.CanAddCompanion.Should().BeFalse();
+        model.Sections.Should().Contain(s => s.Title == "Companion" && s.Rows[0].Name == Lurrus);
+
+        model.RemoveFromSideboard(Lurrus);
+        Ready(model);
+        model.CanAddCompanion.Should().BeTrue();
+    }
+
     private sealed class ScriptedEngine : IBuilderEngine
     {
         private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _notAllowed = new();
@@ -1028,6 +1140,15 @@ public class DeckBuilderModelTests : IDisposable
         public void Drop(string card) => _playable = new PlayableCards(Playable(4)!.Names.Where(n => n != card).ToHashSet(StringComparer.Ordinal), false);
 
         public void Retry(int seats) => Retries++;
+
+        public Dictionary<string, string[]> Partners { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string[] CompanionCards { get; set; } = [];
+
+        public Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlySet<string>>(Partners.GetValueOrDefault(commander, []).ToHashSet());
+
+        public Task<IReadOnlySet<string>> Companions(CancellationToken cancel) =>
+            Task.FromResult<IReadOnlySet<string>>(CompanionCards.ToHashSet());
 
         public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
             Task.FromResult(_notAllowed.GetValueOrDefault(string.Join('+', commanders)) ?? new Dictionary<string, string>());
