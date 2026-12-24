@@ -738,6 +738,16 @@ public partial class CardNode : Control
         MarkFaceDirty();
     }
 
+    /// <summary>Whether the name, or the rules text, is not all drawn (the preview sweep).</summary>
+    public (bool Name, bool Rules) CutText()
+    {
+        static bool Cut(Label l) => l.IsVisibleInTree() && l.Text.Length > 0 && (l.GetVisibleLineCount() == 0 || l.GetVisibleLineCount() < l.GetLineCount());
+        return (Cut(_name), _textBox.Visible && Cut(_text));
+    }
+
+    /// <summary>The size the name was fitted to, in canonical pixels (the preview sweep).</summary>
+    public int NameFontSize => _name.GetThemeFontSize("font_size");
+
     private int _nameSize = 13;
     public string Probe() => $"lines={_name.GetLineCount()} visible={_name.GetVisibleLineCount()} size={_name.Size} bar={_nameBar.Size.Y} font={_name.GetThemeFontSize("font_size")} frame={FrameHeight} text={_text.GetLineCount()}/{_text.GetVisibleLineCount()}";
     private float _fittedNameWidth = -1;

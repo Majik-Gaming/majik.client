@@ -34,6 +34,9 @@ public partial class CardSide : VBoxContainer
     /// <summary>The list of reasons; a focus stop when there is more of it than fits.</summary>
     public Control Reasons => _scroll;
 
+    /// <summary>The large card (the preview sweep).</summary>
+    public CardNode Card => _card;
+
     public CardSide(Action done)
     {
         AddThemeConstantOverride("separation", 12);
@@ -72,13 +75,23 @@ public partial class CardSide : VBoxContainer
     {
         if (name == _shown) return;
         _shown = name;
-        _card.Visible = name != null;
-        _hint.Visible = name == null;
-        if (name == null) return;
+        if (name != null) ShowFace(CardFace.FromName(name, CardInfoService.Shared));
+        else
+        {
+            _card.Visible = false;
+            _hint.Visible = true;
+        }
+    }
+
+    /// <summary>The large card (the preview sweep shows faces no name gives, such as a token).</summary>
+    public void ShowFace(CardFace face)
+    {
+        _card.Visible = true;
+        _hint.Visible = false;
         // A long rules text grows the painted frame; it is then scaled to fit (as in the zone fan),
         // so it never runs over the verdict.
         _card.PreviewMaxHeight = _slot.CustomMinimumSize.Y * CardNode.Canonical.X / (Tokens.BuilderSideWidth * 0.7f);
-        _card.SetFace(CardFace.FromName(name, CardInfoService.Shared));
+        _card.SetFace(face);
         _card.SetLook(CardGlow.None, false);
         Place();
     }

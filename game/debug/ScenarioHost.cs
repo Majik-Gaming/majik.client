@@ -247,6 +247,7 @@ public partial class ScenarioHost : Node
         "refuse-next" => RefuseNext(op),
         "search-again" => SearchAgain(),
         "fan" => Fan(),
+        "sweep" => SweepCards(op),
         "setting" => Setting(op),
         "state" => Ok(State()),
         "nodes" => Ok(new JsonObject { ["nodes"] = JsonSerializer.SerializeToNode(Collect().Nodes) }),
