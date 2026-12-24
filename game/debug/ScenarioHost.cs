@@ -375,6 +375,8 @@ public partial class ScenarioHost : Node
             _demo.RejectWith = null;
             _demo.SearchAgain = false;
             Match?.DebugReset();
+            // A prompt that takes no focus itself would keep the last scenario's focus ring.
+            GetViewport().GuiReleaseFocus();
             _demo.Show(scene.Item2, scene.Item3);
             Remember(_actions, $"board {name}");
             op.Stage = 1;
