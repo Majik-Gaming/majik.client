@@ -2,18 +2,15 @@ namespace Majik.Client.Ui.Layout;
 
 /// <summary>
 /// The hand fanned over the bottom edge (RealCards.dc.html): cards overlap, tilt outward a few
-/// degrees and follow a shallow arc. Cards that can be played now sit a little higher; the
-/// hovered card rises fully into view and is drawn on top.
+/// degrees and follow a shallow arc. Cards that can be played now sit a little higher. The pointer
+/// and keys move no card: a raised card would cover its neighbours, and a click would take another
+/// card than the one pointed at (the floating preview shows the card in full).
 /// </summary>
 public static class HandFanLayout
 {
     public const float MaxTiltDegrees = 6f;
     public const float LiftPlayable = 26f;
-    public const float LiftHover = 70f;
     public const float ArcDepth = 18f;
-
-    /// <summary>The hovered or focused card is raised, upright and this much larger (board E).</summary>
-    public const float HoverScale = 1.12f;
 
     /// <summary>Each covered card keeps at least this much of its left edge in view, wide enough
     /// for the strip tab (mana cost, then the start of the name). Holds for up to 10 cards in a
@@ -44,10 +41,9 @@ public static class HandFanLayout
     /// <param name="cardWidth">Base card width.</param>
     /// <param name="cardHeight">Base card height.</param>
     /// <param name="lifted">Per card: playable now (raised a little).</param>
-    /// <param name="hoverIndex">The hovered card, or -1.</param>
     /// <param name="minOverlap">Cards always overlap by at least this much.</param>
     public static IReadOnlyList<Placement> Arrange(int count, Box region, float cardWidth, float cardHeight,
-        IReadOnlyList<bool>? lifted = null, int hoverIndex = -1, float minOverlap = 24f, float? visibleBottom = null)
+        IReadOnlyList<bool>? lifted = null, float minOverlap = 24f, float? visibleBottom = null)
     {
         if (count <= 0) return [];
         // Step between card origins: overlap at least minOverlap, more when the hand is wide.
@@ -74,27 +70,14 @@ public static class HandFanLayout
             var tilt = MaxTiltDegrees * t;
             var y = region.Y + ArcDepth * t * t;
             if (lifted != null && i < lifted.Count && lifted[i]) y -= LiftPlayable;
-            var z = i;
-            var box = new Box(left + step * i, y, cardWidth, cardHeight);
-            if (i == hoverIndex)
-            {
-                // Raised, upright, enlarged about its centre line, kept inside the band.
-                var w = cardWidth * HoverScale;
-                var h = cardHeight * HoverScale;
-                var x = Math.Clamp(box.CentreX - w / 2, region.X, Math.Max(region.X, region.Right - w));
-                box = new Box(x, region.Y - LiftHover - (h - cardHeight), w, h);
-                tilt = 0;
-                z = count + 1;
-            }
-            result[i] = new Placement(box, tilt, z);
+            result[i] = new Placement(new Box(left + step * i, y, cardWidth, cardHeight), tilt, i);
         }
         if (visibleBottom is { } bottom)
         {
-            // Raise the whole fan (all but a hovered card, which is already up) until every card
-            // shows at least MinRestVisible.
+            // Raise the whole fan until every card shows at least MinRestVisible.
             var raise = 0f;
             for (var i = 0; i < count; i++)
-                if (i != hoverIndex && VisibleFraction(result[i], bottom) < MinRestVisible)
+                if (VisibleFraction(result[i], bottom) < MinRestVisible)
                 {
                     var a = MathF.Abs(result[i].RotationDegrees) * MathF.PI / 180f;
                     var r = result[i].Rect;
@@ -103,16 +86,13 @@ public static class HandFanLayout
                 }
             if (raise > 0)
                 for (var i = 0; i < count; i++)
-                    if (i != hoverIndex)
-                        result[i] = result[i] with { Rect = result[i].Rect with { Y = result[i].Rect.Y - raise } };
+                    result[i] = result[i] with { Rect = result[i].Rect with { Y = result[i].Rect.Y - raise } };
         }
         return result;
     }
 
-    /// <summary>The fan while a prompt picks cards in the hand: every card keeps its place whatever
-    /// is picked or under the pointer, so each click takes exactly the card pointed at. No card is
-    /// raised or enlarged by hover (the floating preview shows it); a picked card only moves straight
-    /// up by <see cref="LiftPlayable"/>, and draw order stays left to right.</summary>
+    /// <summary>The fan while a prompt picks cards in the hand: picking one moves no other. A picked
+    /// card only moves straight up by <see cref="LiftPlayable"/>.</summary>
     public static IReadOnlyList<Placement> ArrangePicking(IReadOnlyList<bool> picked, Box region,
         float cardWidth, float cardHeight, float? visibleBottom = null)
     {
