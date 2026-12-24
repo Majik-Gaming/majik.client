@@ -105,7 +105,7 @@ public sealed class PreconListTests : IDisposable
         PreconAdd.Decide(list, library, LongName, null).Should().Be(new PreconDecision(PreconStep.Ask, mine));
         // The file's name may differ from the index's: either marks it.
         PreconAdd.Decide(Checked("Another"), library, LongName, null).Step.Should().Be(PreconStep.Ask);
-        PreconList.InLibrary(Entry(LongName), library.Decks, null).Should().BeTrue();
+        PreconList.InLibrary(Entry(LongName), library.Decks, new Dictionary<string, string>()).Should().BeTrue();
 
         var copy = library.Add(list);
         copy.Id.Should().NotBe(mine.Id);
@@ -119,16 +119,45 @@ public sealed class PreconListTests : IDisposable
         var library = new DeckLibrary(_folder);
         var added = new AddedPrecons(Path.Combine(_folder, "cache"));
         var mine = library.Rename(library.Add(Checked("Invented Hounds", "Swamp")).Id, "Changed");
-        added.Remember("Hounds_AAA", mine.Id);
+        added.Remember("InventedHounds", mine.Id); // the file name Entry gives it
 
-        var id = new AddedPrecons(Path.Combine(_folder, "cache")).DeckFor("Hounds_AAA");
+        var id = new AddedPrecons(Path.Combine(_folder, "cache")).DeckFor("InventedHounds");
         PreconAdd.Decide(Checked("Invented Hounds"), library, "Invented Hounds", id)
             .Should().Be(new PreconDecision(PreconStep.Ask, mine));
-        PreconList.InLibrary(Entry("Invented Hounds"), library.Decks, id).Should().BeTrue();
+        PreconList.InLibrary(Entry("Invented Hounds"), library.Decks, added.All()).Should().BeTrue();
 
         library.Delete(mine.Id);
         PreconAdd.Decide(Checked("Invented Hounds"), library, "Invented Hounds", id).Step.Should().Be(PreconStep.Add);
-        PreconList.InLibrary(Entry("Invented Hounds"), library.Decks, id).Should().BeFalse();
+        PreconList.InLibrary(Entry("Invented Hounds"), library.Decks, added.All()).Should().BeFalse();
+    }
+
+    [Fact]
+    public void OfTwoEditionsOfOneName_OnlyTheOneAddedIsMarked()
+    {
+        var library = new DeckLibrary(_folder);
+        var added = new AddedPrecons(Path.Combine(_folder, "cache"));
+        var first = Entry("Twin", "AAA") with { FileName = "Twin_AAA" };
+        var second = Entry("Twin", "BBB") with { FileName = "Twin_BBB" };
+        added.Remember(first.FileName, library.Add(Checked("Twin", "Swamp")).Id);
+
+        PreconList.InLibrary(first, library.Decks, added.All()).Should().BeTrue();
+        PreconList.InLibrary(second, library.Decks, added.All()).Should().BeFalse();
+        // Another deck of the same name is still asked about.
+        PreconAdd.Decide(Checked("Twin"), library, "Twin", added.DeckFor(second.FileName)).Step.Should().Be(PreconStep.Ask);
+        added.Remember(second.FileName, library.Add(Checked("Twin")).Id);
+        PreconList.InLibrary(second, library.Decks, added.All()).Should().BeTrue();
+        library.Decks.Select(d => d.Name).Should().BeEquivalentTo("Twin", "Twin 2");
+    }
+
+    [Fact]
+    public void AFullMemoryOfLongNames_IsStillRead()
+    {
+        var added = new AddedPrecons(_folder);
+        File.WriteAllText(Path.Combine(_folder, "added.json"), System.Text.Json.JsonSerializer.Serialize(
+            Enumerable.Range(0, 500).ToDictionary(i => $"{i:000}" + new string('x', 117), _ => Guid.NewGuid().ToString("N"))));
+        added.Remember("last", "1");
+        added.DeckFor("last").Should().Be("1");
+        added.All().Should().HaveCount(500);
     }
 
     [Theory]
@@ -160,13 +189,15 @@ public sealed class PreconListTests : IDisposable
     [Fact]
     public void WhatWasAdded_SaysHowManyCardsCanBePlayedAndWhereTheRestAre()
     {
-        PreconCopy.Added("Hounds", Checked("Hounds")).Should().Be("Added Hounds. All 100 cards can be played.");
-        PreconCopy.Added("Hounds", Checked("Hounds", refused: 41)).Should()
-            .Be("Added Hounds. 59 of 100 cards can be played. The other 41 are under \"To fix\" in the deck builder.");
-        PreconCopy.Added("Hounds", Checked("Hounds", unknown: 1)).Should()
-            .Contain("99 of 100 cards can be played. The other 1 is under \"To fix\"").And.Contain("Unknown: Zzyzx of Nowhere.");
+        PreconCopy.Added("Hounds", Checked("Hounds"), 2).Should().Be("Added Hounds. All 100 cards can be played in a game of 2 players.");
+        PreconCopy.Added("Hounds", Checked("Hounds", refused: 41), 4).Should()
+            .Be("Added Hounds. 59 of 100 cards can be played in a game of 4 players. The other 41 are under \"To fix\" in the deck builder.");
+        PreconCopy.AlreadyThere("Hounds", Checked("Hounds", refused: 1), 4).Should()
+            .Be("Already in My decks as Hounds. 99 of 100 cards can be played in a game of 4 players. The other 1 is under \"To fix\" in the deck builder.");
+        PreconCopy.Added("Hounds", Checked("Hounds", unknown: 1), 2).Should()
+            .Contain("99 of 100 cards can be played in a game of 2 players. The other 1 is under \"To fix\"").And.Contain("Unknown: Zzyzx of Nowhere.");
         var problems = Checked("Hounds") with { Problems = ["a", "b", "c", "d", "e"] };
-        PreconCopy.Added("Hounds", problems).Should().Contain("The deck check says: a, b, c and 2 more");
+        PreconCopy.Added("Hounds", problems, 2).Should().Be("Added Hounds. No game can start with it yet.\nThe deck check says: a, b, c and 2 more");
     }
 
     [Theory]

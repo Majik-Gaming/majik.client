@@ -18,7 +18,7 @@ namespace Majik.Client.Game.Ui;
 /// </summary>
 public partial class PreconDecksModal : ModalShell
 {
-    private sealed record Row(PreconRow Deck, Control Line, Label Held);
+    private sealed record Row(PreconRow Deck, Control Line, Label Held, Label? Ready);
 
     private sealed record Got(PreconAnswer<ParsedDeckList> Answer, DeckImportResult? Checked);
 
@@ -138,6 +138,8 @@ public partial class PreconDecksModal : ModalShell
     public override void _Process(double delta)
     {
         base._Process(delta);
+        // Closed this frame (reduce motion frees it at the frame's end): nothing late is shown or saved.
+        if (IsQueuedForDeletion()) return;
         if (_indexing is { IsCompleted: true } index)
         {
             _indexing = null;
@@ -181,12 +183,13 @@ public partial class PreconDecksModal : ModalShell
         }
         _rows.Clear();
         var decks = _library.Decks;
-        foreach (var deck in PreconList.Rows(index, PreconList.KnownReady)) AddRow(deck, decks);
+        var added = _added.All();
+        foreach (var deck in PreconList.Rows(index, PreconList.KnownReady)) AddRow(deck, decks, added);
         Filter();
         _search.GrabFocus();
     }
 
-    private void AddRow(PreconRow deck, IReadOnlyList<SavedDeck> decks)
+    private void AddRow(PreconRow deck, IReadOnlyList<SavedDeck> decks, IReadOnlyDictionary<string, string> added)
     {
         var name = Label(deck.Entry.Name, null);
         name.ClipText = true;
@@ -195,11 +198,12 @@ public partial class PreconDecksModal : ModalShell
         name.MouseFilter = MouseFilterEnum.Pass; // a label shows its tooltip only when it takes the pointer
         name.TooltipText = deck.Entry.Name;
         var held = Label(PreconCopy.InMyDecks, V.Muted);
-        held.Visible = PreconList.InLibrary(deck.Entry, decks, _added.DeckFor(deck.Entry.FileName));
+        held.Visible = PreconList.InLibrary(deck.Entry, decks, added);
         var line = HBox(10, name);
+        Label? ready = null;
         if (deck.Ready)
         {
-            var ready = Label(PreconCopy.Ready, V.Eyebrow).Tip(PreconCopy.ReadyHint);
+            ready = Label(PreconCopy.Ready, V.Eyebrow).Tip(PreconCopy.ReadyHint);
             ready.MouseFilter = MouseFilterEnum.Pass;
             line.AddChild(ready);
         }
@@ -208,7 +212,7 @@ public partial class PreconDecksModal : ModalShell
         var add = Button(PreconCopy.Add, V.Secondary, () => Ask(deck), 44);
         add.SetMeta("label", $"{PreconCopy.Add} {deck.Label}");
         line.AddChild(add);
-        _rows.Add(new Row(deck, line, held));
+        _rows.Add(new Row(deck, line, held, ready));
         _list.AddChild(line);
     }
 
@@ -234,13 +238,16 @@ public partial class PreconDecksModal : ModalShell
         }
         _checked = list;
         var entry = _wanted!.Entry;
+        // The check is what counts: a deck it refuses is no longer called ready.
+        if (!PreconCopy.IsReady(list) && RowOf(entry)?.Ready is { } mark) mark.Visible = false;
         var decision = PreconAdd.Decide(list, _library, entry.Name, _added.DeckFor(entry.FileName));
         switch (decision.Step)
         {
             case PreconStep.Held:
                 _added.Remember(entry.FileName, decision.Deck!.Id);
-                Tell(_note + PreconCopy.AlreadyThere(decision.Deck.Name));
-                Offer(deck: decision.Deck.Id, fix: PreconCopy.NotPlayable(list) > 0);
+                if (RowOf(entry) is { } there) there.Held.Visible = true;
+                Tell(_note + PreconCopy.AlreadyThere(decision.Deck.Name, list, _seats));
+                Offer(deck: decision.Deck.Id, fix: !PreconCopy.IsReady(list));
                 _choose.CallDeferred(Control.MethodName.GrabFocus);
                 break;
             case PreconStep.Ask:
@@ -253,6 +260,8 @@ public partial class PreconDecksModal : ModalShell
                 break;
         }
     }
+
+    private Row? RowOf(PreconEntry entry) => _rows.FirstOrDefault(r => r.Deck.Entry.FileName == entry.FileName);
 
     // Add the checked list as a new deck: a saved deck is never written over.
     private void Keep()
@@ -272,9 +281,9 @@ public partial class PreconDecksModal : ModalShell
             return;
         }
         _added.Remember(entry.FileName, deck.Id);
-        foreach (var row in _rows.Where(r => r.Deck.Entry.FileName == entry.FileName)) row.Held.Visible = true;
-        Tell(_note + PreconCopy.Added(deck.Name, list));
-        Offer(deck: deck.Id, fix: PreconCopy.NotPlayable(list) > 0 || list.Problems.Count > 0);
+        if (RowOf(entry) is { } row) row.Held.Visible = true;
+        Tell(_note + PreconCopy.Added(deck.Name, list, _seats));
+        Offer(deck: deck.Id, fix: !PreconCopy.IsReady(list));
         _choose.CallDeferred(Control.MethodName.GrabFocus);
         _changed();
     }

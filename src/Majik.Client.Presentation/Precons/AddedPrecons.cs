@@ -11,12 +11,15 @@ public sealed class AddedPrecons(string folder)
 {
     private const string File = "added.json";
     private const int MaxEntries = 500;
-    private const long MaxBytes = 64 * 1024;
+    private const long MaxBytes = 128 * 1024;
 
     private readonly string _path = Path.Combine(folder, File);
 
     /// <summary>The id of the deck added from the precon of this file name, or null.</summary>
     public string? DeckFor(string fileName) => Read().GetValueOrDefault(fileName);
+
+    /// <summary>Every precon remembered and the id of its deck, read once.</summary>
+    public IReadOnlyDictionary<string, string> All() => Read();
 
     public void Remember(string fileName, string deckId)
     {

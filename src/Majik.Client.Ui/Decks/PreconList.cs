@@ -58,14 +58,17 @@ public static class PreconList
     }
 
     /// <summary>The player has this precon: the deck added from it is still there, or a deck goes by
-    /// its name as a saved deck would hold it.</summary>
-    /// <param name="addedId">The id of the deck last added from this precon, or null.</param>
-    public static bool InLibrary(PreconEntry entry, IReadOnlyList<SavedDeck> decks, string? addedId)
+    /// its name as a saved deck would hold it, unless it was added from another edition of that name.</summary>
+    /// <param name="added">The id of the deck last added from each precon (<c>AddedPrecons.All</c>).</param>
+    public static bool InLibrary(PreconEntry entry, IReadOnlyList<SavedDeck> decks, IReadOnlyDictionary<string, string> added)
     {
+        ArgumentNullException.ThrowIfNull(added);
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(decks);
         var name = DeckName.Shorten(entry.Name);
-        return decks.Any(d => d.Id == addedId || string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+        var mine = added.GetValueOrDefault(entry.FileName);
+        return decks.Any(d => d.Id == mine
+            || (string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase) && !added.Values.Contains(d.Id)));
     }
 
     private static List<ReadyPrecon> ReadReady()

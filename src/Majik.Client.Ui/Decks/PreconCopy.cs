@@ -34,7 +34,10 @@ public static class PreconCopy
 
     public static string Ask(string name) => $"You already have {name}. Add another copy?";
 
-    public static string AlreadyThere(string name) => $"Already in My decks as {name}.";
+    /// <summary>Nothing was written: the deck is there. What the check says today is said too.</summary>
+    /// <param name="seats">The players of the game it was checked for.</param>
+    public static string AlreadyThere(string name, DeckImportResult result, int seats) =>
+        Checked($"Already in My decks as {name}.", result, seats);
 
     public static string LeftOut(int entries) => entries == 1
         ? "1 entry of the list could not be read and is not shown."
@@ -60,7 +63,7 @@ public static class PreconCopy
     public static string Old<T>(PreconAnswer<T> answer) where T : class
     {
         ArgumentNullException.ThrowIfNull(answer);
-        var day = answer.FetchedAt?.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        var day = answer.FetchedAt?.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
         return $"{Failed(answer)} This is the copy saved on {day}.";
     }
 
@@ -71,18 +74,25 @@ public static class PreconCopy
         return result.Refused.Sum(r => r.Copies) + result.Unknown.Sum(u => u.Count);
     }
 
+    /// <summary>The check has nothing against the deck, for the seats it was made for.</summary>
+    public static bool IsReady(DeckImportResult result) => NotPlayable(result) == 0 && result.Problems.Count == 0;
+
     /// <summary>What was added: how many of its cards can be played and where the rest are, any
     /// name nobody knows, and what else the deck check says.</summary>
-    public static string Added(string name, DeckImportResult result)
+    /// <param name="seats">The players of the game it was checked for: some cards are refused only
+    /// at a larger table.</param>
+    public static string Added(string name, DeckImportResult result, int seats) => Checked($"Added {name}.", result, seats);
+
+    private static string Checked(string first, DeckImportResult result, int seats)
     {
         ArgumentNullException.ThrowIfNull(result);
         var total = result.MainCount + result.SideboardCount;
         var not = NotPlayable(result);
         var lines = new List<string>
         {
-            not == 0
-                ? $"Added {name}. All {total} cards can be played."
-                : $"Added {name}. {total - not} of {total} cards can be played. The other {not} "
+            IsReady(result) ? $"{first} All {total} cards can be played in a game of {seats} players."
+                : not == 0 ? $"{first} No game can start with it yet."
+                : $"{first} {total - not} of {total} cards can be played in a game of {seats} players. The other {not} "
                     + $"{(not == 1 ? "is" : "are")} under \"To fix\" in the deck builder.",
         };
         if (result.Unknown.Count > 0) lines.Add("Unknown: " + Some(result.Unknown.Select(u => u.Name)) + ".");

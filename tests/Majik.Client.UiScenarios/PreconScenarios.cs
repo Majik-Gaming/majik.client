@@ -61,6 +61,14 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
             foreach (var file in Directory.GetFiles(Cache).Where(f => Path.GetFileName(f) != "added.json")) File.Delete(file);
         }
 
+        /// <summary>The site is slow: the answer for a file does not come before <see cref="Answer"/>.</summary>
+        public void Hold(string file) => File.WriteAllText(Path.Combine(Source, file + ".hold"), "");
+
+        public void Answer(string file) => File.Delete(Path.Combine(Source, file + ".hold"));
+
+        /// <summary>What was downloaded and kept, half-written files too.</summary>
+        public int Kept => Directory.Exists(Cache) ? Directory.GetFiles(Cache).Length : 0;
+
         private void Write(string file, string text)
         {
             var bytes = Encoding.UTF8.GetBytes(text);
@@ -107,7 +115,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         app.WaitUntilIdle();
         app.Button($"Add {Bogles} (AAA)").Should().NotExist();
         Add(app, Hounds);
-        Screen(app).Should().Contain($"Added {Hounds}. All 100 cards can be played.");
+        Screen(app).Should().Contain($"Added {Hounds}. All 100 cards can be played in a game of 2 players.");
         app.Layout.ShouldBeClean();
         app.Button("Choose this deck").Click();
         app.WaitUntilIdle(60);
@@ -115,7 +123,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
 
         Open(app);
         Add(app, Bogles);
-        Screen(app).Should().Contain($"Added {Bogles}. All 100 cards can be played.");
+        Screen(app).Should().Contain($"Added {Bogles}. All 100 cards can be played in a game of 2 players.");
         app.Button("Close").Click();
         app.WaitUntilIdle(60);
 
@@ -146,7 +154,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         using var app = Launch(site.Options());
         Open(app);
         Add(app, Broken);
-        Screen(app).Should().Contain($"Added {Broken}. 98 of 100 cards can be played. The other 2 are under \"To fix\" in the deck builder.")
+        Screen(app).Should().Contain($"Added {Broken}. 98 of 100 cards can be played in a game of 2 players. The other 2 are under \"To fix\" in the deck builder.")
             .And.Contain("Zzyzx of Nowhere").And.Contain("Qwyjibo Behemoth");
         Output.WriteLine(app.Screen.Capture("precon-not-ready"));
         app.Layout.ShouldBeClean();
@@ -259,6 +267,177 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         app.Button($"Add {Hounds} (AAA)").Should().Exist();
     }
 
+    // ── A slow site ─────────────────────────────────────────────────────
+
+    [UiScenarioFact]
+    public void LeavingWhileADeckIsOnItsWay_AddsNothingLate()
+    {
+        using var site = new Site(Lists);
+        using var app = Launch(site.Options());
+        var hounds = Lists[0].File + ".json";
+        foreach (var leave in new Action[] { () => app.Button("Close").Click(), () => app.Keyboard.Escape() })
+        {
+            Open(app);
+            site.Hold(hounds);
+            app.Button($"Add {Hounds} (AAA)").Click();
+            Screen(app).Should().Contain($"Getting {Hounds}...");
+            app.Layout.ShouldBeClean();
+            leave();
+            app.WaitUntilIdle(60); // the box is gone and so is its request
+            app.Button("Get precon decks").Should().Exist();
+            site.Answer(hounds);
+            Thread.Sleep(500);
+            app.Button($"Tile {Hounds}").Should().NotExist();
+            Screen(app).Should().NotContain($"Added {Hounds}");
+            site.Kept.Should().Be(1, "only the list of decks was saved");
+        }
+
+        // It is asked for afresh, and the player may go straight to a game while one is on its way.
+        Open(app);
+        Add(app, Hounds);
+        app.Button("Choose this deck").Click();
+        app.WaitUntilIdle(60);
+        Open(app);
+        site.Hold(Lists[1].File + ".json");
+        app.Button($"Add {Bogles} (AAA)").Click();
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        app.Button("Start game").Click();
+        app.WaitForScreen("Match", 90);
+        site.Answer(Lists[1].File + ".json");
+        app.Mulligan.Keep();
+        app.WaitUntilIdle(60);
+        Screen(app).Should().NotContain(Bogles);
+        site.Kept.Should().Be(3, "the list, one deck and which deck came from it");
+    }
+
+    [UiScenarioFact]
+    public void AnotherDeckWhileOneIsOnItsWay_AddsOnlyTheSecond()
+    {
+        using var site = new Site(Lists);
+        using var app = Launch(site.Options());
+        Open(app);
+        site.Hold(Lists[0].File + ".json");
+        app.Button($"Add {Hounds} (AAA)").Click();
+        Add(app, Bogles);
+        Screen(app).Should().Contain($"Added {Bogles}.");
+        site.Answer(Lists[0].File + ".json");
+        Thread.Sleep(500);
+        Screen(app).Should().Contain($"Added {Bogles}.").And.NotContain($"Added {Hounds}").And.NotContain($"Getting {Hounds}");
+        app.Button("Choose this deck").Click();
+        app.WaitUntilIdle(60);
+        app.Button($"Tile {Bogles}").Should().Exist();
+        app.Button($"Tile {Hounds}").Should().NotExist();
+    }
+
+    [UiScenarioFact]
+    public void QuittingWhileADeckIsOnItsWay_EndsCleanly_AndSavesNothing()
+    {
+        using var site = new Site(Lists);
+        var decks = Directory.CreateTempSubdirectory("majik-scenario-precon-decks-").FullName;
+        using (var app = Launch(site.Options() with { DecksDir = decks }))
+        {
+            Open(app);
+            site.Hold(Lists[0].File + ".json");
+            app.Button($"Add {Hounds} (AAA)").Click();
+        }
+        var (exit, output) = Client.QuitAndWait(TimeSpan.FromSeconds(30));
+        exit.Should().Be(0);
+        output.Should().NotContain(line => line.Contains("[precons]", StringComparison.Ordinal)
+            || line.Contains("ObjectDisposedException", StringComparison.Ordinal));
+        site.Kept.Should().Be(1);
+        Directory.GetFiles(decks).Should().BeEmpty();
+        Directory.Delete(decks, recursive: true);
+    }
+
+    // ── What the player is told ─────────────────────────────────────────
+
+    [UiScenarioFact]
+    public void WithNoWayToTheSite_TheScreenSaysSo_AndNothingIsAskedOfIt()
+    {
+        using var app = Launch(new ScenarioOptions { DeckSelect = true }); // no folder stands for the site
+        Open(app);
+        Screen(app).Should().Contain("MTGJSON could not be reached.");
+        app.Button("Try again").Should().HaveFocus();
+        app.Layout.ShouldBeClean();
+    }
+
+    [UiScenarioFact]
+    public void AnOldCopy_IsUsedWithItsDate_WhenTheSiteGivesNoNewer()
+    {
+        using var site = new Site(Lists);
+        using var app = Launch(site.Options("1280x720"));
+        Open(app);
+        Add(app, Hounds);
+        app.Button("Close").Click();
+        app.WaitUntilIdle(60);
+        foreach (var file in Directory.GetFiles(site.Cache)) File.SetLastWriteTime(file, DateTime.Now.AddDays(-40));
+        foreach (var file in Directory.GetFiles(site.Source)) File.Delete(file);
+        var day = DateTime.Now.AddDays(-40).ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+        Open(app);
+        var old = $"MTGJSON answered with an error (404). This is the copy saved on {day}.";
+        Screen(app).Should().Contain(old);
+        app.Layout.ShouldBeClean();
+        Output.WriteLine(app.Screen.Capture("precon-old-list"));
+        Add(app, Hounds);
+        Screen(app).Should().Contain(old).And.Contain($"Already in My decks as {Hounds}. All 100 cards can be played in a game of 2 players.");
+        app.Layout.ShouldBeClean();
+    }
+
+    [UiScenarioFact]
+    public void TheCheckIsForThePlayersChosen_AndAReadyMarkItRefusesGoes()
+    {
+        // A deck of a name on the ready list, with a card no game takes: the list here is invented.
+        var ready = new Deck("InventedArmy_BLC", "Animated Army", "BLC", "2024-01-01", "Lady Orca",
+            new("Mountain", 98), new("Zzyzx of Nowhere", 1));
+        using var site = new Site([.. Lists, ready]);
+        using var app = Launch(site.Options());
+        Open(app);
+        Add(app, Hounds);
+        app.Button("Choose this deck").Click();
+        app.WaitUntilIdle(60);
+        app.Button("4").Click();
+        app.WaitUntilIdle(60);
+        Open(app);
+        app.Texts.Should().Contain("Ready");
+        Add(app, Bogles);
+        Screen(app).Should().Contain($"Added {Bogles}. All 100 cards can be played in a game of 4 players.");
+        app.Button("Add Animated Army (BLC)").Click();
+        app.WaitUntilIdle(60);
+        Screen(app).Should().Contain("Added Animated Army. 99 of 100 cards can be played in a game of 4 players.");
+        app.Texts.Should().NotContain("Ready");
+        app.Button("Add Animated Army (BLC)").Click();
+        app.WaitUntilIdle(60);
+        Screen(app).Should().Contain("Already in My decks as Animated Army. 99 of 100 cards can be played");
+        app.Button("Open in the deck builder").Should().Exist();
+    }
+
+    [UiScenarioTheory]
+    [InlineData("1024x640")]
+    [InlineData("1280x720")]
+    public void OddAndLongWords_AreShownAsTheyAre(string size)
+    {
+        var odd = "[b]Invented[/b] " + new string('W', 180);
+        var deck = new Deck("Odd_AAA", odd, "AAA", "2024-01-01", "Lady Orca", new("Mountain", 96),
+            new("[url=x]" + new string('Q', 150), 1), new("[i]Qwyjibo[/i]", 1), new("Zzyzx", 1));
+        using var site = new Site(deck);
+        using var app = Launch(site.Options(size));
+        Open(app);
+        BoxIsClean(app, size);
+        app.Button($"Add {odd} (AAA)").Click();
+        app.WaitUntilIdle(60);
+        Output.WriteLine(app.Screen.Capture($"precon-odd-{size}"));
+        Screen(app).Should().Contain("[b]Invented[/b]").And.Contain("97 of 100 cards can be played").And.Contain("[i]Qwyjibo[/i]");
+        BoxIsClean(app, size);
+        site.Write(deck with { Main = [new("Mountain", 99)] });
+        site.ForgetCache();
+        app.Button($"Add {odd} (AAA)").Click();
+        app.WaitUntilIdle(60);
+        Screen(app).Should().Contain("Add another copy?");
+        BoxIsClean(app, size);
+    }
+
     // At the smallest window the panel beside the decks runs off the bottom, with or without the
     // new button (#354206614): there only what the audit says of the precon box counts.
     private static void BoxIsClean(ClientApp app, string size)
@@ -308,7 +487,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         app.Button("Add Invented Deck 057 (BBB)").Focus();
         app.Keyboard.Enter();
         app.WaitUntilIdle(60);
-        Screen(app).Should().Contain("Added Invented Deck 057. All 100 cards can be played.");
+        Screen(app).Should().Contain("Added Invented Deck 057. All 100 cards can be played in a game of 2 players.");
         app.Button("Choose this deck").Should().HaveFocus();
         BoxIsClean(app, size);
         Output.WriteLine(app.Screen.Capture($"precon-ready-{size}"));
