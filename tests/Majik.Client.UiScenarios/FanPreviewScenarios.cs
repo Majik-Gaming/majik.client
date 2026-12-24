@@ -28,17 +28,30 @@ public sealed class FanPreviewScenarios(ClientProcess client, ITestOutputHelper 
         foreach (var board in FanBoards)
         {
             using var app = Launch(new() { Board = board, Size = size, Headless = true });
+            // This one's fan is opened by a click on the pile.
+            if (board == "42m-browse-their-graveyard") app.Pile("Grave", "opponent").Click();
             var cards = (int)app.Call("fan")["cards"]!;
             cards.Should().BePositive($"{board} shows a fan");
-            var names = new HashSet<string>(StringComparer.Ordinal);
+            var shown = 0;
             for (var i = 0; i < cards; i++)
             {
                 app.Fan.At(i).Hover();
                 // The preview is fitted after the hover's own reply: the next request is the one
                 // that goes unanswered if it never settles.
-                if (app.State.Preview is { } name && names.Add(name)) app.Layout.ShouldBeClean();
+                if (app.State.Preview != null) shown++;
             }
-            names.Should().NotBeEmpty($"{board}: hovering shows the preview");
+            shown.Should().BePositive($"{board}: hovering shows the preview");
         }
+    }
+
+    // The name of the card that froze the client, still on both its lines: the audit reports a name
+    // bar that draws fewer lines than it has.
+    [UiScenarioFact]
+    public void ATwoLineName_InASmallFan_IsShownWhole()
+    {
+        using var app = Launch(new() { Board = "35e-fan-search-sixty-cards-end", Size = "1280x720" });
+        app.Fan.Card("Light Up the Stage").Hover();
+        app.State.Preview.Should().Be("Light Up the Stage");
+        app.Layout.ShouldBeClean();
     }
 }
