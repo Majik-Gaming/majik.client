@@ -52,6 +52,20 @@ public class BoardTests
     }
 
     [Fact]
+    public void ATokenWhoseNameSaysSo_HasNoTokenLabel()
+    {
+        // CR 111.4: "Treasure Token". In a small window its name takes two lines and leaves the label no room.
+        var cards = new Make.Cards();
+        var treasure = CardFace.From(Make.Card("Treasure Token") with { IsToken = true }, cards);
+        treasure.IsToken.Should().BeTrue();
+        treasure.HasTokenLabel.Should().BeFalse();
+        treasure.StateNote.Should().BeNull();
+        CardFace.From(Make.Card("Ragavan") with { IsToken = true }, cards).HasTokenLabel.Should().BeTrue("a stated name does not say it");
+        CardFace.From(Make.Card("Forest"), cards).HasTokenLabel.Should().BeFalse();
+        CardFace.From(Make.Card("(face down)") with { IsToken = true, IsFaceDown = true }, cards).HasTokenLabel.Should().BeTrue();
+    }
+
+    [Fact]
     public void APlaneswalkersLoyalty_IsItsPlaque_NotACounterBadge()
     {
         // CR 306.5b: the state projects loyalty as a "Loyalty" counter; it is the walker's number.

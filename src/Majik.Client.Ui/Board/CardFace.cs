@@ -79,6 +79,10 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
 
     public bool IsToken { get; init; }
 
+    /// <summary>The token is labelled as one: its name does not say it. A token whose maker states no name is
+    /// "Treasure Token" (CR 111.4); a copy of a card, a named token and a face-down one are not told by name.</summary>
+    public bool HasTokenLabel => IsToken && (IsHidden || !Name.EndsWith(" Token", StringComparison.Ordinal));
+
     /// <summary>The command zone's note (<see cref="CommanderReadout.Note"/>: the tax and the cost
     /// offered); elsewhere a commander's note is the word alone.</summary>
     public string? CommandNote { get; init; }
@@ -94,7 +98,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
         get
         {
             var parts = new List<string>();
-            if (IsToken) parts.Add("Token");
+            if (HasTokenLabel) parts.Add("Token");
             if (IsCommander) parts.Add(CommandNote ?? "Commander");
             if (RefusedCard.Note(this) is { } refused) parts.Add(refused.TrimEnd('.'));
             if (PrintedPowerToughness is { } printed && PowerToughness is { } now && printed != now)
