@@ -78,7 +78,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     rename and delete read the file again first, and commanders marked on cards another client has
     changed are refused (`DeckLibrary.Update`). A deck added by the other client shows after a restart.
   - A name goes through `DeckName.Clean`, from a list, a file or the rename box: one line, no control
-    or text direction characters, at most 40, never cut inside a character.
+    or text direction characters, at most 40, never cut inside a character. A name the client makes
+    or shortens (a commander's, a pasted list's, "<name> copy", a numbered one) is cut at a word
+    with an ellipsis (`DeckName.Shorten`); a deck made for a commander takes its front face's name.
   - A saved deck need not be playable or even have cards: an empty or unfinished one loads and is
     listed. Cards the engine refuses or no longer knows are kept.
   - A list reaches a game only as a `PlayableDeck` from `DeckImport.Check(SavedDeck, format, seats)`,
@@ -87,7 +89,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     the next time). An answer changes only its own tile, in an open bots' picker too. The number of players is the table's (cards may be unproved at three or more seats), and
     `GameHost.Start` refuses a list checked for fewer seats than the table has. A refused deck is a
     greyed tile with the engine's reason; it can be chosen for yourself to read why, not for a bot.
-  - Deck select lists saved decks first, in both pickers; "View deck list" offers Rename and Delete.
+  - Deck select lists saved decks first, in both pickers; "View deck list" offers Rename, Delete,
+    Duplicate and "Copy as text"; on a built-in Commander deck, "Change a copy" (the builder makes
+    Commander decks only).
     Importing the same cards, format and commanders again is the same deck; a taken name is numbered.
   - A bot playing a saved deck is named after it and plays it with the default weights.
   - Not offered online. Automated runs (`--autoplay`, `--gallery`, `--scenario-host`,
@@ -107,8 +111,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `DeckVerdict`'s with the engine's words.
   - The card list owns only the rows that fit (`CardResults`), so thousands of results are a
     handful of nodes.
-  - A failed write is said in the header with "Try again"; leaving or closing the window then asks
-    first. Leaving, quitting and closing flush a waiting save.
+  - A failed write is said under the header, with "Try again" in it; leaving or closing the window
+    then asks first. Leaving, quitting and closing flush a waiting save.
   - Filters (`FilterBar`, `Ui.Decks.BuilderFilters`, `CardFilter`): card types of every face,
     colour identity within the colours chosen ("Colorless" alone: colourless only), mana value 0 to
     7+ (a land is 0, CR 202.3a) and legendary. Several of one kind mean any of them; kinds combine.
@@ -130,6 +134,16 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     entered is taken when the screen is left or the window closes.
   - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
     the pair; a pair is marked in "View deck list".
+  - Undo and redo (`Ui.Decks.DeckHistory`, 200 steps): buttons, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
+    A typed count is one step, a rename is one. A name the file gave the deck (another window's, or
+    a numbered one) stays through undo. An undone deck is saved like any other change;
+    leaving or duplicating forgets the steps. A text box keeps Ctrl+Z and Ctrl+Y for its own typing,
+    a count box only while it holds something not entered.
+  - "Rename" (or F2) edits the title: Enter or leaving the box keeps it, Escape does not.
+  - "Duplicate" writes "<name> copy" as a new file and goes on with that one. "Copy as text" puts
+    `Commander`, `Deck` and `Sideboard` sections, plain card names, on the clipboard
+    (`DeckListWriter`), which the import reads back to the same deck, refused and unfinished ones
+    too. An automated run keeps the text instead (`ClipboardText.Taken`).
   - Gallery 89w-89zb (`debug/GalleryBuilder`, scripted answers); UI scenarios
     `DeckBuilderScenarios` (one names a card the engine refuses, `Illusionary Mask`: change it when
     that card is proved); `DeckBuilderModelTests`.

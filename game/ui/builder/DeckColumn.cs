@@ -57,6 +57,10 @@ public partial class DeckColumn : VBoxContainer
         foreach (var row in _rows.Values.ToList()) row.Commit();
     }
 
+    /// <summary>The control is a text box with typing of its own to take back: a count box only
+    /// while what it holds is not entered yet.</summary>
+    public bool Typing(Control owner) => _rows.Values.All(r => !r.Stop.Equals(owner) || r.Typed);
+
     /// <summary>Put back the count being typed over; false when none is.</summary>
     public bool GiveUpTyping() => _rows.Values.Any(r => r.GiveUp());
 
@@ -151,6 +155,9 @@ public partial class DeckColumn : VBoxContainer
         public int Copies => _copies;
 
         public Control Stop => (Control?)_box ?? _name!;
+
+        /// <summary>The count box holds something not entered.</summary>
+        public bool Typed => _box != null && _box.Text != _box.GetMeta("shown", "").AsString();
 
         public Row(DeckColumn column, string section, string card)
         {

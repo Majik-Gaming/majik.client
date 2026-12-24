@@ -100,6 +100,12 @@ public partial class Gallery
             b.DebugSearch("\"giant killer // chop down\"");
             b.Model.Point(Refused);
         });
+        // The title being renamed, and undo on after a change (off in every picture above).
+        Scene("89yc-builder-renaming", half, then: b =>
+        {
+            b.Model.Add("Sol Ring");
+            b.DebugRename();
+        });
         Scene("89z-builder-no-results", half, then: b => b.DebugSearch("no card says this"));
         Scene("89za-builder-loading", half, loading: true);
         Scene("89zb-builder-save-failed", half, failSave: true, then: b =>

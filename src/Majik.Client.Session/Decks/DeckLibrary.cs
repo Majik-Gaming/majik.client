@@ -149,6 +149,19 @@ public sealed class DeckLibrary
         return Write(Current(id) with { Name = Free(clean, id) });
     }
 
+    /// <summary>A second deck with the same cards, as a file of its own, "name copy". The deck
+    /// given is not touched, and need not have its file any more.</summary>
+    /// <exception cref="IOException">It could not be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">It could not be written.</exception>
+    public SavedDeck Duplicate(SavedDeck deck)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        const string suffix = " copy";
+        var id = Guid.NewGuid().ToString("N");
+        var name = DeckName.Shorten(deck.Name, MaxNameLength - suffix.Length) + suffix;
+        return Write(deck with { Id = id, Name = Free(name, id) });
+    }
+
     // The name, with a number when another deck than this one has it.
     private string Free(string wanted, string id) => Taken(wanted, id) ? Numbered(wanted, id) : wanted;
 
@@ -158,7 +171,7 @@ public sealed class DeckLibrary
         for (var n = 2; ; n++)
         {
             var number = $" {n}";
-            var name = DeckName.Clean(wanted, MaxNameLength - number.Length) + number;
+            var name = DeckName.Shorten(wanted, MaxNameLength - number.Length) + number;
             if (!Taken(name, id)) return name;
         }
     }

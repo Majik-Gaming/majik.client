@@ -50,6 +50,8 @@ public sealed class DeckBuilderModel : IDisposable
     /// <summary>"Checking..." is said only for a check that takes longer than this.</summary>
     public static readonly TimeSpan CheckingDelay = TimeSpan.FromMilliseconds(250);
 
+    private readonly DeckLibrary _library;
+    private readonly DeckHistory _history = new();
     private readonly IBuilderEngine _engine;
     private readonly TimeProvider _time;
     private readonly Func<SavedDeck, SavedDeck?, SavedDeck> _save;
@@ -87,6 +89,7 @@ public sealed class DeckBuilderModel : IDisposable
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(time);
+        _library = library;
         _engine = engine;
         _time = time;
         _save = save ?? library.Save;
@@ -216,7 +219,7 @@ public sealed class DeckBuilderModel : IDisposable
         _changingCommander = false;
         Query = "";
         var next = DeckEdit.SetCommander(Deck, name);
-        if (next.Name.Length == 0) next = next with { Name = DeckName.Clean(name) };
+        if (next.Name.Length == 0) next = next with { Name = DeckName.ForCommander(name) };
         Change(next);
         Version++;
     }
@@ -234,6 +237,69 @@ public sealed class DeckBuilderModel : IDisposable
         _changingCommander = false;
         Query = "";
         Version++;
+    }
+
+    public bool CanUndo => _history.CanUndo;
+
+    public bool CanRedo => _history.CanRedo;
+
+    /// <summary>The deck as it was before the last change; saved like any other change.</summary>
+    public void Undo() => Restore(_history.Undo(Deck));
+
+    public void Redo() => Restore(_history.Redo(Deck));
+
+    /// <summary>False when the name is empty or the same.</summary>
+    public bool Rename(string name)
+    {
+        var clean = DeckName.Clean(name);
+        if (clean.Length == 0 || clean == Deck.Name) return false;
+        Change(Deck with { Name = clean });
+        Notice = null; // it names the deck as it was
+        return true;
+    }
+
+    /// <summary>A deck can be copied once it has something to save.</summary>
+    public bool CanDuplicate => _was != null || Deck.Main.Count > 0;
+
+    /// <summary>Write the deck, then go on with a copy of it in a file of its own. False when
+    /// either could not be written.</summary>
+    public bool Duplicate()
+    {
+        if (!Flush() || _was == null) return false;
+        try
+        {
+            Deck = _was = _library.Duplicate(Deck);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = BuilderCopy.NotDuplicated(ex.Message);
+            Version++;
+            return false;
+        }
+        _history.Forget();
+        _waiting.Clear();
+        _changingCommander = false;
+        Refusal = null; // it would hide what is said of the copy
+        Notice = BuilderCopy.Duplicated(Deck.Name);
+        Ask();
+        Version++;
+        return true;
+    }
+
+    /// <summary>The deck as text to paste elsewhere.</summary>
+    public string AsText => DeckListWriter.Write(Deck);
+
+    // The cards, commanders and name of an earlier step; the file stays the one being edited.
+    private void Restore(SavedDeck? step)
+    {
+        if (step == null) return;
+        // A card still on its way in belongs to what is being taken back.
+        _waiting.Clear();
+        var chose = ChoosingCommander;
+        _changingCommander = false;
+        // A deck with a file keeps a name: there is no file without one.
+        Put(step with { Id = Deck.Id, Name = step.Name.Length == 0 && HasFile ? Deck.Name : step.Name });
+        if (ChoosingCommander != chose) Query = "";
     }
 
     /// <summary>Why the card does not work in the game, in the engine's words; null when it works
@@ -386,6 +452,12 @@ public sealed class DeckBuilderModel : IDisposable
     private void Change(SavedDeck next)
     {
         if (ReferenceEquals(next, Deck)) return;
+        _history.Changed(Deck);
+        Put(next);
+    }
+
+    private void Put(SavedDeck next)
+    {
         Deck = next;
         Refusal = null;
         _editedAt = _time.GetUtcNow();
@@ -408,12 +480,17 @@ public sealed class DeckBuilderModel : IDisposable
         if (_was == null && Deck.Main.Count == 0)
         {
             _dirty = false;
+            // Nothing is left to write, so a write that failed before is not said any more.
+            if (SaveError != null) Version++;
+            SaveError = null;
             return;
         }
         try
         {
             var saved = _save(Deck, _was);
             if (_was != null && saved.Id != _was.Id) Notice = BuilderCopy.KeptAs(saved.Name);
+            // A name the file gave (another run's, or numbered) stands through undo too.
+            if (saved.Name != Deck.Name) _history.Renamed(Deck.Name, saved.Name);
             // The same cards: the check of them still stands.
             Deck = saved;
             _was = saved;

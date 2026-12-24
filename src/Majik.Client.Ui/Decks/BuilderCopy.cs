@@ -57,6 +57,18 @@ public static class BuilderCopy
     public const string DeckHint = "Type a count · + and - · Del removes";
     public const string PreviewHint = "Rest on a card to see it";
 
+    public const string Undo = "Undo";
+    public const string Redo = "Redo";
+    public const string Rename = "Rename";
+    public const string Duplicate = "Duplicate";
+    public const string CopyText = "Copy as text";
+    public const string CopiedText = "Copied";
+    public const string ChangeACopy = "Change a copy";
+
+    public static string Duplicated(string name) => $"You are now changing \"{name}\".";
+
+    public static string NotDuplicated(string why) => $"The copy was not made: {why}";
+
     public const string Saved = "Saved";
     public const string Saving = "Saving...";
     public const string NotSaved = "Not saved";
