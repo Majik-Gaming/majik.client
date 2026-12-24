@@ -39,18 +39,18 @@ public sealed class EngineAdoptionScenarios(ClientProcess client, ITestOutputHel
         var chandra = app.OpponentBoard.Card("Chandra, Torch of Defiance").Node.Id;
         var bot = app.State.Opponent.Id;
 
+        // In at the player (the first defender); clicked again, the attacker is moved alone.
+        app.Board.Card("Monastery Swiftspear").Click();
         app.Board.Card("Monastery Swiftspear").Click();
         app.OpponentBoard.Card("Chandra, Torch of Defiance").Should().Glow(Glow.Target);
         app.Screen.ShouldMatchGolden("attack-planeswalker-armed");
         app.Layout.ShouldBeClean();
         app.OpponentBoard.Card("Chandra, Torch of Defiance").Click();
         app.Board.Card("Monastery Swiftspear").Should().Glow(Glow.Attacking);
-        app.OpponentBoard.Card("Chandra, Torch of Defiance").Should().Glow(Glow.None);
 
-        // The second attacker, by keyboard, at the player (the plate).
+        // The second attacker, by keyboard, at the player (still the chosen defender).
         app.Board.Card("Slickshot Show-Off").Focus();
         app.Keyboard.Enter();
-        app.Plate("opponent").Click();
         app.Prompt.Should().WithPrimary("Attack with 2");
         app.Keyboard.Space();
         app.State.Commands.Should().ContainSingle(c => Is(c, "DeclareAttackers")

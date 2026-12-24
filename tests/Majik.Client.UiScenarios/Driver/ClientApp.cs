@@ -379,6 +379,12 @@ public sealed class GameState(JsonObject o)
     public IReadOnlyList<string> Commands => Strings(o["commands"]);
     public PlayerState You => new(o["you"]?.AsObject() ?? new JsonObject());
     public PlayerState Opponent => new(o["opponent"]?.AsObject() ?? new JsonObject());
+    /// <summary>Every other player, in turn order (id, name).</summary>
+    public IReadOnlyList<(Guid Id, string Name)> Others => (o["others"]?.AsArray() ?? []).Select(x => (Guid.Parse((string)x!["id"]!), (string)x["name"]!)).ToList();
+    /// <summary>Whose side of the table is drawn, pinned (or null) and whose turn it is.</summary>
+    public string? Shown => (string?)o["shown"];
+    public string? Pinned => (string?)o["pinned"];
+    public string? Active => (string?)o["active"];
 
     internal static IReadOnlyList<string> Strings(JsonNode? n) => n?.AsArray().Select(x => (string)x!).ToList() ?? [];
 

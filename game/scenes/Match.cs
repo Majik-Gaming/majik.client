@@ -29,6 +29,8 @@ public partial class Match : Control
     private Label _stackCaption = null!;
     private Label _stackInfo = null!;
     private LogPanel _log = null!;
+    private Button _pin = null!;
+    private VBoxContainer _logColumn = null!;
     private PreviewPanel _preview = null!;
     private Label _previewHint = null!;
     private ArenaSurface _arena = null!;
@@ -69,12 +71,13 @@ public partial class Match : Control
     private readonly List<PlayerPlate> _otherPlates = new();
     private VBoxContainer _otherColumn = null!, _leftColumn = null!;
     private Control _leftFoot = null!;
-    private Guid? _pinned;
+    private readonly BoardFocus _focus = new();
+    private bool _focusHeld;
     private bool _platesChanged;
 
     /// <summary>The other player whose side of the table is drawn across from yours
-    /// (<see cref="TableFocus"/>): the one picked with <see cref="ShowPlayer"/>, else the first in turn order.</summary>
-    public PlayerView Shown => TableFocus.Shown(Vm.View, _pinned);
+    /// (<see cref="BoardFocus"/>): it follows the game, a pin, or the board picked with <see cref="ShowPlayer"/>.</summary>
+    public PlayerView Shown => _focus.Shown(Vm.View);
 
     /// <summary>The shown player's plate.</summary>
     public PlayerPlate ShownPlate => PlateOf(Shown.Id) ?? _otherPlates[0];
@@ -103,9 +106,70 @@ public partial class Match : Control
     {
         if (Shown.Id == playerId || Vm.View.Others.All(p => p.Id != playerId)) return;
         _cardOverlays.Clear();
-        _pinned = playerId;
+        _focus.Look(playerId, Vm.View);
         _preview.Show(null);
         Redraw();
+    }
+
+    /// <summary>The pinned player, or null.</summary>
+    public Guid? Pinned => _focus.Pinned;
+
+    /// <summary>Pin the shown board, or let it follow the game again (P, or the pin button).</summary>
+    public void TogglePin()
+    {
+        if (!TableFocus.HasChoice(Vm.View)) return;
+        _focus.TogglePin();
+        if (FollowGame()) _preview.Show(null);
+        Redraw();
+    }
+
+    private void RenderPin(bool table, bool pinned)
+    {
+        _pin.Text = pinned ? "Unpin (P)" : "Pin board (P)";
+        _pin.SetPressedNoSignal(pinned);
+        _pin.TooltipText = pinned ? $"{Shown.ShortName}'s board stays up until you unpin it"
+            : $"Keep {Shown.ShortName}'s board up whoever's turn it is";
+        if (_pin.Visible == table) return;
+        _pin.Visible = table;
+        UpdateLogWidth();
+        LinkTabRing();
+    }
+
+    // The window system says the pointer left the window: its last position is not a hover.
+    private bool _pointerGone;
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMMouseExit) _pointerGone = true;
+        else if (what == NotificationWMMouseEnter) _pointerGone = false;
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouse) _pointerGone = false;
+    }
+
+    // The pointer over the shown side of the table: the board does not change under it.
+    private bool PointerOverShown()
+    {
+        if (_pointerGone) return false;
+        var centre = _centre.GetGlobalRect();
+        return new Rect2(centre.Position, new Vector2(centre.Size.X, _shownFront.GetGlobalRect().End.Y - centre.Position.Y))
+            .HasPoint(GetGlobalMousePosition());
+    }
+
+    private bool FocusHeld() => _controller.HalfMade || TableFocus.Casting(Vm.View) || PointerOverShown();
+
+    // Apply the focus rule; true when another player's board is now the one to draw.
+    private bool FollowGame()
+    {
+        var before = Shown.Id;
+        _focusHeld = TableFocus.HasChoice(Vm.View) && FocusHeld();
+        _focus.Update(Vm.View, new FocusAsk(_controller.BlockingAgainst,
+            Vm.CurrentPrompt != null && _controller.Asks, _focusHeld));
+        if (Shown.Id == before) return false;
+        _cardOverlays.Clear();
+        return true;
     }
 
     // One plate per other player (never fewer than one: the screen is built before the first snapshot).
@@ -368,8 +432,11 @@ public partial class Match : Control
             .Concat(_otherPlates.Append(YourPlate).Where(p => p.IsSelectable).Select(p => (Control)p.LifeRing))
             .Concat(_otherPlates.SelectMany(p => p.LitZones))
             .Concat(YourPlate.LitZones)
+            // Looking at another board and pinning it, by keyboard.
+            .Concat(_otherPlates.Select(p => (Control)p.ShowBoardButton).Where(b => b.IsVisibleInTree()))
             // A fan beside the live board takes its turn in the ring.
             .Concat(Fan is { Held: false, Mode: FanMode.Beside } beside ? [beside] : Array.Empty<Control>())
+            .Concat(_pin.Visible ? [_pin] : Array.Empty<Control>())
             .Concat(_log.AnswersButton.IsVisibleInTree() ? [_log.AnswersButton] : Array.Empty<Control>())
             .Concat(Cluster.TabOrder)
             .ToList();
@@ -501,7 +568,15 @@ public partial class Match : Control
             OnBoardHover(entry != null ? Board.NodeOf(entry.Id) : null);
         };
         _log.AnswersPressed += OpenAnswers;
-        var upper = HBox(14, stackCol, _log).Expand(true, true);
+                // Under the log, which gives it the room: five plates fill the left column, and a row in the
+        // cluster would push its heading into the stack's card.
+        _pin = Button("Pin board (P)", V.ChipSmall, TogglePin);
+        _pin.Visible = false;
+        // Lit while pinned: the board has stopped following, which must be seen.
+        _pin.ToggleMode = true;
+        _logColumn = VBox(8, _log, _pin).Expand(true, true);
+        _logColumn.Alignment = BoxContainer.AlignmentMode.End;
+        var upper = HBox(14, stackCol, _logColumn).Expand(true, true);
         Cluster = new ActionCluster();
         var right = _right = VBox(14, upper, Cluster).MinSize(Tokens.RightColumn, 0);
         GetViewport().SizeChanged += UpdateLogWidth;
@@ -639,6 +714,7 @@ public partial class Match : Control
             _controller.Exit();
             // An accent still running belongs to the prompt that has gone.
             _cardOverlays.Interrupt((key, _, _, _) => key.Property == OverlayProperty.Attention);
+            Cluster.SetDefenders();
             _controller = PromptController.For(this, prompt);
             // A browsed pile stays through your priority and while waiting; a pick closes it.
             if (prompt != null && prompt is not PriorityPrompt) CloseBrowse(refresh: false);
@@ -651,6 +727,8 @@ public partial class Match : Control
             _controller.Refresh();
         }
         if (IsBrowsing) ShowBrowse(Fan!);
+        if (!ReferenceEquals(Vm.LastEvents, _shownEvents)) _focus.Observe(Vm.LastEvents, Vm.View);
+        if (FollowGame()) _preview.Show(null);
         IReadOnlyList<DamageCue> damage = [];
         if (!ReferenceEquals(Vm.LastEvents, _shownEvents))
         {
@@ -1018,7 +1096,11 @@ public partial class Match : Control
                 hasPriority: v.PriorityPlayerId == player.Id,
                 castableFromGrave: grave.Count, castableFromExile: exile.Count, choose: choose,
                 commandCost: CommanderReadout.OfferedCost(player, Vm.CurrentPrompt), lethalDamage: v.LethalCommanderDamage);
+            // With more than one opponent: whose turn it is, and whether the board shown is pinned.
+            var table = TableFocus.HasChoice(v);
+            plate.ShowTurn(table && v.TurnNumber > 0 && v.ActivePlayerId == player.Id);
         }
+        RenderPin(TableFocus.HasChoice(v), _focus.Pinned == shown);
     }
 
     /// <summary>The controller's look changed (selection, hover) without a new view.</summary>
@@ -1363,9 +1445,18 @@ public partial class Match : Control
             ToggleYield();
             GetViewport().SetInputAsHandled();
         }
+        else if (key.Keycode == Key.P && !key.CtrlPressed && !key.AltPressed)
+        {
+            TogglePin();
+            GetViewport().SetInputAsHandled();
+        }
         else if (key.Keycode == Key.R && !key.CtrlPressed && !key.AltPressed && Always.All.Count > 0)
         {
             OpenAnswers();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (!key.CtrlPressed && !key.AltPressed && _controller.KeyPressed(key.Keycode))
+        {
             GetViewport().SetInputAsHandled();
         }
         else if (key.Keycode == Key.L && !key.CtrlPressed && !key.AltPressed)
@@ -1433,11 +1524,15 @@ public partial class Match : Control
     {
         _log.Visible = !_logCollapsed;
         var log = _logCollapsed ? 0 : _logWide ? Tokens.LogWide : Tokens.LogCompact;
-        var stack = _logCollapsed ? Tokens.RightColumn : Mathf.Max(Tokens.RightColumn - Tokens.ColumnGap - log, 150);
+        // A collapsed log leaves a narrow column for the pin button, at a table only.
+        var side = _logCollapsed && _pin.Visible ? Tokens.LogCompact : log;
+        _logColumn.Visible = side > 0;
+        var stack = side == 0 ? Tokens.RightColumn : Mathf.Max(Tokens.RightColumn - Tokens.ColumnGap - side, 150);
         _stackCol.CustomMinimumSize = new Vector2(stack, 0);
         _log.CustomMinimumSize = new Vector2(log, 0);
         _log.Wide = _logWide;
-        _right.CustomMinimumSize = new Vector2(_logCollapsed ? Tokens.RightColumn : stack + Tokens.ColumnGap + log, 0);
+        _logColumn.CustomMinimumSize = new Vector2(side, 0);
+        _right.CustomMinimumSize = new Vector2(side == 0 ? Tokens.RightColumn : stack + Tokens.ColumnGap + side, 0);
     }
 
     private Control? FirstFocusable()
@@ -1456,6 +1551,12 @@ public partial class Match : Control
         if (Result != null) return;
         LinkTabRing();
         Reveal.Sync();
+        // A board the rule could not move to (a half-made choice, the pointer over it): move now.
+        if (_focusHeld && !FocusHeld() && FollowGame())
+        {
+            _preview.Show(null);
+            Redraw();
+        }
         if (Fan is { Held: true } held && held.HeldFor > Tokens.FanHoldSeconds) CloseFan();
     }
 

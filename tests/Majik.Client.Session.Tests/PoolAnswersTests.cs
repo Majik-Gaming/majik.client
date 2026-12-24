@@ -139,14 +139,14 @@ public class PoolAnswersTests
         differ.Should().BeEmpty();
     }
 
-    private static Task<IReadOnlyDictionary<string, string>> NotAllowed(string? commander) => PoolAnswers.Shared.NotAllowedWith(commander);
+    private static Task<IReadOnlyDictionary<string, string>> NotAllowed(params string[] commanders) => PoolAnswers.Shared.NotAllowedWith(commanders);
 
     [Fact]
     public async Task ACardTwoNames_IsNeverOffered()
     {
         var doubled = Pool().Where(n => n.Split(" // ") is [var a, var b] && a == b).ToList();
 
-        var not = await NotAllowed(null);
+        var not = await NotAllowed();
 
         doubled.Should().NotBeEmpty();
         not.Keys.Should().Contain(doubled);
@@ -176,6 +176,34 @@ public class PoolAnswersTests
     public async Task ACardTheDeckMayHold_IsAllowed(string commander, string card) =>
         (await NotAllowed(commander)).Should().NotContainKey(card);
 
+    // CR 702.124 — the colours of a pair count together; each alone would refuse the other's.
+    [Fact]
+    public async Task APair_IsAllowedTheColoursOfBoth()
+    {
+        const string White = "Prava of the Steel Legion", Red = "Rograkh, Son of Rohgahh";
+        (await NotAllowed(Red)).Should().ContainKey("Swords to Plowshares");
+
+        var not = await NotAllowed(Red, White);
+
+        not.Should().NotContainKeys("Swords to Plowshares", "Lightning Bolt", White, Red);
+        not.Should().ContainKey("Llanowar Elves");
+    }
+
+    [Fact]
+    public async Task ForAMonoWhiteCommander_NoOffColourAndNoRefusedCard_IsOffered()
+    {
+        const string Commander = "Isamaru, Hound of Konda";
+        var browser = await CardBrowser.Shared;
+        var playable = await Confirmed(PoolAnswers.Shared, 4);
+
+        var offered = browser.Search(new CardQuery("", playable, await NotAllowed(Commander)));
+
+        offered.Count.Should().BeGreaterThan(1000);
+        offered.Where(n => browser.Find(n)!.ColorIdentity is not ("" or "W")).Should().BeEmpty();
+        CardPlayability.RefusedIn(offered, CardPool.Value, 4).Should().BeEmpty();
+        offered.Should().NotContain(["Delver of Secrets // Insectile Aberration", "Geist of Saint Traft", "Heroic Intervention"]);
+    }
+
     [Fact]
     public async Task EveryCardOffered_IsOneTheDeckCheckTakes()
     {
@@ -196,14 +224,14 @@ public class PoolAnswersTests
     public void TheAnswers_ForNoCommander_AndForTheNewest_AreKept_AndNoOthers()
     {
         var answers = new PoolAnswers(() => ["Forest"], _ => false, (_, _) => []);
-        var none = answers.NotAllowedWith(null);
+        var none = answers.NotAllowedWith();
         var first = answers.NotAllowedWith("Ghalta, Primal Hunger");
         answers.NotAllowedWith("ghalta, primal hunger").Should().BeSameAs(first);
 
         var second = answers.NotAllowedWith("Isamaru, Hound of Konda");
 
         answers.NotAllowedWith("Isamaru, Hound of Konda").Should().BeSameAs(second);
-        answers.NotAllowedWith(null).Should().BeSameAs(none);
+        answers.NotAllowedWith().Should().BeSameAs(none);
         answers.NotAllowedWith("Ghalta, Primal Hunger").Should().NotBeSameAs(first, "each holds thousands of messages");
     }
 }

@@ -11,8 +11,14 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (everyone else in turn order from the viewer's seat), `Player(id)`, `OtherName(id)`,
   `HolderOf(card)`, `WithPlayer`. There is no `Opponent` and no per-"other player" field anywhere:
   read a player by id. Two seats are a list of two, never a branch. Which other player's
-  battlefield and hand are drawn across from yours is an input, `Ui.Board.TableFocus.Shown(view,
-  pinned)` (the first other player still in the game unless one is picked): `BoardRows.Split(height,
+  battlefield and hand are drawn across from yours is decided in one place, `Ui.Board.BoardFocus`
+  (table layout design, "Which board is shown"): your block prompt, then your pin, then whoever is
+  attacking you (from `AttackersDeclaredEvent`; the snapshot does not say who attacks whom), then the
+  controller of the top stack object when you are asked to act, then the active player, then the board
+  already shown. It does not move while a choice of yours is half made (a spell of yours still being cast counts) or the pointer is over the shown
+  board. "Show board" looks at a board until those rules give another answer; a pin (P, or the shown
+  button under the log) stays until unpinned or the player leaves (CR 800.4a). With two or more opponents the
+  active player's plate has a "TURN" tag and a brass bar. `TableFocus.Shown(view, id)` draws it: `BoardRows.Split(height,
   shown, you)`, `BoardView.Render(view, shown, ...)`, the arena and the hidden hand take it. On the
   match screen (`Match.Shown`, `ShowPlayer`, `Seats`, `PlateOf`, `OtherPlates`) every other player has
   a `PlayerPlate` in the left column in turn order; the ones not shown are short (`Compact`: life
@@ -26,7 +32,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   player" outside its listed files, each with a reason and an exact count) and `TableGameTests`
   (real three- and four-seat games on the facade) and `TableSeatTests` (2 to 5 seat
   Commander games through the session layer).
-  Not built yet: the focus following the game, the opponent strip (#191), play at a table (#192).
+  Not built yet: the opponent strip (#191), play at a table (#192).
 - `Match/MatchViewModel` is owned by the thread that constructs it. Call `Pump()` every frame;
   it drains the session, re-snapshots once and raises `Changed` once. `Submit` never throws:
   a refusal sets `LastRejection` and keeps `CurrentPrompt`.
