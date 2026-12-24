@@ -73,7 +73,6 @@ public partial class Match : Control
     private Control _leftFoot = null!;
     private readonly BoardFocus _focus = new();
     private bool _focusHeld;
-    private bool _platesChanged;
 
     /// <summary>The other player whose side of the table is drawn across from yours
     /// (<see cref="BoardFocus"/>): it follows the game, a pin, or the board picked with <see cref="ShowPlayer"/>.</summary>
@@ -186,7 +185,6 @@ public partial class Match : Control
             plate.CommandRoom.VisibilityChanged += Board.Relayout;
             _otherPlates.Add(plate);
             _otherColumn.AddChild(plate);
-            _platesChanged = true;
         }
         while (_otherPlates.Count > want)
         {
@@ -194,7 +192,6 @@ public partial class Match : Control
             _otherPlates.RemoveAt(_otherPlates.Count - 1);
             _otherColumn.RemoveChild(gone);
             gone.QueueFree();
-            _platesChanged = true;
         }
     }
     public ArrowLayer Arrows { get; private set; } = null!;
@@ -510,14 +507,6 @@ public partial class Match : Control
         _leftFoot = new Control().MinSize(0, Tokens.LeftFoot);
         var left = _leftColumn = VBox(Tokens.LeftGap, _otherColumn, hintRoom, YourPlate, _leftFoot);
         left.MinSize(Tokens.LeftColumn, 0);
-        // A plate added or removed for another seat (#190) moves the blocks of the left column: once
-        // the column has sorted with the new set of plates, the glass moves behind them.
-        left.SortChildren += () =>
-        {
-            if (!_platesChanged) return;
-            _platesChanged = false;
-            Callable.From(() => { if (IsInsideTree()) UpdateGlass(); }).CallDeferred();
-        };
 
         // ── Centre: the battlefield rows and the hand band ──────────────
         Control Region(float h) => new Control { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, h) };
@@ -585,12 +574,6 @@ public partial class Match : Control
 
         _outer = Margin(HBox(18, left, _centre, right), 14, MarginTop, 14, MarginBottom).Full();
         AddChild(_outer);
-        // The containers sort after a render, so the hidden hand also follows the column itself: a
-        // long button label widens the right side, and the next prompt gives the width back.
-        _centre.ItemRectChanged += () =>
-        {
-            if (Vm?.View != null) CallDeferred(MethodName.PlaceShownHand);
-        };
 
         Board = new BoardView
         {
@@ -605,7 +588,7 @@ public partial class Match : Control
             ShownOthers = _shownOthers,
             YourOthers = _yourOthers,
             CommandRegion = id => PlateOf(id)?.CommandArea,
-            // The hidden hand spans the centre column from its left edge (UpdateInlay).
+            // The hidden hand spans the centre column from its left edge (PlaceShownHand).
             ShownLandsLimit = () => _shownHand.LeftEdge(Shown.HandRevealed, _centre.Size.X) is float x ? _centre.GetGlobalRect().Position.X + x : null,
         }.Full();
         Board.Destination = Destination;
@@ -1046,7 +1029,7 @@ public partial class Match : Control
         _log.Render(Vm.Log, v.You.Name, v.Others.Select(p => p.ShortName).ToList());
         Cluster.SetPhase(v.Phase, v.IsYourTurn);
         Cluster.SetRejection(Rejection);
-        CallDeferred(MethodName.UpdateInlay);
+        _inlayDue = true;
     }
 
     /// <summary>The engine's refusal or reversal notice, with ids replaced by names.
@@ -1085,7 +1068,6 @@ public partial class Match : Control
             _leftColumn.AddThemeConstantOverride("separation", gap);
             _otherColumn.AddThemeConstantOverride("separation", gap);
             _leftFoot.CustomMinimumSize = new Vector2(0, crowded ? Tokens.LeftGapCrowded : Tokens.LeftFoot);
-            _platesChanged = true;
         }
         // #92: a pile holding cards the prompt lets you act on is lit with their count (gold to
         // cast, cyan to choose), for every player.
@@ -1116,26 +1098,67 @@ public partial class Match : Control
         Board.Restyle(_controller);
         RenderPlates(v);
         UpdateArrows();
+        _inlayDue = true; // a selected attacker lights the combat line
     }
 
-    private void UpdateInlay()
+    // ── The inlay: what is drawn from the layout's rects ─────────────────
+    // The containers sort after a render, and move again with no render at all (a longer button
+    // label, the log widened or hidden, a plate added, a window resized). So the stack's words, the
+    // arena, its glass and the hidden hand are placed again whenever a rect they are placed from is
+    // not where it was. This is looked at once a frame and nothing here sizes a rect it reads from
+    // (the containers' children), so placing cannot set itself off without end.
+    private bool _inlayDue;
+    private List<Rect2> _placedFrom = new(), _layoutNow = new();
+
+    private void SettleInlay()
     {
+        if (Vm?.View == null) return;
+        _layoutNow.Clear();
+        ReadInlayLayout(_layoutNow);
+        if (!_inlayDue && _layoutNow.SequenceEqual(_placedFrom)) return;
+        _inlayDue = false;
+        (_placedFrom, _layoutNow) = (_layoutNow, _placedFrom);
+        InlayPlacements++;
+        PlaceStackLabels(); // before the glass, which lies behind them
         var a = _shownFront.GetGlobalRect();
         var b = _yourFront.GetGlobalRect();
-        var c = _centre.GetGlobalRect();
-        UpdateArena(a, b, c, (a.End.Y + b.Position.Y) / 2);
+        UpdateArena(a, b, _centre.GetGlobalRect(), (a.End.Y + b.Position.Y) / 2);
         UpdateGlass();
         PlaceShownHand();
     }
 
-    /// <summary>Scenario captures: place the stack's caption and info line, the arena, its glass and
-    /// the hidden hand from the layout on screen now.</summary>
-    public void DebugPlaceInlay()
+    // Every rect a placement reads.
+    private void ReadInlayLayout(List<Rect2> into)
     {
-        if (Vm?.View == null) return;
-        PlaceStackLabels(); // before the glass, which lies behind them
-        UpdateInlay();
+        AddGlassBlocks(into);
+        into.Add(_centre.GetGlobalRect());
+        into.Add(_shownFront.GetGlobalRect());
+        into.Add(_yourFront.GetGlobalRect());
+        into.Add(_shownLands.GetGlobalRect());
+        into.Add(_yourLands.GetGlobalRect());
+        into.Add(_stackCol.GetGlobalRect());
+        into.Add(_arena.GetGlobalRect());
+        into.Add(YourPlate.LifeRing.GetGlobalRect());
+        into.Add(ShownPlate.LifeRing.GetGlobalRect());
     }
+
+    /// <summary>Scenario state: how many times the inlay has been placed.</summary>
+    public int InlayPlacements { get; private set; }
+
+    /// <summary>Scenario state: the glass is not behind the text blocks as they stand.</summary>
+    public bool GlassStale
+    {
+        get
+        {
+            var blocks = new List<Rect2>();
+            if (Vm?.View != null) AddGlassBlocks(blocks);
+            var o = _arena.GetGlobalRect().Position;
+            return !_arena.Glass.SequenceEqual(blocks.Select(r => new Rect2(r.Position - o, r.Size)).Take(ArenaSurface.GlassMax));
+        }
+    }
+
+    /// <summary>Scenario state: the combat line is lit for declared attackers.</summary>
+    public bool CombatLineLit => _arena.Flaring;
 
     // The shown player's hand over the top edge, across the battlefield column.
     private void PlaceShownHand()
@@ -1188,22 +1211,24 @@ public partial class Match : Control
             (shown.Lands.Count == 0, shown.NonLands.Count == 0), (v.You.Lands.Count == 0, v.You.NonLands.Count == 0));
     }
 
-    // The text blocks over the arena get glass behind them (at layout, when the set of plates changes, and when the preview changes).
+    // The text blocks over the arena get glass behind them.
     private void UpdateGlass()
     {
         var o = _arena.GetGlobalRect().Position;
-        _arena.SetGlass(GlassBlocks().Select(r => new Rect2(r.Position - o, r.Size)).ToList());
+        var blocks = new List<Rect2>();
+        AddGlassBlocks(blocks);
+        _arena.SetGlass(blocks.Select(r => new Rect2(r.Position - o, r.Size)).ToList());
     }
 
-    private IEnumerable<Rect2> GlassBlocks()
+    private void AddGlassBlocks(List<Rect2> into)
     {
-        foreach (var plate in _otherPlates) yield return plate.GetGlobalRect();
-        yield return YourPlate.GetGlobalRect();
-        if (_previewHint.Visible) yield return _previewHint.GetGlobalRect();
+        foreach (var plate in _otherPlates) into.Add(plate.GetGlobalRect());
+        into.Add(YourPlate.GetGlobalRect());
+        if (_previewHint.Visible) into.Add(_previewHint.GetGlobalRect());
         // The caption only turns transparent with an empty stack and stays where the last spell was.
-        if (Vm?.View is { Stack.Count: > 0 }) yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
-        yield return _log.GetGlobalRect();
-        yield return Cluster.GetGlobalRect();
+        if (Vm?.View is { Stack.Count: > 0 }) into.Add(_stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect()));
+        if (_log.Visible) into.Add(_log.GetGlobalRect()); // L hides it: no panel where it was
+        into.Add(Cluster.GetGlobalRect());
     }
 
     // The bot's plate names its deck ("Bot — Burn"): a scripted board's other player has a list too.
@@ -1573,6 +1598,7 @@ public partial class Match : Control
 
     public override void _Process(double delta)
     {
+        SettleInlay();
         if (Result != null) return;
         LinkTabRing();
         Reveal.Sync();

@@ -35,7 +35,13 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   can change the screen, on `main`, and nightly (the client builds against engine `main`). A red one
   is a red pull request. They run on `windows-latest`, which draws in software and matches the same
   goldens, in 10 shards dealt by recorded duration (`tools/scenario-shard.ps1`; refresh
-  `tools/scenario-durations.tsv` with `-Record` when the shards drift apart). The gallery goldens are not run in CI.
+  `tools/scenario-durations.tsv` with `-Record` when the shards drift apart).
+- **The gallery goldens are not run in CI.** A hosted runner has no graphics card: 27 of 183 pictures
+  at 1280x720 differed along edges by 0.11 to 0.48%, and that one size took 14 minutes (#378). A pull
+  request that moves a picture updates it at all four sizes (`-Gallery -UpdateGolden`, then look):
+  Quick captures only two of them. `-Gallery` compares the four without the rest of `-Full`. A change
+  under 0.1% of the pixels passes; renders of one commit on one machine are identical, so compare
+  with `VisualCheck golden --threshold 0` against a render of `main` to see it.
 - **Preview sweep** (`PreviewSweepScenarios`): pool cards through the floating preview (table and
   dialogs), the zone fan's and the deck builder's, and as hand, small permanent, stack, fan and choice
   cards, at four window sizes. It fails on a preview that changes its frame more than 20 times for
@@ -45,6 +51,47 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (locally: `MAJIK_PREVIEW_SWEEP=all`). Names and rules text not drawn whole are printed and do not
   fail it. It paints no textures (`Paints.Unpainted`): no layout depends on their pixels. Not in it:
   the deck select commander picker's card and pile tops, which show no enlarged preview.
+- A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
+  is shared by a class, and a shard runs a different set.
+- Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).
+  The gallery runs with `--fixed-fps 60 --disable-vsync`, two sizes at once, each with its own
+  `user://` (`APPDATA` points into the output folder): a scene's waits are
+  game time and pass much faster than wall time, so a scene that needs work off the main thread must
+  wait for that work to finish (as the deck-select scenes do), never for a number of seconds.
+- Layers: `debug/LayoutAudit.cs` + `Ui.Audit.LayoutAuditRules` (allowed overlaps are listed
+  there with reasons: add one there, with a test, never suppress in Godot code). Rules from real
+  games: no arrow crosses the previewed card, no battlefield card under the hidden hand, no cut
+  hand tab, no defect text, stack and log columns apart, no two texts intersecting (`text-apart`);
+  a literal "…" elsewhere (outside the log
+  and `EllipsisCopy`) is a warning. Gallery scenes 50b and 54 reproduce the real-game cases;
+  `debug/UiDriver.cs` (via-UI); `--gallery --golden` + `tools/VisualCheck` (baselines in
+  `tests/golden/<size>/`, rewritten only by `-UpdateGolden`; look at the diffs first);
+  review pack + `rubric.md`; `debug/ScenarioHost.cs` + `tests/Majik.Client.UiScenarios`.
+- `debug/UiInput` sends real input events; the via-UI driver and the scenario host must never
+  call `Intents` or the session to play (setting up a game or a scripted board is allowed).
+- Golden / scenario mode: `SessionHost.Steady` (text-only cards, no motion, cues frozen, fixed
+  size; golden also ignores the real mouse) and `SessionHost.Now` (a fixed clock in golden mode;
+  use it for anything drawn on screen that shows a time).
+
+## Click-driven games
+
+- Click-driven games (#94): before a build is offered for hand testing, `tools/click-games.ps1` passes
+  for the decks under test (default Yawg vs Burn, both seats, seeds 1-5, `--policy=thorough`; `-Decks`,
+  `-Seeds`). Each game is `--autoplay --clicks` on a hidden desktop: the scripted player picks its
+  answer, and only the on-screen control performs it (board card, the zone fan (lit pile first when it is put away),
+  prompt-panel button, pass / done / cancel; `UiDriver.Strict`); a prompt or choice no control does,
+  or a candidate `PickHomes` homes on the board with no `BoardView` node (#102), is exit 2 naming the
+  prompt and the choice. The handoff to the owner states what was and wasn't driven through the UI:
+  the decks, seats and seeds played, the prompt kinds the script prints as driven, what the client
+  answered by itself (auto-pass), and anything not played this way (other decks, cards the games
+  never drew, online play).
+
+`-Saved <name> -DecksDir <folder>` plays your seat with a saved deck of that folder, and
+`-BotDecks 'a;b;c'` names each bot seat's deck (a saved name works).
+
+`-Seats 4` (Commander) puts three bots at the table with a mix of decks; `--spread-attacks` divides
+the scripted player's attackers among them and `--table-log` prints each turn's time, memory, life
+and commander tax, and who is attacked.
 - A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
   is shared by a class, and a shard runs a different set.
 - Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).
