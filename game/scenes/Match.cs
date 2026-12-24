@@ -1143,7 +1143,12 @@ public partial class Match : Control
         if (_log.Visible) yield return _log.GetGlobalRect();
         if (Vm?.View is { Stack.Count: > 0 } && _stackInfo.Visible)
             yield return _stackCaption.GetGlobalRect().Merge(_stackInfo.GetGlobalRect());
+        // Beside a split pile the anchor is twice as wide: the preview must not end up on your plate.
+        if (IsSplitPile(_preview.Beside)) yield return YourPlate.GetGlobalRect();
     }
+
+    private bool IsSplitPile(Control? c) =>
+        c is CardNode { Zone: BoardZone.Battlefield } card && Board.PileHalves(card.Key).Skip(1).Any();
 
     // The hovered card where it settles (a hand card rises and grows on hover), as drawn: its
     // layout target turned by its rotation, in global coordinates, with its glow ring.
@@ -1152,6 +1157,10 @@ public partial class Match : Control
     private Rect2 PreviewAnchor(Control c)
     {
         var rect = AnchorRect(c);
+        // Beside both halves of a pile, so the picked ones stay in view while the next is picked.
+        if (c is CardNode piled && IsSplitPile(piled))
+            foreach (var half in Board.PileHalves(piled.Key))
+                rect = rect.Merge(AnchorRect(half));
         if (c is CardNode { Zone: BoardZone.Command })
             rect.Size = new Vector2(Math.Max(rect.Size.X, YourPlate.GetGlobalRect().End.X - rect.Position.X), rect.Size.Y);
         return rect;

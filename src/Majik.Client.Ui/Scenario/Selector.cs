@@ -35,6 +35,8 @@ public sealed record ScreenNode(int Handle, ScreenNodeKind Kind, string Name)
     public bool Dim { get; init; }
     public bool Focused { get; init; }
     public bool Tapped { get; init; }
+    /// <summary>A pile's count as drawn ("×4", "3 of 7").</summary>
+    public string Pile { get; init; } = "";
     public string Path { get; init; } = "";
 }
 

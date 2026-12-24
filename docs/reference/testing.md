@@ -47,7 +47,7 @@ signature (`KnownStuckGames.IntermittentFaults`) and written to the test output,
 Every prompt a full game raises for the scripted human is also checked against what is clickable
 (#93, `Ui.Interaction.PromptReach`, from the same `PickHomes` / `PromptSurfaces` model the screen
 draws): every legal choice has a clickable home (board, hand, stack, a lit pile and the fan it opens into, or the
-prompt's panel) and something is always clickable (a choice, pass, done, decline or cancel); a miss
+prompt's panel; a permanent in a pile comes up as the ones above it are picked) and something is always clickable (a choice, pass, done, decline or cancel); a miss
 fails the game naming the prompt kind, the card, the choice and its zone, with deck pair and seed.
 `SimplePromptAnswerer` tries each cast option once per priority window, and never casts the same
 card twice in one step (the stack growing and emptying does not reopen it): a card offered again
