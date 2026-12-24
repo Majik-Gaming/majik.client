@@ -803,6 +803,178 @@ public class DeckBuilderModelTests : IDisposable
         Library().Decks.Should().ContainSingle().Which.Name.Should().Be("Given elsewhere");
     }
 
+    // Project item 354089837: a pasted list added to the open deck, and a refused deck put right.
+
+    private static DeckImportResult Pasted(string text) => DeckImport.Check(text);
+
+    [Fact]
+    public void ImportedCards_AddToTheCounts_InOneStepOfUndo_AndLeaveTheCommander()
+    {
+        var model = Open(Library());
+        model.ChooseCommander(Legend);
+        model.SetCount("Plains", 2);
+        var before = model.Deck;
+
+        var left = model.ImportCards(Pasted($"Commander\n1 {Bear}\n\nDeck\n3 Plains\n1 Swamp\n\nSideboard\n1 Forest"));
+
+        left.Should().BeEmpty();
+        model.Deck.Commanders.Should().Equal(Legend);
+        model.Deck.Main.Should().BeEquivalentTo(new DeckListLine[]
+            { new(1, Legend), new(5, "Plains"), new(1, Bear), new(1, "Swamp") });
+        model.Deck.Sideboard.Should().Equal(new DeckListLine(1, "Forest"));
+        model.Undo();
+        model.Deck.Should().Be(before);
+    }
+
+    [Fact]
+    public void ImportedCardsPastWhatADeckHolds_AreNamed_NotDropped()
+    {
+        var model = Open(Library());
+        model.ChooseCommander(Legend);
+        model.SetCount("Plains", 250);
+
+        var left = model.ImportCards(Pasted("250 Swamp\n3 Forest"));
+
+        model.CardCount.Should().Be(500);
+        left.Should().Equal(new DeckListLine(1, "Swamp"), new DeckListLine(3, "Forest"));
+    }
+
+    [Fact]
+    public void CardsImportedIntoADeckWithNoCommander_AreSaved_UnderTheListsName()
+    {
+        var model = Open(Library());
+
+        model.ImportCards(Pasted("1 Plains"));
+        model.Flush().Should().BeTrue();
+
+        Library().Decks.Should().ContainSingle().Which.Name.Should().Be(DeckImport.DefaultName);
+    }
+
+    [Fact]
+    public void CardsToFix_ComeFirst_InGroupsOfTheEnginesReason_WithACount()
+    {
+        _engine.Refuse(Legend, (Bear, $"{Bear}: colour identity {{G}} is outside"));
+        _engine.NotWorking[Refused] = Why;
+        _engine.NotWorking["Lightning Bolt"] = Why;
+        var library = Library();
+        var kept = library.Save(new SavedDeck("", "Hounds", "commander", [Legend],
+            [new(1, Legend), new(2, "Plains"), new(1, Bear), new(2, Refused), new(1, "No Such Card")],
+            [new(3, "Lightning Bolt")]), null);
+        var model = Open(library, kept);
+        Ready(model);
+        _engine.Answered(model.Deck, [], [], new DeckListLine(1, "No Such Card"));
+        model.Tick();
+
+        var sections = model.Sections;
+
+        sections.Where(s => s.Why != null).Select(s => (s.Why, s.Count)).Should().Equal(
+            (Why, 5), ("colour identity {G} is outside", 1), (BuilderCopy.UnknownCard, 1));
+        sections.Take(3).Should().OnlyContain(s => s.Why != null);
+        sections.SelectMany(s => s.Rows).Should().HaveCount(6, "each line is listed once");
+        sections.Single(s => s.Why == Why).Rows.Should().ContainSingle(r => r.Sideboard && r.Name == "Lightning Bolt");
+    }
+
+    [Fact]
+    public void RemovingAGroup_TakesItsCardsOnly_InOneStepOfUndo()
+    {
+        var model = OpenRefused(out var before);
+
+        model.RemoveCards(model.Sections.First(s => s.Why == Why));
+
+        model.Deck.Main.Should().BeEquivalentTo(new DeckListLine[] { new(1, Legend), new(2, "Plains") });
+        model.Deck.Sideboard.Should().BeEmpty();
+        model.Notice.Should().BeNull("the commander is still there");
+        model.Undo();
+        model.Deck.Should().Be(before);
+    }
+
+    [Fact]
+    public void RemovingAGroupWithTheCommander_SaysSo_AndClearsTheMark()
+    {
+        _engine.NotWorking[Legend] = Why;
+        var model = OpenRefused(out _);
+        var group = model.Sections.First(s => s.Why == Why);
+        group.HoldsCommander.Should().BeTrue();
+
+        model.RemoveCards(group);
+
+        model.Deck.Commanders.Should().BeEmpty();
+        model.ChoosingCommander.Should().BeTrue();
+        model.Notice.Should().Contain(Legend);
+    }
+
+    [Fact]
+    public void ACardToReplace_SearchesItsTypeAndManaValue_AmongTheCardsThatWork()
+    {
+        var model = OpenRefused(out _);
+        model.WorksOnly = false;
+        model.Search("xyz");
+
+        model.FindReplacement(Refused).Should().BeTrue();
+        Ready(model);
+
+        model.Query.Should().BeEmpty();
+        model.WorksOnly.Should().BeTrue();
+        var card = model.Cards!.Find(Refused)!;
+        model.Filter.Should().Be(new CardFilter(card.Types, ManaValues: 1 << card.ManaValue));
+        model.Results.Should().NotContain(Refused).And.NotBeEmpty();
+        model.FindReplacement("No Such Card").Should().BeFalse();
+    }
+
+    [Fact]
+    public void ACardTheDeckHoldsUnderAnotherNameOfIt_IsKnown()
+    {
+        var library = Library();
+        var kept = library.Save(new SavedDeck("", "Hounds", "commander", [Legend], [new(1, Legend), new(1, "Giant Killer")], []), null);
+        var model = Open(library, kept);
+        Ready(model);
+
+        model.Sections.SelectMany(s => s.Rows).Single(r => r.Name == "Giant Killer").Card!.Name.Should().Be(Refused);
+        model.FindReplacement("Giant Killer").Should().BeTrue();
+    }
+
+    // While the commander is chosen the list holds commanders only: no card is replaced from it.
+    [Fact]
+    public void WithNoCommanderYet_AReplacementIsNotSearchedFor()
+    {
+        var model = Open(Library());
+        model.ImportCards(Pasted("1 Plains"));
+        Ready(model);
+
+        model.FindReplacement("Plains").Should().BeFalse();
+
+        model.Refusal.Should().Be(BuilderCopy.ChooseCommanderFirst);
+        model.Filter.Any.Should().BeFalse();
+    }
+
+    // A card a later version refuses at four seats and not at two, the deck moved between them.
+    [Fact]
+    public void ACardRefusedAtFourPlayersOnly_IsToFixThereOnly()
+    {
+        _engine.NotWorkingFrom[Refused] = 4;
+        var library = Library();
+        var kept = library.Save(new SavedDeck("", "Hounds", "commander", [Legend], [new(1, Legend), new(1, Refused)], []), null);
+        var four = Open(library, kept);
+        var two = new DeckBuilderModel(library, kept, 2, _engine, _time);
+        Ready(four);
+        Ready(two);
+
+        four.Sections.Where(s => s.Why != null).Should().ContainSingle();
+        two.Sections.Where(s => s.Why != null).Should().BeEmpty();
+        four.Deck.Should().Be(kept, "nothing is changed by itself");
+    }
+
+    private DeckBuilderModel OpenRefused(out SavedDeck kept)
+    {
+        _engine.NotWorking[Refused] = Why;
+        var library = Library();
+        kept = library.Save(new SavedDeck("", "Hounds", "commander", [Legend],
+            [new(1, Legend), new(2, "Plains"), new(2, Refused)], [new(1, Refused)]), null);
+        var model = Open(library, kept);
+        Ready(model);
+        return model;
+    }
+
     private sealed class ScriptedEngine : IBuilderEngine
     {
         private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _notAllowed = new();
@@ -825,6 +997,9 @@ public class DeckBuilderModelTests : IDisposable
         /// <summary>Cards a game refuses, with its words.</summary>
         public Dictionary<string, string> NotWorking { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Cards a game of so many seats or more refuses.</summary>
+        public Dictionary<string, int> NotWorkingFrom { get; } = new(StringComparer.Ordinal);
+
         /// <summary>No card's reason has arrived yet.</summary>
         public bool Hold { get; set; }
 
@@ -834,7 +1009,8 @@ public class DeckBuilderModelTests : IDisposable
 
         public bool TryReason(string name, int seats, out string? why)
         {
-            why = Hold ? null : NotWorking.GetValueOrDefault(name);
+            why = Hold ? null : NotWorking.GetValueOrDefault(name)
+                ?? (NotWorkingFrom.TryGetValue(name, out var from) && seats >= from ? "Not at this table." : null);
             return !Hold;
         }
 
@@ -858,7 +1034,7 @@ public class DeckBuilderModelTests : IDisposable
 
         public void Ask(SavedDeck deck, int seats) => Asked.Add((deck.Main, seats));
 
-        public void Answered(SavedDeck deck, string[] problems, RefusedImportCard[] refused) =>
-            Answer = new DeckAnswer(deck, 4, new DeckImportResult(deck.Main, deck.Sideboard, [], [], problems, refused, [], null), null);
+        public void Answered(SavedDeck deck, string[] problems, RefusedImportCard[] refused, params DeckListLine[] unknown) =>
+            Answer = new DeckAnswer(deck, 4, new DeckImportResult(deck.Main, deck.Sideboard, [], unknown, problems, refused, [], null), null);
     }
 }

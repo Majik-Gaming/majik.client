@@ -106,6 +106,10 @@ public partial class Gallery
             b.Model.Add("Sol Ring");
             b.DebugRename();
         });
+        // Cards to fix, in three groups: refused, outside the commander's colours, unknown.
+        var broken = half with { Main = [.. half.Main, new(2, "No Such Card")] };
+        Scene("89yd-builder-to-fix", broken, answer: d => new(d.Main, d.Sideboard, [], [new(2, "No Such Card")], Problems,
+            [new(Refused, 1, "Adventure is not supported yet.")], [], null));
         Scene("89z-builder-no-results", half, then: b => b.DebugSearch("no card says this"));
         Scene("89za-builder-loading", half, loading: true);
         Scene("89zb-builder-save-failed", half, failSave: true, then: b =>

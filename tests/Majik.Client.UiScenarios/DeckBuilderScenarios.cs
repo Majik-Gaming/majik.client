@@ -140,6 +140,203 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         Finish(folder);
     }
 
+    private void Paste(ClientApp app, string list)
+    {
+        app.Button("Import a deck list").Click();
+        app.WaitUntilIdle();
+        app.Type(list);
+        app.WaitUntilIdle(60);
+    }
+
+    /// <summary>A card of those filters that works and fits the legend's deck: the first listed.</summary>
+    private static string Replacement(string refused)
+    {
+        var cards = CardBrowser.Shared.GetAwaiter().GetResult();
+        var banned = PoolAnswers.Shared.NotAllowedWith([Legend]).GetAwaiter().GetResult();
+        var card = cards.Find(refused)!;
+        var filter = new CardFilter(card.Types, ManaValues: 1 << Math.Clamp(card.ManaValue, 0, CardFilter.ManaValueBuckets - 1));
+        return cards.Search(new CardQuery("", Except: banned, Filter: filter)).First(n => DeckSupport.Unsupported([n]).Count == 0);
+    }
+
+    /// <summary>A pasted list the dialog can't use: opened in the builder, its refused and unknown
+    /// cards first with their reasons, one replaced by search, and the deck played.</summary>
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void APastedDeck_WithCardsRefusedAndUnknown_IsOpened_PutRight_AndPlayed(string size)
+    {
+        var (refused, why) = RefusedArtifact();
+        var replacement = Replacement(refused);
+        var folder = Folder();
+        using (var app = Open(folder, size))
+        {
+            Commander(app);
+            Paste(app, $"Commander\n1 {Legend}\n\nDeck\n97 Plains\n1 {refused}\n1 No Such Card\nnot a card line\n\nMaybeboard\n1 Shock\n");
+            app.Button("Use this deck").Should().BeDisabled();
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"paste-dialog-{size}"));
+            app.Button("Open in the deck builder").Click();
+            app.WaitUntilIdle(60);
+            // What does not go in is named before anything is made of the list.
+            Screen(app).Should().Contain("1 line was not read").And.Contain("not a card line").And.Contain("1 Shock");
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"paste-not-taken-{size}"));
+            // Escape goes back to the list, which is still there.
+            app.Keyboard.Escape();
+            app.WaitUntilIdle(60);
+            app.Button("Open in the deck builder").Click();
+            app.WaitUntilIdle(60);
+            Directory.GetFiles(folder, "*.json").Should().BeEmpty();
+            app.Button("Open the rest").Click();
+            app.WaitForScreen("DeckBuilder");
+            app.WaitUntilIdle(180);
+
+            Screen(app).Should().Contain("To fix").And.Contain(why).And.Contain("unknown card").And.Contain("No Such Card")
+                .And.Contain("100 / 100").And.Contain("Not ready");
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"builder-to-fix-{size}"));
+
+            // A click on the card asks for one of its type and mana value.
+            app.Button($"Replace {refused}").Click();
+            app.WaitUntilIdle(60);
+            app.Button($"Card {replacement}").Should().Exist();
+            app.Layout.ShouldBeClean();
+
+            app.Button($"Remove {why}").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("99 / 100").And.NotContain(why);
+            app.Button("Undo").Click(); // the group came out in one step
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100").And.Contain(why);
+            app.Button("Redo").Click();
+            app.WaitUntilIdle(60);
+
+            app.Button($"Card {replacement}").Click();
+            app.WaitUntilIdle(60);
+            app.Button("Remove unknown card").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().NotContain("To fix").And.Contain("99 / 100");
+            app.Button("Clear filters").Click();
+            Search(app, "Plains");
+            app.Button("Card Plains").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("100 / 100").And.Contain("Ready to play");
+            app.Layout.ShouldBeClean();
+            app.Button("Done").Click();
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+            app.Button("Start game").Click();
+            app.WaitForScreen("Match", 90);
+            app.Mulligan.Keep();
+        }
+        Saved(folder).Should().Contain(replacement).And.NotContain(refused).And.NotContain("No Such Card");
+        Finish(folder);
+    }
+
+    /// <summary>A saved deck the engine now refuses: greyed with the reason, "Edit deck" leads to
+    /// the list to fix, and looking at it writes nothing.</summary>
+    [UiScenarioFact]
+    public void ASavedDeck_RefusedNow_OpensWithTheCardFirst_AndNeedsNoEditToBeKept()
+    {
+        var (refused, why) = RefusedArtifact();
+        var folder = Folder();
+        var path = Path.Combine(folder, "hounds.json");
+        File.WriteAllText(path,
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{Legend}}"],"main":[{"count":1,"name":"{{Legend}}"},{"count":98,"name":"Plains"},{"count":1,"name":"{{refused}}"}]}""");
+        var before = File.ReadAllBytes(path);
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("can't be played yet");
+            Builder(app, "Edit deck");
+            Screen(app).Should().Contain("To fix").And.Contain(why);
+            app.Texts.ToList().FindIndex(t => t == refused).Should()
+                .BeLessThan(app.Texts.ToList().FindIndex(t => t.StartsWith("Lands", StringComparison.Ordinal)));
+            app.Button("Decks").Click();
+            app.WaitForScreen("DeckSelect");
+        }
+        File.ReadAllBytes(path).Should().Equal(before);
+        Finish(folder);
+    }
+
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void CardsPastedIntoTheOpenDeck_AreAdded_InOneStep_AndTheCommanderStays(string size)
+    {
+        var folder = Folder();
+        Keep(folder, """,{"count":1,"name":"Swords to Plowshares"}""");
+        using (var app = Open(folder, size))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Layout.ShouldBeClean();
+            app.Button("Import cards").Click();
+            app.WaitUntilIdle();
+            app.Type("Commander\n1 Yoshimaru, Ever Faithful\n\nDeck\n1 Swords to Plowshares\n2 Plains\nnot a card line\n");
+            app.Layout.ShouldBeClean();
+            app.Button("Add to the deck").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("not a card line");
+            app.Layout.ShouldBeClean();
+            app.Button("Add the rest").Click();
+            app.WaitUntilIdle(60);
+            // 22 cards and the four pasted; the second Swords is the engine's to refuse.
+            Screen(app).Should().Contain("26 / 100").And.Contain("Swords to Plowshares: 2 copies");
+            app.Button($"Commander {Legend}").Should().Exist();
+            app.Layout.ShouldBeClean();
+            Output.WriteLine(app.Screen.Capture($"builder-imported-{size}"));
+            app.Button("Undo").Click();
+            app.WaitUntilIdle(60);
+            Screen(app).Should().Contain("22 / 100").And.NotContain("Yoshimaru, Ever Faithful");
+        }
+        Finish(folder);
+    }
+
+    /// <summary>A list checked as Modern is saved as a Commander deck: said before it is opened.</summary>
+    [UiScenarioFact]
+    public void APastedModernList_SaysItWillBeACommanderDeck_BeforeItIsOpened()
+    {
+        var folder = Folder();
+        using (var app = Open(folder, "1280x720"))
+        {
+            Paste(app, "4 Lightning Bolt\n56 Mountain\n");
+            Screen(app).Should().Contain("saves this list as a Commander deck, not a Modern one");
+            app.Layout.ShouldBeClean();
+            app.Keyboard.Escape();
+        }
+        Finish(folder);
+    }
+
+    /// <summary>A refused commander is a card to fix; once another is chosen it is an ordinary row of
+    /// that group, with a count to change.</summary>
+    [UiScenarioFact]
+    public void ARefusedCommander_ReplacedByAnother_BecomesAnOrdinaryCardToFix()
+    {
+        var (refused, _) = RefusedArtifact();
+        var folder = Folder();
+        File.WriteAllText(Path.Combine(folder, "hounds.json"),
+            $$"""{"version":1,"name":"Hounds","format":"commander","commanders":["{{refused}}"],"main":[{"count":1,"name":"{{refused}}"},{"count":98,"name":"Plains"}]}""");
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Button($"Commander {refused}").Click();
+            app.WaitUntilIdle(60);
+            Add(app, Legend);
+            app.Button($"Commander {Legend}").Should().Exist();
+            app.Button($"Count {refused}").Should().Exist();
+            app.Layout.ShouldBeClean();
+        }
+        Finish(folder);
+    }
+
     private static string Keep(string folder, string extra = "")
     {
         var path = Path.Combine(folder, "hounds.json");

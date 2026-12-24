@@ -67,6 +67,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `GameHost`, because a refused card put onto the battlefield by an effect is not checked again. Never
   add another way to build one, and judge no card in the client. Refused cards with the same reason are
   one group with a count. Against bots only; what the check keeps is saved (below). Gallery 89-89c.
+  - "Open in the deck builder" is on for any checked list with a card read (`CanOpen`): refused,
+    unknown and illegal cards included, saved as a new Commander deck (`ToSavedDeck`,
+    `DeckLibrary.Save`; the builder makes no other kind). Lines that were not read and maybeboard or
+    token cards do not go in: each is named first (`Ui.Decks.NotTaken`, `ui/NotTakenModal`).
+    A list checked in another format says on the report that it opens as a Commander deck.
 - Saved decks, "My decks" (`Session/Decks/DeckLibrary`, `SavedDeckChecks`, `Ui.Decks.SavedDeckOffer`):
   one JSON file per deck in `user://decks` (`<id>.json`), `version` 1: `name`, `format`,
   `commanders`, `main`, `sideboard` (`{count, name}`). The later deck builder edits these same files;
@@ -132,6 +137,15 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     to the search. In the deck "+", "-" and Delete act on the highlighted row. Ctrl+F is the search.
     Escape gives up a count half typed, then clears the search, then leaves. A count typed and not
     entered is taken when the screen is left or the window closes.
+  - Cards to fix (`Ui.Decks.DeckFixes`): those the engine refuses, does not allow in the deck or
+    does not know come first in the deck, in groups of its reason with a count, sideboard cards too.
+    "Remove these N cards" takes a group out in one undo step (and says so when the commander was in
+    it); a click on a card's name (Enter on its unchanged count) searches its types and mana value
+    among the cards that work and fit. Nothing is removed or replaced by itself, and a deck only
+    looked at is not written.
+  - "Import cards" (`ui/ImportCardsModal`) adds a pasted list to the open deck: counts add up, its
+    sideboard to the sideboard, the commander stays, one undo step. Refused and unknown cards go in,
+    to be fixed; lines not read, cards left out and cards past the 500 a deck holds are named first.
   - A saved deck with two commanders is judged by both. Clicking one chooses one new commander for
     the pair; a pair is marked in "View deck list".
   - Undo and redo (`Ui.Decks.DeckHistory`, 200 steps): buttons, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
@@ -144,7 +158,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
     `Commander`, `Deck` and `Sideboard` sections, plain card names, on the clipboard
     (`DeckListWriter`), which the import reads back to the same deck, refused and unfinished ones
     too. An automated run keeps the text instead (`ClipboardText.Taken`).
-  - Gallery 89w-89zb (`debug/GalleryBuilder`, scripted answers); UI scenarios
+  - Gallery 89w-89zb and 89yd (`debug/GalleryBuilder`, scripted answers); UI scenarios
     `DeckBuilderScenarios` (one names a card the engine refuses, `Illusionary Mask`: change it when
     that card is proved); `DeckBuilderModelTests`.
 - Deck builder, its cards and deck logic (`Session/Decks`). Commander

@@ -23,6 +23,56 @@ public static class DeckEdit
         return deck with { Sideboard = side };
     }
 
+    /// <summary>Add these lines to the main deck and the sideboard, as far as each holds them
+    /// (<see cref="DeckListParser.MaxCards"/>); <c>Left</c> is what did not go in.</summary>
+    public static (SavedDeck Deck, IReadOnlyList<DeckListLine> Left) AddList(SavedDeck deck,
+        IReadOnlyList<DeckListLine> main, IReadOnlyList<DeckListLine> sideboard)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        ArgumentNullException.ThrowIfNull(main);
+        ArgumentNullException.ThrowIfNull(sideboard);
+        var left = new List<DeckListLine>();
+        IReadOnlyList<DeckListLine> Into(IReadOnlyList<DeckListLine> held, IReadOnlyList<DeckListLine> added)
+        {
+            if (added.Count == 0) return held;
+            var lines = held.ToList();
+            var room = DeckListParser.MaxCards - lines.Sum(l => l.Count);
+            foreach (var line in added)
+            {
+                var count = Math.Clamp(line.Count, 0, Math.Max(0, room));
+                room -= count;
+                if (count < line.Count) left.Add(line with { Count = line.Count - count });
+                if (count == 0) continue;
+                var at = lines.FindIndex(l => Same(l.Name, line.Name));
+                if (at < 0) lines.Add(line with { Count = count });
+                else lines[at] = lines[at] with { Count = lines[at].Count + count };
+            }
+            return lines.SequenceEqual(held) ? held : lines;
+        }
+        var (into, outside) = (Into(deck.Main, main), Into(deck.Sideboard, sideboard));
+        return (ReferenceEquals(into, deck.Main) && ReferenceEquals(outside, deck.Sideboard)
+            ? deck : deck with { Main = into, Sideboard = outside }, left);
+    }
+
+    /// <summary>Every copy of these cards out of the main deck and of those out of the sideboard;
+    /// a commander among them is no longer marked.</summary>
+    public static SavedDeck Remove(SavedDeck deck, IReadOnlyList<string> main, IReadOnlyList<string> sideboard)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        ArgumentNullException.ThrowIfNull(main);
+        ArgumentNullException.ThrowIfNull(sideboard);
+        bool Out(IReadOnlyList<string> names, string name) => names.Any(n => Same(n, name));
+        var held = deck.Main.Where(l => !Out(main, l.Name)).ToList();
+        var outside = deck.Sideboard.Where(l => !Out(sideboard, l.Name)).ToList();
+        if (held.Count == deck.Main.Count && outside.Count == deck.Sideboard.Count) return deck;
+        return deck with
+        {
+            Main = held,
+            Sideboard = outside,
+            Commanders = deck.Commanders.Where(c => held.Any(l => Same(l.Name, c))).ToList(),
+        };
+    }
+
     /// <summary>The copies of the card in the main deck.</summary>
     public static int Copies(SavedDeck deck, string name)
     {

@@ -625,7 +625,7 @@ public partial class DeckSelect : Control
             : null;
         var seats = SavedDeckOffer.Seats(Host.Format, Host.TableSize);
         var modal = new ImportDeckModal(GetViewportRect().Size, Host.Format, seats, Host.ImportText, marks,
-            text => Host.ImportText = text, Keep);
+            text => Host.ImportText = text, Keep, OpenInBuilder);
         AddChild(modal);
         return modal;
     }
@@ -650,6 +650,22 @@ public partial class DeckSelect : Control
         SetChip(null);
         ChooseSaved(deck.Id);
         _start.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    // A new deck of what the list holds, refused and unknown cards included, open in the builder.
+    private void OpenInBuilder(DeckImportResult checkedList)
+    {
+        SavedDeck deck;
+        try
+        {
+            deck = Host.Library.Save(checkedList.ToSavedDeck(), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Tell("The deck was not saved", ex.Message);
+            return;
+        }
+        OpenBuilder(deck.Id);
     }
 
     // The library changed: ask for what is new, and list it.

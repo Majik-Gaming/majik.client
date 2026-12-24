@@ -10,7 +10,9 @@ namespace Majik.Client.Game.Ui.Builder;
 /// <summary>
 /// The deck being built: the commander, the cards by kind, and how many of how many. A row has its
 /// count in a box to type into, "-" and "+"; by keyboard the column is one stop, the arrows move
-/// between rows, "+" and "-" change the count and Delete takes the card out.
+/// between rows, "+" and "-" change the count and Delete takes the card out. Cards to fix come
+/// first, in groups of the engine's reason, each with a button that removes the group; a click on
+/// the name of one asks for a card to take its place.
 /// </summary>
 public partial class DeckColumn : VBoxContainer
 {
@@ -19,8 +21,8 @@ public partial class DeckColumn : VBoxContainer
     private readonly Label _count = Label("", V.Heading);
     private readonly Label _hint = Label("", V.Muted);
     private readonly Label _none = Label("", V.Sub, HorizontalAlignment.Center, wrap: true);
-    private readonly Dictionary<(string Section, string Name), Row> _rows = new();
-    private readonly Dictionary<string, Label> _titles = new();
+    private readonly Dictionary<(string Section, string Name, bool Sideboard, bool Commander), Row> _rows = new();
+    private readonly Dictionary<string, Header> _titles = new();
     private DeckBuilderModel _model = null!;
     private Control? _reveal;
     private int _revealIn;
@@ -28,6 +30,13 @@ public partial class DeckColumn : VBoxContainer
     public event Action? ChangeCommander;
 
     public event Action<string?>? Pointed;
+
+    /// <summary>A card to fix is clicked: one is wanted in its place.</summary>
+    public event Action<string>? Replace;
+
+    /// <summary>The buttons that remove a group of cards to fix, in order.</summary>
+    public IReadOnlyList<Control> Removers => _list.GetChildren().OfType<Header>().Where(h => h.Remover != null)
+        .Select(h => (Control)h.Remover!).ToList();
 
     public DeckColumn()
     {
@@ -69,7 +78,7 @@ public partial class DeckColumn : VBoxContainer
     {
         var sections = _model.Sections;
         _count.Text = _model.CountText;
-        var wanted = sections.SelectMany(s => s.Rows.Select(r => (s.Title, r.Name))).ToHashSet();
+        var wanted = sections.SelectMany(s => s.Rows.Select(r => (KeyOf(s), r.Name, r.Sideboard, r.Commander))).ToHashSet();
         var focused = GetViewport()?.GuiGetFocusOwner();
         Row? lost = null;
         var at = 0;
@@ -80,11 +89,12 @@ public partial class DeckColumn : VBoxContainer
             _list.RemoveChild(row);
             row.QueueFree();
         }
-        foreach (var (title, label) in _titles.Where(t => sections.All(s => s.Title != t.Key)).ToList())
+        foreach (var (title, header) in _titles.Where(t => sections.All(s => KeyOf(s) != t.Key)).ToList())
         {
+            if (header.Remover != null && header.Remover == focused) lost ??= _list.GetChildren().OfType<Row>().FirstOrDefault();
             _titles.Remove(title);
-            _list.RemoveChild(label);
-            label.QueueFree();
+            _list.RemoveChild(header);
+            header.QueueFree();
         }
 
         // The one card just added or counted up is scrolled to, so the player sees it went in.
@@ -93,19 +103,20 @@ public partial class DeckColumn : VBoxContainer
         var index = 0;
         foreach (var section in sections)
         {
-            if (!_titles.TryGetValue(section.Title, out var header))
+            if (!_titles.TryGetValue(KeyOf(section), out var header))
             {
-                header = _titles[section.Title] = Label("", V.Eyebrow);
+                header = _titles[KeyOf(section)] = new Header(this, KeyOf(section), section.Why);
                 _list.AddChild(header);
             }
-            header.Text = $"{section.Title}  {section.Count}";
+            header.Show(section);
             _list.MoveChild(header, index++);
             foreach (var line in section.Rows)
             {
-                var key = (section.Title, line.Name);
+                // A commander's row has other controls: one that stops or starts being it is another row.
+                var key = (KeyOf(section), line.Name, line.Sideboard, line.Commander);
                 if (!_rows.TryGetValue(key, out var row))
                 {
-                    row = _rows[key] = new Row(this, section.Title, line.Name);
+                    row = _rows[key] = new Row(this, line, section.Why != null);
                     _list.AddChild(row);
                 }
                 if (line.Count > row.Copies) grown.Add(row);
@@ -126,6 +137,13 @@ public partial class DeckColumn : VBoxContainer
         }
     }
 
+    private static string KeyOf(DeckSection section) => section.Why is { } why ? "fix " + why : section.Title;
+
+    private void RemoveGroup(string key)
+    {
+        if (_model.Sections.FirstOrDefault(s => KeyOf(s) == key) is { } group) _model.RemoveCards(group);
+    }
+
     // Two frames on: the list and then the scroll bar have their new sizes.
     public override void _Process(double delta)
     {
@@ -141,11 +159,39 @@ public partial class DeckColumn : VBoxContainer
         if (at >= 0 && at < rows.Count) rows[at].Stop.GrabFocus();
     }
 
+    /// <summary>The words over a section; over cards to fix, the engine's reason and the button
+    /// that removes them.</summary>
+    private sealed partial class Header : VBoxContainer
+    {
+        private readonly Label _title = UiKit.Label("", V.Eyebrow);
+
+        public Button? Remover { get; }
+
+        public Header(DeckColumn column, string key, string? why)
+        {
+            AddThemeConstantOverride("separation", 2);
+            AddChild(_title);
+            if (why == null) return;
+            AddChild(UiKit.Label(why, V.Warning, wrap: true));
+            Remover = UiKit.Button("", V.Secondary, () => column.RemoveGroup(key), 36);
+            Remover.SetMeta("label", "Remove " + why);
+            Remover.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            AddChild(Remover);
+        }
+
+        public void Show(DeckSection section)
+        {
+            _title.Text = $"{section.Title}  {section.Count}";
+            if (Remover != null) Remover.Text = BuilderCopy.RemoveThese(section.Count, section.HoldsCommander);
+        }
+    }
+
     /// <summary>One card of the deck.</summary>
     private sealed partial class Row : VBoxContainer
     {
         private readonly DeckColumn _column;
-        private readonly string _section, _card;
+        private readonly string _card;
+        private readonly bool _side, _fix;
         private readonly LineEdit? _box;
         private readonly Button? _name;
         private readonly ManaPips _cost = new() { PipSize = Tokens.BuilderPip };
@@ -159,12 +205,11 @@ public partial class DeckColumn : VBoxContainer
         /// <summary>The count box holds something not entered.</summary>
         public bool Typed => _box != null && _box.Text != _box.GetMeta("shown", "").AsString();
 
-        public Row(DeckColumn column, string section, string card)
+        public Row(DeckColumn column, DeckRow card_, bool fix)
         {
-            (_column, _section, _card) = (column, section, card);
+            var (card, commander, side) = (card_.Name, card_.Commander, card_.Sideboard);
+            (_column, _card, _side, _fix) = (column, card, side, fix);
             AddThemeConstantOverride("separation", 0);
-            var commander = section == "Commander";
-            var side = section == "Sideboard";
             var line = new HBoxContainer();
             line.AddThemeConstantOverride("separation", 6);
             if (commander)
@@ -186,19 +231,51 @@ public partial class DeckColumn : VBoxContainer
                         ThemeTypeVariation = V.Count, SizeFlagsVertical = SizeFlags.ShrinkCenter }
                         .MinSize(Tokens.BuilderCountWidth, Tokens.BuilderCountHeight);
                     _box.SetMeta("label", "Count " + card);
-                    _box.TextSubmitted += _ => Commit();
+                    // Enter on the count of a card to fix, with nothing typed, asks for another card.
+                    _box.TextSubmitted += _ =>
+                    {
+                        if (fix && !Typed) _column.Replace?.Invoke(card);
+                        else Commit();
+                    };
                     _box.FocusExited += Commit;
                     // Reached by the arrows, a box takes digits at once, the old count selected.
                     _box.FocusEntered += () => Callable.From(() => { if (GodotObject.IsInstanceValid(_box) && _box.HasFocus()) { _box.Edit(); _box.SelectAll(); } }).CallDeferred();
                     _box.GuiInput += Keys;
                     line.AddChild(_box);
                 }
-                var name = UiKit.Label(card, null).Expand();
-                name.ClipText = true;
-                name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-                name.MouseFilter = MouseFilterEnum.Pass;
-                name.MouseEntered += () => _column.Pointed?.Invoke(card);
-                line.AddChild(name);
+                if (fix)
+                {
+                    var replace = UiKit.Button(card, V.Chip, () => _column.Replace?.Invoke(card), 32).Expand();
+                    replace.ClipText = true;
+                    replace.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                    replace.SetMeta("label", "Replace " + card);
+                    replace.Tip(BuilderCopy.FindReplacementHint);
+                    replace.MouseEntered += () => _column.Pointed?.Invoke(card);
+                    // In the sideboard, which has no count box, this is the row's keyboard stop.
+                    if (side) { replace.GuiInput += Keys; _name = replace; }
+                    else replace.FocusMode = FocusModeEnum.None;
+                    line.AddChild(replace);
+                }
+                else if (side)
+                {
+                    // A sideboard card has no count box: its name is the row's keyboard stop.
+                    _name = UiKit.Button(card, V.Chip, () => { }, 32).Expand();
+                    _name.ClipText = true;
+                    _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                    _name.SetMeta("label", "Sideboard " + card);
+                    _name.GuiInput += Keys;
+                    _name.MouseEntered += () => _column.Pointed?.Invoke(card);
+                    line.AddChild(_name);
+                }
+                else
+                {
+                    var name = UiKit.Label(card, null).Expand();
+                    name.ClipText = true;
+                    name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                    name.MouseFilter = MouseFilterEnum.Pass;
+                    name.MouseEntered += () => _column.Pointed?.Invoke(card);
+                    line.AddChild(name);
+                }
             }
             _cost.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             line.AddChild(_cost);
@@ -230,8 +307,9 @@ public partial class DeckColumn : VBoxContainer
             if (_box != null && _box.Text != text && (!_box.HasFocus() || _box.Text == _box.GetMeta("shown", "").AsString())) _box.Text = text;
             _box?.SetMeta("shown", text);
             _cost.SetCost(line.Card?.ManaCost);
+            // A group to fix says its reason once, over its cards.
             _problem.Text = line.Problem ?? "";
-            _problem.GetParent<Control>().Visible = line.Problem != null;
+            _problem.GetParent<Control>().Visible = line.Problem != null && !_fix;
         }
 
         public bool GiveUp()
@@ -255,7 +333,7 @@ public partial class DeckColumn : VBoxContainer
         {
             if (e is not InputEventKey { Pressed: true } key) return;
             var typed = key.Unicode == 0 ? "" : char.ConvertFromUtf32((int)key.Unicode);
-            var side = _section == "Sideboard";
+            var side = _side;
             if (key.Keycode == Key.Up) _column.Move(this, -1);
             else if (key.Keycode == Key.Down) _column.Move(this, 1);
             else if (key.Keycode == Key.Delete)

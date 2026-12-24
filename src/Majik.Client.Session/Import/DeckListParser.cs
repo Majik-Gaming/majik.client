@@ -21,6 +21,9 @@ public sealed record ParsedDeckList(string? Name, IReadOnlyList<DeckListLine> Ma
     /// <summary>The names the list puts in its companion section; they are among
     /// <see cref="Sideboard"/>.</summary>
     public IReadOnlyList<string> Companions { get; init; } = [];
+
+    /// <summary>The cards of a maybeboard or token list, which are no part of the deck.</summary>
+    public IReadOnlyList<DeckListLine> LeftOut { get; init; } = [];
 }
 
 /// <summary>
@@ -153,14 +156,17 @@ public static partial class DeckListParser
 
         foreach (var (left, label) in new[] { (Section.Maybeboard, "Maybeboard"), (Section.Tokens, "Tokens") })
         {
-            var count = cards.Where(c => c.Section == left).Sum(c => c.Line.Count);
-            if (count > 0) notes.Add($"{label}: {count} {(count == 1 ? "card" : "cards")} left out, not part of the deck.");
+            var lines = cards.Where(c => c.Section == left).Select(c => c.Line).ToList();
+            var count = lines.Sum(l => l.Count);
+            if (count > 0) notes.Add($"{label}: {count} {(count == 1 ? "card" : "cards")} left out, not part of the deck: "
+                + string.Join(" · ", lines.Select(l => $"{l.Count} {l.Name}")));
         }
 
         return new ParsedDeckList(name, main.Select(c => c.Line).ToList(), side, unreadable, notes, hasCommander)
         {
             Commanders = cards.Where(c => c.Section == Section.Commander).Select(c => c.Line.Name).ToList(),
             Companions = cards.Where(c => c.Section == Section.Companion).Select(c => c.Line.Name).ToList(),
+            LeftOut = cards.Where(c => c.Section is Section.Maybeboard or Section.Tokens).Select(c => c.Line).ToList(),
         };
     }
 

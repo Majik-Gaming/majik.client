@@ -27,7 +27,7 @@ public partial class DeckBuilder : Control
     private CardSide _side = null!;
     private FilterBar _filters = null!;
     private Button _back = null!, _keep = null!, _retrySave = null!, _retryCards = null!;
-    private Button _rename = null!, _undo = null!, _redo = null!, _duplicate = null!, _copy = null!;
+    private Button _rename = null!, _undo = null!, _redo = null!, _duplicate = null!, _copy = null!, _paste = null!;
     private LineEdit _nameBox = null!;
     private string? _copied; // the text copied, while the deck still reads as it
     private Label _name = null!, _players = null!, _status = null!, _found = null!, _cardsHint = null!, _prompt = null!, _promptHint = null!, _notice = null!;
@@ -93,6 +93,7 @@ public partial class DeckBuilder : Control
         _copy = Button(BuilderCopy.CopyText, V.Secondary, CopyText, 44);
         // Wide enough for either of its words, so the header does not move.
         _copy.CustomMinimumSize = new Vector2(Tokens.BuilderCopyWidth, 44);
+        _paste = Button(BuilderCopy.ImportCards, V.Secondary, ImportCards, 44);
         _status = Label("", V.Muted, HorizontalAlignment.Right);
         _retrySave = Button(BuilderCopy.TryAgain, V.Secondary, () => _model.Retry(), 44);
         _retrySave.Visible = false;
@@ -149,13 +150,20 @@ public partial class DeckBuilder : Control
             _search.GrabFocus();
         };
         _deck.Pointed += name => _model.Point(name);
+        _deck.Replace += name =>
+        {
+            WriteTyped();
+            if (!_model.FindReplacement(name)) return;
+            _search.Text = "";
+            _results.CallDeferred(Control.MethodName.GrabFocus);
+        };
 
         _side = new CardSide(() => Leave(ToDeckSelect)).MinSize(Tokens.BuilderSideWidth, 0);
         _side.Done.SetMeta("label", BuilderCopy.Done);
 
         // Under the deck, what is done with the whole of it.
         _deck.Expand(false, true);
-        var middle = VBox(8, _deck, HBox(12, _duplicate.Expand(), _copy)).MinSize(Tokens.BuilderDeckWidth, 0);
+        var middle = VBox(8, _deck, HBox(8, _duplicate.Expand(), _paste, _copy)).MinSize(Tokens.BuilderDeckWidth, 0);
         var columns = HBox(Tokens.BuilderGap, left, middle, _side).Expand(true, true);
         AddChild(Margin(VBox(10, header, _notice, columns), Tokens.BuilderMargin, 14, Tokens.BuilderMargin, 16).Full());
         Apply();
@@ -271,6 +279,13 @@ public partial class DeckBuilder : Control
         Apply();
     }
 
+    // A pasted list's cards into this deck: what does not go in is named first.
+    private void ImportCards()
+    {
+        WriteTyped();
+        AddChild(new ImportCardsModal(GetViewportRect().Size, _model));
+    }
+
     // A text box takes Ctrl+Z and Ctrl+Y for its own typing.
     private bool TypingInABox() => GetViewport().GuiGetFocusOwner() switch
     {
@@ -301,7 +316,9 @@ public partial class DeckBuilder : Control
         ring.AddRange(_filters.Stops(owner));
         ring.AddRange([_retryCards, _results]);
         if (deckStop != null) ring.Add(deckStop);
+        ring.AddRange(_deck.Removers);
         ring.Add(_duplicate);
+        ring.Add(_paste);
         ring.Add(_copy);
         ring.Add(_side.Reasons);
         ring.Add(_side.Done);
@@ -324,7 +341,7 @@ public partial class DeckBuilder : Control
         }
         foreach (var stop in stops.Where(s => s != deckStop))
         {
-            stop.FocusNext = stop.GetPathTo(new Control[] { _duplicate, _copy, _side.Reasons, _side.Done }.First(ring.Contains));
+            stop.FocusNext = stop.GetPathTo(_deck.Removers.Concat([_duplicate, _paste, _copy, _side.Reasons, _side.Done]).First(ring.Contains));
             stop.FocusPrevious = stop.GetPathTo(_results);
         }
     }
