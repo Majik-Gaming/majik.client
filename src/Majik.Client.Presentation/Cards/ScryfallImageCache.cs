@@ -87,6 +87,10 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
     /// <summary>After a network failure, stop trying for this long.</summary>
     public TimeSpan NetworkCoolDown { get; init; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long the body of an answer may take to arrive. <see cref="HttpClient.Timeout"/>
+    /// ends at the headers, since no answer is buffered.</summary>
+    public static readonly TimeSpan BodyTimeLimit = TimeSpan.FromSeconds(20);
+
     /// <summary>How long a lookup waits for other names to join its batch (zero: none).</summary>
     public TimeSpan BatchWindow { get; init; } = TimeSpan.FromMilliseconds(50);
 
@@ -247,8 +251,10 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
             var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
             try
             {
+                using var limit = new CancellationTokenSource(BodyTimeLimit, _time);
+                using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
                 await using (var file = File.Create(temp))
-                    await response.Content.CopyToAsync(file, ct).ConfigureAwait(false);
+                    await response.Content.CopyToAsync(file, reading.Token).ConfigureAwait(false);
                 File.Move(temp, path, overwrite: true);
             }
             finally
@@ -257,7 +263,7 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
             }
             return path;
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
             _downUntil = UtcNow + NetworkCoolDown;
             return null;
@@ -293,7 +299,9 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             }, ct).ConfigureAwait(false);
             if (response is not { IsSuccessStatusCode: true }) return;
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            using var limit = new CancellationTokenSource(BodyTimeLimit, _time);
+            using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(reading.Token).ConfigureAwait(false));
             if (doc.RootElement.TryGetProperty("data", out var data))
             {
                 var cards = data.EnumerateArray()
@@ -324,7 +332,7 @@ public sealed class ScryfallImageCache : ICardImageCache, IDisposable
         {
             // A malformed answer is treated like no answer; try again another session.
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
             _downUntil = UtcNow + NetworkCoolDown;
         }

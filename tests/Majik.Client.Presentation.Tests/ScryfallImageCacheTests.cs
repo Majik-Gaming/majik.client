@@ -60,6 +60,38 @@ public sealed class ScryfallImageCacheTests : IDisposable
         _fake.Requests.Should().HaveCount(2, "a cached image is never downloaded again");
     }
 
+    /// <summary>#355566487: HttpClient.Timeout ends at the headers, so a body that stops coming
+    /// was waited for without end.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABodyThatNeverEnds_IsGivenUp(bool image)
+    {
+        _fake.Card("Lightning Bolt");
+        var body = new Stalled();
+        using var cache = new ScryfallImageCache(_dir, new StallingBody(_fake, image, body), Wait, time: _time)
+        {
+            BatchWindow = TimeSpan.Zero,
+        };
+
+        var asked = cache.GetAsync("Lightning Bolt");
+        await body.Reading.Task;
+        _time.Advance(ScryfallImageCache.BodyTimeLimit);
+
+        (await asked).Should().BeNull();
+        Directory.GetFiles(_dir).Should().BeEmpty();
+    }
+
+    private sealed class StallingBody(HttpMessageHandler inner, bool image, Stream body) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            if (image == (request.Method == HttpMethod.Get)) response.Content = new StreamContent(body);
+            return response;
+        }
+    }
+
     [Fact]
     public async Task SplitCard_IsAskedByItsFirstHalf_AndKeyedByItsCombinedName()
     {
