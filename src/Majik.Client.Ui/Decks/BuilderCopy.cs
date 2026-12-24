@@ -35,7 +35,7 @@ public static class BuilderCopy
     public static string SecondBeside(string commander) => $"{SecondCommanderHint} {commander}.";
 
     public static string SecondCommanders(int cards) =>
-        cards == 1 ? "1 card can be your second commander" : $"{cards} cards can be your second commander";
+        cards == 1 ? "1 second commander" : $"{cards} second commanders";
 
     public static string Companions(int cards) => cards == 1 ? "1 card can be your companion" : $"{cards} cards can be your companion";
 

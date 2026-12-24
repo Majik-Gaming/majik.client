@@ -169,10 +169,14 @@ public sealed class PoolAnswers
         lock (_gate)
         {
             if (_partners.TryGetValue(commander, out var known) && !known.IsFaulted && !known.IsCanceled) return known;
-            return _partners[commander] = Below(() => Among(_legendary, name => !_check(
-                [new(commander, 1, true), new(name, 1, true)], [])
-                // InvalidEntry: the same card twice.
-                .Any(p => p.Kind is DeckProblemKind.Commander or DeckProblemKind.PartnerPair or DeckProblemKind.InvalidEntry), cancel), cancel);
+            // Of a commander the engine does not know, its check says nothing about the pair.
+            return _partners[commander] = Below(() => _check([new(commander, 1, true)], [])
+                .Any(p => p.Kind == DeckProblemKind.UnknownCard)
+                ? new HashSet<string>()
+                : Among(_legendary, name => !_check([new(commander, 1, true), new(name, 1, true)], [])
+                    // InvalidEntry, TooManyCopies: the same card twice, under one name or two.
+                    .Any(p => p.Kind is DeckProblemKind.Commander or DeckProblemKind.PartnerPair
+                        or DeckProblemKind.InvalidEntry or DeckProblemKind.TooManyCopies), cancel), cancel);
         }
     }
 

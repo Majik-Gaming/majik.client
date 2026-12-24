@@ -49,6 +49,13 @@ public sealed class CommanderSlotsTests : IDisposable
         (await Engine.PartnersOf("Isamaru, Hound of Konda")).Should().BeEmpty();
     }
 
+    // A deck can name a commander the engine does not know (a typo in a pasted list).
+    [Fact]
+    public async Task ACommanderTheEngineDoesNotKnow_HasNoPartner()
+    {
+        (await Engine.PartnersOf("No Such Commander")).Should().BeEmpty();
+    }
+
     [Fact]
     public void ABackgroundAlone_IsRefused_InTheEnginesWords()
     {

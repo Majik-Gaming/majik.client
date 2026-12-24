@@ -78,6 +78,7 @@ public sealed class DeckBuilderModel : IDisposable
     private string? _partnersOf;
     private CancellationTokenSource? _partnersCancel;
     private Task<IReadOnlySet<string>>? _companions;
+    private bool _companionsIn; // they name the sideboard's card, so their arrival is a change
     private Task<IReadOnlyDictionary<string, string>>? _notAllowedByAny; // whoever commands (banned, not legal)
     private readonly CancellationTokenSource _closed = new();
     private IReadOnlyDictionary<string, string>? _listExcept; // against the rows of the list shown
@@ -743,6 +744,11 @@ public sealed class DeckBuilderModel : IDisposable
         }
         if (Deck.Commanders.Count > 0 && (_companions == null || _companions.IsCanceled))
             _companions = _engine.Companions(_closed.Token);
+        if (!_companionsIn && _companions is { IsCompletedSuccessfully: true })
+        {
+            _companionsIn = true;
+            Version++;
+        }
 
         var second = picking == Picking.Cards && Deck.Commanders.Count == 1 && Offers(_partners, _notAllowedByAny, playable);
         var companion = picking == Picking.Cards && Deck.Commanders.Count > 0 && Deck.Sideboard.Count == 0

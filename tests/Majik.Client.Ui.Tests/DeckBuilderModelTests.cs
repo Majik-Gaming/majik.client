@@ -1087,6 +1087,24 @@ public class DeckBuilderModelTests : IDisposable
         model.CanAddCompanion.Should().BeTrue();
     }
 
+    // The slot's section is renamed by an answer alone: the screen draws again on the version.
+    [Fact]
+    public void ACompanionNamedAfterTheListIsShown_IsDrawnAsOne()
+    {
+        var answer = new TaskCompletionSource<IReadOnlySet<string>>();
+        _engine.CompanionsAnswer = answer.Task;
+        var model = Open(Library(), new SavedDeck("", "Companion", "commander", [Legend], [new(1, Legend)], [new(1, Lurrus)]));
+        Ready(model);
+        model.Sections.Should().Contain(s => s.Title == "Sideboard");
+        var version = model.Version;
+
+        answer.SetResult(new HashSet<string>([Lurrus]));
+        model.Tick();
+
+        model.Version.Should().NotBe(version);
+        model.Sections.Should().Contain(s => s.Title == "Companion");
+    }
+
     private sealed class ScriptedEngine : IBuilderEngine
     {
         private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _notAllowed = new();
@@ -1147,8 +1165,11 @@ public class DeckBuilderModelTests : IDisposable
         public Task<IReadOnlySet<string>> PartnersOf(string commander, CancellationToken cancel) =>
             Task.FromResult<IReadOnlySet<string>>(Partners.GetValueOrDefault(commander, []).ToHashSet());
 
+        /// <summary>An answer not given yet, in place of <see cref="CompanionCards"/>.</summary>
+        public Task<IReadOnlySet<string>>? CompanionsAnswer { get; set; }
+
         public Task<IReadOnlySet<string>> Companions(CancellationToken cancel) =>
-            Task.FromResult<IReadOnlySet<string>>(CompanionCards.ToHashSet());
+            CompanionsAnswer ?? Task.FromResult<IReadOnlySet<string>>(CompanionCards.ToHashSet());
 
         public Task<IReadOnlyDictionary<string, string>> NotAllowedWith(IReadOnlyList<string> commanders) =>
             Task.FromResult(_notAllowed.GetValueOrDefault(string.Join('+', commanders)) ?? new Dictionary<string, string>());
