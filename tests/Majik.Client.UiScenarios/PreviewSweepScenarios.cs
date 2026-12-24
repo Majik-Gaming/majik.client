@@ -49,7 +49,8 @@ public sealed class PreviewSweepScenarios(ClientProcess client, ITestOutputHelpe
         {
             var names = by.Select(c => c[2]).ToList();
             // The report folder has every name; the output a few of them.
-            var line = $"{size}: {by.Key.What} not all drawn, {by.Key.Surface}: {names.Count} cards, such as {string.Join("; ", names.Take(5))}";
+            var what = by.Key.What == "small name" ? "name under 9 px" : $"{by.Key.What} not all drawn";
+            var line = $"{size}: {what}, {by.Key.Surface}: {names.Count} cards, such as {string.Join("; ", names.Take(5))}";
             // The long "Front // Back" names and this one are known (project item 355255833); any other is new.
             var other = by.Key.What == "name" ? names.Where(n => !n.Contains(" // ", StringComparison.Ordinal) && n != "Ratonhnhak\u00e9\ua789ton").ToList() : [];
             if (other.Count > 0) line += $"; NOT a known long name: {string.Join("; ", other)}";
