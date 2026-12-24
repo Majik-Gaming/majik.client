@@ -123,6 +123,9 @@ public sealed class DeckBuilderModel : IDisposable
     /// <summary>Something the player should know of the saving.</summary>
     public string? Notice { get; private set; }
 
+    /// <summary>A card is pointed at and will be shown large when the rest is long enough.</summary>
+    public bool Resting => _pointed != null && _pointed != Previewed;
+
     /// <summary>The card shown large, or null before any was rested on.</summary>
     public string? Previewed { get; private set; }
 
@@ -216,7 +219,7 @@ public sealed class DeckBuilderModel : IDisposable
     {
         var now = _time.GetUtcNow();
         if (_dirty && !_saveFailed && now - _editedAt >= SaveDelay) Save();
-        if (_pointed != null && _pointed != Previewed && now - _pointedAt >= RestDelay)
+        if (Resting && now - _pointedAt >= RestDelay)
         {
             Previewed = _pointed;
             Version++;

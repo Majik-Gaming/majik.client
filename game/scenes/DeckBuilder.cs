@@ -44,7 +44,7 @@ public partial class DeckBuilder : Control
     public DeckBuilderModel Model => _model;
 
     /// <summary>Debug (scenarios): everything asked for has arrived and is drawn.</summary>
-    public bool Settled => _model.ResultsState != ResultsState.Loading && !_model.Searching
+    public bool Settled => _model.ResultsState != ResultsState.Loading && !_model.Searching && !_model.Resting
         && _model.Verdict.State != VerdictState.Checking && _version == _model.Version && _resultsVersion == _model.ResultsVersion;
 
     /// <summary>Debug (scenarios): the rows the card list holds.</summary>

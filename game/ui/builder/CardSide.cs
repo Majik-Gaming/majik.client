@@ -17,7 +17,7 @@ namespace Majik.Client.Game.Ui.Builder;
 public partial class CardSide : VBoxContainer
 {
     private readonly Control _slot = new() { MouseFilter = MouseFilterEnum.Ignore };
-    private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false };
+    private readonly CardNode _card = new() { MouseFilter = MouseFilterEnum.Ignore, Preview = true, Visible = false, KeyboardFocusable = false, PreviewArtMin = Tokens.FanPreviewArtMin };
     private readonly Label _hint = Label(BuilderCopy.PreviewHint, V.Muted, HorizontalAlignment.Center, wrap: true);
     private readonly Label _headline = Label("", V.Heading, wrap: true);
     private readonly VBoxContainer _reasons = new();
@@ -38,6 +38,9 @@ public partial class CardSide : VBoxContainer
         _slot.AddChild(_card);
         _card.FrameHeightChanged += () => Callable.From(Place).CallDeferred();
         _slot.Resized += Place;
+        // A tall window gives the card more room; the verdict keeps what it needs.
+        Resized += () => _slot.CustomMinimumSize = new Vector2(Tokens.BuilderSideWidth,
+            Mathf.Clamp(Size.Y - Tokens.BuilderVerdictHeight, Tokens.BuilderCardHeight, Tokens.BuilderCardHeightMax));
         AddChild(_slot);
         _reasons.AddThemeConstantOverride("separation", 6);
         _reasons.Expand();
@@ -62,6 +65,9 @@ public partial class CardSide : VBoxContainer
         _card.Visible = name != null;
         _hint.Visible = name == null;
         if (name == null) return;
+        // A long rules text grows the painted frame; it is then scaled to fit (as in the zone fan),
+        // so it never runs over the verdict.
+        _card.PreviewMaxHeight = _slot.CustomMinimumSize.Y * CardNode.Canonical.X / (Tokens.BuilderSideWidth * 0.7f);
         _card.SetFace(CardFace.FromName(name, CardInfoService.Shared));
         _card.SetLook(CardGlow.None, false);
         Place();
@@ -70,8 +76,7 @@ public partial class CardSide : VBoxContainer
     private void Place()
     {
         if (!_card.Visible || _slot.Size.X <= 0) return;
-        var width = Mathf.Min(_slot.Size.X, _slot.Size.Y * CardNode.Canonical.X / CardNode.Canonical.Y);
-        _card.PreviewMaxHeight = _slot.Size.Y * CardNode.Canonical.X / width;
+        var width = Mathf.Min(_slot.Size.X, _slot.Size.Y * CardNode.Canonical.X / _card.FrameHeight);
         _card.MoveTo(new Placement(new Box((_slot.Size.X - width) / 2, 0, width, width * CardNode.Canonical.Y / CardNode.Canonical.X), 0, 0), false);
     }
 

@@ -770,7 +770,7 @@ public partial class CardNode : Control
         }
     }
 
-    // The preview shows the whole rules text, never cut: a tall art window, then the text at a
+    // The preview shows the whole rules text where the frame can hold it: a tall art window, then the text at a
     // readable size; the frame grows downward (up to the panel's room) before the type shrinks.
     private void FitPreviewText()
     {
@@ -794,6 +794,15 @@ public partial class CardNode : Control
         }
         var h = Height(size);
         while (fixedHeight + h > limit && size > Tokens.PreviewTextFloor) h = Height(--size);
+        if (fixedHeight + h > limit)
+        {
+            // Too long even so (both faces of a few cards): the lines there is room for, ending in
+            // "…", never text drawn below the frame.
+            h = limit - fixedHeight;
+            var line = font.GetHeight(size) + _text.GetThemeConstant("line_spacing");
+            _text.MaxLinesVisible = Math.Max(1, (int)(h / line));
+            _text.TextOverrunBehavior = TextServer.OverrunBehavior.TrimWordEllipsis;
+        }
         _text.AddThemeFontSizeOverride("font_size", size);
         // An autowrapped label reports no height of its own inside a shrinking box: give it the text's.
         _text.CustomMinimumSize = new Vector2(0, h + 2);
