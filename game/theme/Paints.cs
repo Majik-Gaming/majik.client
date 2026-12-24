@@ -17,12 +17,23 @@ public static class Paints
     private const int Ss = 2; // texels per logical pixel
     private static readonly Dictionary<string, Texture2D> Cache = new();
 
+#if DEBUG
+    /// <summary>The preview sweep: paint nothing. No layout depends on a painted texture's pixels, and
+    /// painting a frame for every height of thirty thousand cards takes hours and gigabytes.</summary>
+    public static bool Unpainted { get; set; }
+
+    private static Texture2D? _blank;
+#endif
+
     private static Rgba C(string hex, float a = 1f) => Rgba.Hex(hex, a);
 
     private static Rgba C(Color c) => new(c.R, c.G, c.B, c.A);
 
     private static Texture2D Make(string key, int w, int h, Func<IEnumerable<Layer>> layers)
     {
+#if DEBUG
+        if (Unpainted) return _blank ??= new PlaceholderTexture2D();
+#endif
         if (Cache.TryGetValue(key, out var t)) return t;
         var img = Painter.Render(w, h, layers());
         using var image = Image.CreateFromData(img.Width, img.Height, false, Image.Format.Rgba8, img.Pixels);

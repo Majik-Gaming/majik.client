@@ -73,6 +73,10 @@ public sealed class ClientProcess : IDisposable
     /// <summary>The last lines the client printed (for failure reports).</summary>
     public IReadOnlyList<string> OutputTail => _output.TakeLast(60).ToList();
 
+    /// <summary>The card the preview sweep showed last: kept apart from the tail, which a dying
+    /// client fills with its own errors.</summary>
+    public string? LastSwept { get; private set; }
+
     public void EnsureStarted(string size, bool headless, string? decksDir = null)
     {
         if (_process is { HasExited: false } && Size == size && Headless == headless && _decksDir == decksDir) return;
@@ -104,12 +108,14 @@ public sealed class ClientProcess : IDisposable
             psi.ArgumentList.Add(a);
         if (decksDir != null) psi.ArgumentList.Add($"--decks-dir={decksDir}");
         _output.Clear();
+        LastSwept = null;
         var port = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         _process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         void OnLine(string? line)
         {
             if (line == null) return;
             _output.Enqueue(line);
+            if (line.StartsWith("[sweep] ", StringComparison.Ordinal)) LastSwept = line;
             while (_output.Count > 400) _output.TryDequeue(out _);
             if (Regex.Match(line, @"\[scenario-host\] port (\d+)") is { Success: true } m) port.TrySetResult(int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
         }
