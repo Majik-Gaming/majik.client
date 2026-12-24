@@ -78,7 +78,8 @@ public sealed class FloatingManaInAGameTests
             }
         }
 
-        public Guid OnField(string name) => View.You.Battlefield.First(c => c.Name == name && !c.Tapped).InstanceId;
+        // A predefined token is "Treasure Token" (CR 111.4); an older engine says "Treasure".
+        public Guid OnField(string name) => View.You.Battlefield.First(c => (c.Name == name || c.Name == name + " Token") && !c.Tapped).InstanceId;
 
         /// <summary>Tap <paramref name="source"/> for <paramref name="colour"/>; the next priority prompt.</summary>
         public async Task FloatAsync(string source, string colour)

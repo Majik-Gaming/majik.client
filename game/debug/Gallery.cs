@@ -1233,6 +1233,16 @@ public static class DemoBoards
                 .. myLands, TokenClue(), TokenClue(), TokenClue(tapped: true), TokenClue(tapped: true)],
             shownField: [guide, eidolon, .. shownLands, TokenClue(), TokenClue()]), P(me, "PassPriorityCommand"));
         var karn = C("Karn, the Great Creator", "{4}", ["Legendary", "Planeswalker"], counters: new() { ["Loyalty"] = 6 });
+        // CR 111.4: tokens whose makers state no name, by the engine's names. The name says "Token", so no label does;
+        // a named token beside them keeps it.
+        CardSnapshotDto Named(string name, string type, bool tapped = false) =>
+            C(name, "", type == "Artifact" ? [type] : ["Artifact", type], type == "Artifact" ? null : 3, type == "Artifact" ? null : 3, tapped: tapped) with { IsToken = true };
+        var golem = Named("Phyrexian Golem Token", "Creature");
+        Hovers["55i-token-names"] = golem.InstanceId;
+        yield return ("55i-token-names", State(
+            myField: [guide, Named("Ragavan", "Creature"), golem, Named("Phyrexian Golem Token", "Creature", tapped: true), .. myLands,
+                Named("Treasure Token", "Artifact"), Named("Treasure Token", "Artifact"), Named("Treasure Token", "Artifact", tapped: true), Named("Treasure Token", "Artifact", tapped: true)],
+            shownField: [guide with { InstanceId = Guid.NewGuid() }, .. shownLands, Named("Clue Token", "Artifact"), Named("Food Token", "Artifact")]), P(me, "PassPriorityCommand"));
         var chandra = C("Chandra, Torch of Defiance", "{2}{R}{R}", ["Legendary", "Planeswalker"], counters: new() { ["Loyalty"] = 4 });
         yield return ("55b-others-treasures-enchantment-planeswalker", State(
             myField: [swiftspear, .. myLands, Treasure(), Treasure(), Treasure(tapped: true), C("Leyline of the Void", "{2}{B}{B}", ["Enchantment"]), karn],

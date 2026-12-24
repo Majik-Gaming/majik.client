@@ -1524,7 +1524,7 @@ public partial class CardNode : Control
         Place(_addedMark, new Vector2(-half.X + 2, -half.Y + 2), new Vector2(0, 1), Mathf.Min(k, 1.6f));
         // The front of an identical pile carries its label.
         var showPileBadges = !Face.IsToken || _badges is not { Pile: null };
-        _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.IsToken && showPileBadges;
+        _tokenBadge.Visible = _zone == BoardZone.Battlefield && !_preview && Face.HasTokenLabel && showPileBadges;
         _tapMark.Visible = CompactTile && Card is { Tapped: true } && showPileBadges;
         // In the bottom-right corner of the art window (a two-line name runs on the left and the cost
         // sits at the top right), at a fixed screen size, smaller only when the window is shorter.

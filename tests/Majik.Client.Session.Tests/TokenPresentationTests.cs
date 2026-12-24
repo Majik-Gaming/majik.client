@@ -56,6 +56,7 @@ public sealed class TokenPresentationTests
         await using var game = PlacedGame.Start(
             [("Strike It Rich", ZoneType.Hand), ("Mountain", ZoneType.Battlefield)]);
         Guid? treasureId = null;
+        string? treasureName = null;
         await PlayAsync(game, (view, prompt) =>
         {
             var spell = view.You.Hand.Single(c => c.Name == "Strike It Rich");
@@ -66,11 +67,14 @@ public sealed class TokenPresentationTests
             CheckZones(state.Players.Single(p => p.Id == vm.View.ViewerId), vm.View.You);
             if (treasureId is null)
             {
-                var treasure = vm.View.You.Battlefield.SingleOrDefault(c => c.Name == "Treasure");
+                // "Treasure Token" (CR 111.4); an older engine, "Treasure".
+                var treasure = vm.View.You.Battlefield
+                    .SingleOrDefault(c => c.Name.StartsWith("Treasure", StringComparison.Ordinal));
                 if (treasure == null) return (false, null);
 
                 treasure.IsToken.Should().BeTrue();
                 treasureId = treasure.InstanceId;
+                treasureName = treasure.Name;
                 var mana = prompt.AbilitiesOf(treasure.InstanceId).Single(a => a.Kind == "Mana");
                 return (false, Intents.Activate(mana, "R"));
             }
@@ -78,7 +82,7 @@ public sealed class TokenPresentationTests
             vm.View.FindCard(treasureId.Value).Should().BeNull();
             vm.View.You.Graveyard.Select(c => c.Name).Should().Equal("Strike It Rich");
             vm.Log.Where(l => !l.IsMinor && l.Text.Contains("ceases to exist", StringComparison.Ordinal)).Select(l => l.Text)
-                .Should().Equal("You sacrifice Treasure (token, goes to your graveyard and ceases to exist)");
+                .Should().Equal($"You sacrifice {treasureName} (token, goes to your graveyard and ceases to exist)");
             return (true, null);
         }, cues => cues.SelectMany(c => c.Members).Should().NotContain(m => treasureId != null && m.Card == treasureId));
     }

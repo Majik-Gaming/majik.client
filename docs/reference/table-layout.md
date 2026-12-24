@@ -25,6 +25,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   #35, gallery 55e/55f; loyalty is never a generic counter badge), and everything else
   (artifacts, enchantments, Clue and other noncreature tokens) in a half row of compact tiles between them (`PlayerView.Others`; `CardNode.CompactTile`: name bar
   and art window, `Tokens.CompactFrameHeight`; an image shows its top, `Tokens.CompactImageCrop`).
+  A token is labelled "Token" unless its name already ends so (`CardFace.HasTokenLabel`, gallery 55i): the engine names
+  one whose maker states no name "Treasure Token" (CR 111.4), which takes two lines on a small tile.
   The half row takes height only while it has tiles. `Ui.Layout.BoardRows.Split` divides the battlefield
   height: every row first gets its minimum (`Tokens.FrontRowMin`, `CompactRowMin`, `LandRowMin`, or
   `LandRowMinShared` beside a half row), then the spare goes to the creature rows up to `FrontRowMax`,

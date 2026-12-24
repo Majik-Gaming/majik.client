@@ -30,7 +30,7 @@ public sealed class ExileCastHomeTests
             PickHomes.Unhomed(m.Model, m.View).Should().BeEmpty("every legal candidate needs a clickable home on screen");
             if (cast && m.Model is PriorityPrompt && m.View.Stack.Count == 0) break;
             // Double strike made two; one is enough.
-            var junk = m.View.You.Battlefield.FirstOrDefault(c => c.Name == "Junk");
+            var junk = m.View.You.Battlefield.FirstOrDefault(c => c.Name is "Junk" or "Junk Token");
             var command = game.Passive(m);
             switch (m.Model)
             {
