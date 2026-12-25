@@ -2,6 +2,7 @@ using Godot;
 using Majik.Client.Game.Table;
 using Majik.Client.Game.Theme;
 using Majik.Client.Ui.Board;
+using Majik.Client.Ui.Layout;
 using static Majik.Client.Game.Theme.UiKit;
 using V = Majik.Client.Game.Theme.NightglassTheme.V;
 
@@ -20,6 +21,7 @@ public partial class ModalShell : Control
     private readonly Label _sub;
     private readonly HBoxContainer _buttons;
     private readonly PanelContainer _panel;
+    private readonly CenterContainer _center;
 
     /// <summary>Meta on a modal that is fading out: it takes no input and is no longer the screen's
     /// modal (automation skips it).</summary>
@@ -91,9 +93,9 @@ public partial class ModalShell : Control
         Body.SizeFlagsVertical = SizeFlags.ExpandFill;
         _panel = Panel(V.Glass, content);
 
-        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore }.Full();
-        center.AddChild(_panel);
-        AddChild(center);
+        _center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore }.Full();
+        _center.AddChild(_panel);
+        AddChild(_center);
         // #149: the same floating preview as on the board, over the modal's panel: beside the hovered
         // card, never over it or the modal's buttons (PreviewPlacement).
         _preview = new PreviewPanel { KeepClear = () => ButtonRects().Concat(HeadingRects()), AnchorRect = Majik.Client.Game.Scenes.Match.AnchorRect }.Full();
@@ -195,6 +197,31 @@ public partial class ModalShell : Control
     {
         get => _panel.CustomMinimumSize.X;
         set => _panel.CustomMinimumSize = new Vector2(value, _panel.CustomMinimumSize.Y);
+    }
+
+    /// <summary>If the sheet would cover the card click that opened it, put it beside that
+    /// point so a second click lands on the scrim. Recheck when the row's text wraps.</summary>
+    public void KeepClearOfOpeningClick(Vector2 viewportPoint)
+    {
+        var point = MakeCanvasPositionLocal(viewportPoint);
+        var width = PanelWidth;
+        void Place()
+        {
+            // Even a press in the middle of the narrowest window must leave room on one side.
+            PanelWidth = Mathf.Min(width, Size.X / 2 - MenuPlacement.Margin - MenuPlacement.Gap);
+            var size = _panel.Size;
+            var centered = new Rect2((Size - size) / 2, size);
+            if (!centered.Grow(MenuPlacement.Gap).HasPoint(point))
+            {
+                _center.Position = Vector2.Zero;
+                return;
+            }
+            var (x, _) = MenuPlacement.Place(new Box(0, 0, Size.X, Size.Y), new Box(point.X, point.Y, 0, 0), size.X, size.Y);
+            _center.Position = new Vector2(Mathf.Round(x - centered.Position.X), 0);
+        }
+        Resized += Place;
+        _panel.Resized += Place;
+        Place();
     }
 
     public ModalShell Set(string eyebrow, string title, string sub = "")

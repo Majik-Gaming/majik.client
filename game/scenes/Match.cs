@@ -137,6 +137,9 @@ public partial class Match : Control
     // The window system says the pointer left the window: its last position is not a hover.
     private bool _pointerGone;
 
+    // The actual press reaching the controls this event, including a touch with no preceding motion.
+    internal Vector2? LeftPress { get; private set; }
+
     public override void _Notification(int what)
     {
         if (what == NotificationWMMouseExit) _pointerGone = true;
@@ -146,6 +149,7 @@ public partial class Match : Control
     public override void _Input(InputEvent e)
     {
         if (e is InputEventMouse) _pointerGone = false;
+        LeftPress = e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click ? click.Position : null;
     }
 
     // The pointer over the shown side of the table: the board does not change under it.

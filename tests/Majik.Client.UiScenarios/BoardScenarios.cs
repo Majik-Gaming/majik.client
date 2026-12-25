@@ -158,6 +158,9 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
         app.Fan.Card("Consider").Should().Glow(Glow.None).NotBeDimmed();
         app.Layout.ShouldBeClean();
         app.Fan.Card("Lava Dart").Click();
+        app.WaitUntilIdle();
+        app.State.Commands.Should().BeEmpty("flashback costs a Mountain");
+        app.Modal.Row("cast:flashback").Click();
         app.State.Commands.Should().ContainSingle(c => c.StartsWith("CastSpell", StringComparison.Ordinal) && c.Contains("flashback", StringComparison.Ordinal));
     }
 
@@ -169,6 +172,10 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
         app.Keyboard.Enter();
         // The first arrow step lands on the first card that can be cast.
         app.Keyboard.Press("Right").Enter();
+        app.WaitUntilIdle();
+        app.State.Commands.Should().BeEmpty("flashback costs a Mountain");
+        app.Modal.Row("cast:flashback").Should().BeEnabled();
+        app.Keyboard.Enter();
         app.State.Commands.Should().ContainSingle(c => c.StartsWith("CastSpell", StringComparison.Ordinal) && c.Contains("flashback", StringComparison.Ordinal));
     }
 
