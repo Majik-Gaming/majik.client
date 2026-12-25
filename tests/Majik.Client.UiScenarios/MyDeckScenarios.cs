@@ -80,7 +80,7 @@ public sealed class MyDeckScenarios(ClientProcess client, ITestOutputHelper outp
         }
         Directory.GetFiles(folder).Select(Path.GetFileName).Should().BeEquivalentTo("later.json", "empty.json");
         File.ReadAllText(Path.Combine(folder, "later.json")).Should().Be("""{"version":99}""");
-        Directory.Delete(folder, recursive: true);
+        DeleteFolders(folder);
     }
 
     [UiScenarioFact]
@@ -200,6 +200,6 @@ public sealed class MyDeckScenarios(ClientProcess client, ITestOutputHelper outp
         }
         Client.QuitAndWait(TimeSpan.FromSeconds(30));
         Directory.GetFiles(folder).Should().HaveCount(files);
-        Directory.Delete(folder, recursive: true);
+        DeleteFolders(folder);
     }
 }
