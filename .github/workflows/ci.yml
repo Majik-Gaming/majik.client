@@ -25,6 +25,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: majik.client
+      - name: Check workflow job time limits
+        working-directory: majik.client
+        run: python3 tools/check-workflow-timeouts.py
+
       # Epic Online Services credentials never go in this public repo (Epic Developer Agreement
       # 3.3.2): fail on a credentials file, the class generated from one, or a ClientSecret key.
       - name: Verify the shuffle recording

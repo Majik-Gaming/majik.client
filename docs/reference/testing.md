@@ -16,6 +16,10 @@ engine `main` (#249). A failed run lists affected tests in the Actions summary
 (`tools/report-sweeps.ps1`; `-DryRun` prints it locally). The sweep artifact contains the TRX details.
 Track follow-up in the [Majik Project](https://github.com/users/bg9m9r/projects/4).
 
+If you are reviewing a pull request and a small job such as `dco` is still running well past its usual
+time after the other checks finish, cancel that run (`gh run cancel <run>`) and rerun it once
+cancellation completes (`gh run rerun <run>`).
+
 Tests never listen on a public interface (#124), and the shipped game has no TCP play at all (#143):
 the TCP transports (`TcpHostTransport`, `TcpGuestTransport`, the address `Invite`) live only in
 `tests/Majik.Client.Session.Tests/Online/Tcp/`, next to the in-process `LoopbackTransport`. Every test
