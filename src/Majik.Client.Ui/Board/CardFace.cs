@@ -22,6 +22,13 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
     /// <summary>Printed P/T ("2/2"), for showing current values that differ; null for non-creatures.</summary>
     public string? PrintedPowerToughness { get; init; }
 
+    /// <summary>A station permanent's levels, the reached ones ticked ("✓2+ · 12+"); null off the battlefield and for
+    /// other cards.</summary>
+    public string? StationLevels { get; init; }
+
+    /// <summary>The same in words, for the enlarged preview.</summary>
+    public string? StationNote { get; init; }
+
     /// <summary>Printed starting loyalty, else null.</summary>
     public int? Loyalty { get; init; }
 
@@ -103,12 +110,16 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
             if (RefusedCard.Note(this) is { } refused) parts.Add(refused.TrimEnd('.'));
             if (PrintedPowerToughness is { } printed && PowerToughness is { } now && printed != now)
                 parts.Add($"Now {now} (printed {printed})");
+            if (StationNote != null) parts.Add(StationNote);
             return parts.Count == 0 ? null : string.Join(". ", parts);
         }
     }
 
     /// <summary>The state's key for a planeswalker's loyalty (StateSnapshotter projects it, CR 306.5b).</summary>
     public const string LoyaltyCounter = "Loyalty";
+
+    /// <summary>The state's key for charge counters.</summary>
+    public const string ChargeCounter = "Charge";
 
     public static CardFace From(CardView card, ICardInfoService cards)
     {
@@ -129,11 +140,13 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
         var info = cards.Printed(card.Name);
         var pt = card.Power is int p && card.Toughness is int t ? $"{p}/{t}" : null;
         var type = info?.TypeLine ?? string.Join(' ', card.Types);
+        var station = StationCard.Of(info?.OracleText);
+        var charge = card.Counters.GetValueOrDefault(ChargeCounter);
         return new CardFace(
             card.Name,
             Cost(info, card.ManaCost),
             type,
-            info?.OracleText ?? "",
+            station?.WithBox(Printed(info)) ?? info?.OracleText ?? "",
             pt,
             // Loyalty is never a generic counter: a walker's is its plaque, and a creature
             // planeswalker's (engine #3645) is a shield beside its P/T plaque (#35).
@@ -143,6 +156,8 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
         {
             Tint = TintOf(info, type, card.Colors),
             PrintedPowerToughness = Printed(info),
+            StationLevels = card.OnBattlefield ? station?.Levels(charge) : null,
+            StationNote = card.OnBattlefield ? station?.LevelsNote(charge) : null,
             Loyalty = info?.Loyalty,
             CurrentLoyalty = card.Counters.TryGetValue(LoyaltyCounter, out var loyalty) ? loyalty : null,
             Added = AddedText.For(card),
@@ -169,8 +184,11 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
 
     private static CardFace Named(string name, CardInfo? info, int? power, int? toughness)
     {
-        var pt = power is int p && toughness is int t ? $"{p}/{t}" : Printed(info);
-        return new CardFace(name, info?.ManaCost ?? "", info?.TypeLine ?? "", info?.OracleText ?? "", pt, null,
+        // A station card's printed box is no power or toughness of its own (CR 721.2c).
+        var station = StationCard.Of(info?.OracleText);
+        var pt = power is int p && toughness is int t ? $"{p}/{t}" : station == null ? Printed(info) : null;
+        var rules = station?.WithBox(Printed(info)) ?? info?.OracleText ?? "";
+        return new CardFace(name, info?.ManaCost ?? "", info?.TypeLine ?? "", rules, pt, null,
             CardLookup.ImageName(info, name), false)
         {
             Tint = TintOf(info, info?.TypeLine ?? ""),

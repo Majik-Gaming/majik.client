@@ -90,8 +90,8 @@ public partial class CardNode : Control
     private readonly VBoxContainer _full;
     private readonly CenterContainer _compact;
     private readonly Label _name, _cost, _type, _typePt, _text, _bigName;
-    private readonly PanelContainer _ptBadge, _loyaltyBadge, _counterBadge, _tagPill, _countPill;
-    private readonly Label _pt, _loyalty, _counters, _tag, _count;
+    private readonly PanelContainer _ptBadge, _loyaltyBadge, _counterBadge, _levelsBadge, _tagPill, _countPill;
+    private readonly Label _pt, _loyalty, _counters, _levels, _tag, _count;
     private readonly TapMark _tapMark;
     private readonly RefusedMark _refusedMark;
     private readonly PanelContainer _tokenBadge;
@@ -100,7 +100,7 @@ public partial class CardNode : Control
 
     /// <summary>Audit (#38): the badges drawn on this card now (plaque, counters, tag, pile count, tap mark).</summary>
     public IEnumerable<Control> ShownBadges =>
-        new Control[] { _ptBadge, _loyaltyBadge, _counterBadge, _tagPill, _countPill, _tapMark, _refusedMark, _commanderMark, _addedMark }.Where(b => b.Visible && b.IsVisibleInTree());
+        new Control[] { _ptBadge, _loyaltyBadge, _counterBadge, _levelsBadge, _tagPill, _countPill, _tapMark, _refusedMark, _commanderMark, _addedMark }.Where(b => b.Visible && b.IsVisibleInTree());
 
     /// <summary>Audit (#38): the name bar's box in the card's own (canonical) coordinates (the top
     /// of the frame, through the bar), or null when the face is not drawn.</summary>
@@ -274,6 +274,7 @@ public partial class CardNode : Control
         (_ptBadge, _pt) = Badge(V.BadgePanel, V.Badge);
         (_loyaltyBadge, _loyalty) = Badge(V.LoyaltyPanel, V.Badge);
         (_counterBadge, _counters) = Badge(V.BadgePanel, V.Small);
+        (_levelsBadge, _levels) = Badge(V.BadgePanel, V.Small);
         (_tagPill, _tag) = Badge(V.Pill, V.Tag);
         (_countPill, _count) = Badge(V.Pill, V.Tag);
         (_tokenBadge, var tokenText) = Badge(V.BadgePanel, V.Small);
@@ -287,7 +288,7 @@ public partial class CardNode : Control
         AddChild(_commanderMark);
         _addedMark = new AddedMark { Visible = false };
         AddChild(_addedMark);
-        foreach (var b in new Control[] { _ptBadge, _loyaltyBadge, _counterBadge, _tagPill, _countPill }) b.Visible = false;
+        foreach (var b in new Control[] { _ptBadge, _loyaltyBadge, _counterBadge, _levelsBadge, _tagPill, _countPill }) b.Visible = false;
         AddToGroup(FacesGroup);
         _body.Texture = Paints.CardBack(Canonical, Tokens.FrameRadius / Canonical.X);
         _full.Hide();
@@ -1486,6 +1487,9 @@ public partial class CardNode : Control
         _loyaltyBadge.Visible = Face.LoyaltyBesidePlaque && _ptBadge.Visible && _zone != BoardZone.Modal;
         _counters.Text = Face.Counters ?? "";
         _counterBadge.Visible = Face.Counters != null;
+        _levels.Text = Face.StationLevels ?? "";
+        // Not on the enlarged card, which has no room beside its text and says it in the note under it.
+        _levelsBadge.Visible = Face.StationLevels != null && !_preview && _zone is not (BoardZone.Stack or BoardZone.Fan or BoardZone.Command);
         // Badges keep a readable size when the card is scaled down, and stay upright: each is
         // anchored to a corner of the card's on-screen (rotated) bounding box and counter-rotated.
         _badgeRotation = Rotation;
@@ -1565,7 +1569,31 @@ public partial class CardNode : Control
             }
             Place(_tokenBadge, new Vector2(0, y), new Vector2(0.5f, 0.5f), scale);
         }
+        PlaceLevels(k, half, countScale);
         UpdateAbilityPanel(Mathf.Clamp(1f / _scale, 1f, 1.6f));
+    }
+
+    // A station permanent's levels (CR 721.2a) sit inside its lower left, clear of the cards around it and of
+    // the card's other marks: above the P/T plaque, a commander's crown and a token's label, and on a compact
+    // tile, which has no height for that, to the right of the crown and the pile count.
+    private void PlaceLevels(float k, Vector2 half, float countScale)
+    {
+        var x = -half.X + 2;
+        var foot = _ptBadge.Visible ? half.Y + 8 - _ptBadge.GetCombinedMinimumSize().Y * k - 1 : half.Y - 2;
+        // The crown's pivot is a quarter in from its left and a quarter up from its foot.
+        var crown = _commanderMark.Visible ? Tokens.CommanderMarkSize * Mathf.Min(k, 2.2f) * 0.75f : 0;
+        if (CompactTile)
+        {
+            if (_commanderMark.Visible) x += crown + 1;
+            if (_countPill.Visible) x = Mathf.Max(x, -half.X + 5 + _countPill.GetCombinedMinimumSize().X * countScale);
+        }
+        else
+        {
+            if (_commanderMark.Visible) foot = Mathf.Min(foot, half.Y - 3 - crown);
+            if (_tokenBadge.Visible)
+                foot = Mathf.Min(foot, half.Y * Tokens.TokenBadgeDrop - _tokenBadge.GetCombinedMinimumSize().Y * k / 2 - 1);
+        }
+        Place(_levelsBadge, new Vector2(x, foot), new Vector2(0, 1), Mathf.Min(k, 1.3f));
     }
 
     // Anchor a badge's pivot (a fraction of its size) at an on-screen offset from the card's

@@ -88,7 +88,7 @@ public static partial class AbilityMenu
         // by position (an equipment's "{1}: ..." is not the card's second printed line).
         var own = card.Abilities.Where(a => a.Id != null && a.Kind is "Activated" or "Loyalty" && a.GrantedFromCardName == null && !a.Added).ToList();
         var lent = card.Abilities.Where(a => a.Id != null && a.Kind == "Activated" && (a.GrantedFromCardName != null || a.Added)).ToList();
-        var ownActivated = own.Where(a => a.Kind == "Activated").Select(a => a.Id!.Value).ToList();
+        var ownActivated = own.Where(a => a.Kind == "Activated" && a.Text == null).Select(a => a.Id!.Value).ToList();
         foreach (var dto in own.Concat(lent))
         {
             var id = dto.Id!.Value;
@@ -140,6 +140,13 @@ public static partial class AbilityMenu
     private static (string Cost, string Text) Describe(CardView card, AbilityDto dto, string? oracleText,
         IReadOnlyList<Guid> ownActivated, AbilityRefDto? on, IReadOnlyList<AbilityRefDto> offered)
     {
+        // An ability under a station symbol (CR 721.2) has its own words from the engine: the printed line it
+        // is on starts with its number, so it is never matched by position.
+        if (dto is { Added: false, GrantedFromCardName: null, Text: { } words })
+        {
+            var (c, t) = Split(words);
+            return (ShortCost(c, card.Name), t);
+        }
         if (dto.Added && dto.GrantedFromCardName == null)
         {
             // Added by an effect with no text of its own from the engine: its words, else its kind.
@@ -221,6 +228,12 @@ public static partial class AbilityMenu
         foreach (var (raw, _) in AbilityText.Lines(oracleText, cardName))
         {
             if (zone != null && AbilityText.ZoneOf(raw, cardName) != zone) continue;
+            if (StationCard.IsStationLine(raw))
+            {
+                // CR 702.184a, in short words; it is only ever activated as a sorcery, which the engine says.
+                lines.Add(("Tap another creature", "Station: put charge counters equal to its power"));
+                continue;
+            }
             if (!raw.Contains(':', StringComparison.Ordinal))
             {
                 // A keyword with a cost ("Equip {2}", "Cycling {2}"): the cost, then the keyword.

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
+using Majik.Client.Ui.Board;
 using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
 
@@ -98,6 +99,11 @@ public static class AbilityText
         {
             var line = Reminder.Replace(raw, "").Trim();
             if (line.Length == 0) continue;
+            if (StationCard.IsStationLine(line))
+            {
+                lines.Add((line, "Station: tap another creature for charge counters"));
+                continue;
+            }
             if (KeywordCost.IsMatch(line) && !line.Contains(':', StringComparison.Ordinal))
             {
                 // "Cycling {2}" reads as the action: "Cycle {2}" (typecycling keeps its printed word).
