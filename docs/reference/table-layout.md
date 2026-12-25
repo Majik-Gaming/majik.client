@@ -134,3 +134,17 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   fading out over `Tokens.ArenaScrimEdge` (colour `ArenaScrim`, strength the look's `Scrim`). The
   layout audit reads contrast over the arena from the rendered frame (the median of a ring just
   outside each text rect) instead of a table gradient; other screens keep `TableBackground`.
+
+## Station cards (CR 702.184, 721)
+
+- A station permanent has a levels badge inside its lower left ("✓2+ · 12+", a tick on each number
+  its charge counters have reached), above the P/T plaque once it is a creature. The charge count is
+  the ordinary counter badge. The enlarged card drops the levels badge and says the same in words.
+- The numbers come from the printed "N+ |" lines (`Ui/Board/StationCard.cs`). What the permanent
+  has and is comes from the engine, never from the count.
+- Off the battlefield there is no power or toughness (CR 721.2c), so no plaque; a text frame writes
+  the printed box on its symbol's line ("12+ | 3/5 · Flying, lifelink").
+- Ability menu: "Tap another creature" / "Station: put charge counters equal to its power". A
+  Spacecraft whose only ability is station is stationed by one click, like any single ability; the
+  creature pick has Cancel. An ability under a symbol reads with the engine's own words.
+- `StationPosition` (`station`, `station-table`) is the scripted start; `StationScenarios` plays it.

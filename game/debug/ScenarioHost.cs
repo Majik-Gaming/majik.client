@@ -376,6 +376,14 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
+        if (Majik.Client.Session.Scripting.StationPosition.Is(position))
+        {
+            var (session, options) = Majik.Client.Session.Scripting.StationPosition.Start(position!, seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the {position} position, seed {seed}");
+            return Ok();
+        }
         if (Majik.Client.Session.Scripting.LargeHandPosition.Is(position))
         {
             var (session, options) = Majik.Client.Session.Scripting.LargeHandPosition.Start(position!, seed);

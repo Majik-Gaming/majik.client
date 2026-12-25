@@ -82,6 +82,18 @@ public class MatchViewBuilderTests
     }
 
     [Fact]
+    public void OnlyAPermanent_SaysItIsOnTheBattlefield()
+    {
+        var me = Player(Me, "Me", hand: Zone(Card("Shock")), battlefield: Zone(Creature("Grizzly Bears", 2, 2), Land()),
+            graveyard: Zone(Card("Shock")));
+
+        var view = MatchViewBuilder.Build(State(Me, me, Player(Bot, "Bot")), Me, null);
+
+        view.You.Battlefield.Should().HaveCount(2).And.OnlyContain(c => c.OnBattlefield);
+        view.You.Hand.Concat(view.You.Graveyard).Should().OnlyContain(c => !c.OnBattlefield);
+    }
+
+    [Fact]
     public void Stack_IsTopFirst()
     {
         // The wire stack is bottom-to-top: Bolt was cast first, Counterspell on top of it.

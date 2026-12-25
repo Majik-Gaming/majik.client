@@ -272,6 +272,9 @@ public sealed record CardView(
     /// <summary>Shown when the engine refuses a card and says nothing about why.</summary>
     public const string RefusedWithoutReason = "This card is not supported yet.";
 
+    /// <summary>A permanent: the card is on the battlefield, not in a hand, a pile or a zone list.</summary>
+    public bool OnBattlefield { get; init; }
+
     /// <summary>Token identity projected by the engine for this viewer.</summary>
     public bool IsToken { get; init; }
 

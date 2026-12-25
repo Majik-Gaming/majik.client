@@ -55,7 +55,8 @@ public static class MatchViewBuilder
         // A mana prompt (CR 601.2g): your untapped permanents with a mana ability are the sources
         // you may pick (the prompt does not list them).
         var battlefield = p.Battlefield.Cards
-            .Select(c => Card(c, marks, isViewer && marks.ManaSources && !c.Tapped && !string.IsNullOrEmpty(c.ProducedManaColors)))
+            .Select(c => Card(c, marks, isViewer && marks.ManaSources && !c.Tapped && !string.IsNullOrEmpty(c.ProducedManaColors))
+                with { OnBattlefield = true })
             .ToList();
         return new PlayerView(
             Id: p.Id,

@@ -1,0 +1,75 @@
+using FluentAssertions;
+using Majik.Client.Session.Scripting;
+using Majik.Client.UiScenarios.Driver;
+using Xunit.Abstractions;
+
+namespace Majik.Client.UiScenarios;
+
+/// <summary>Station (CR 702.184, 721) by clicks in real games, at two seats and at a table of four: the creature is
+/// picked and the pick cancelled on the board, the levels and the charge count follow, and the ship shows power and
+/// toughness once it is a creature.</summary>
+public sealed class StationScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)
+{
+    [UiScenarioTheory]
+    [InlineData(StationPosition.Duel, "1280x720")]
+    [InlineData(StationPosition.Duel, "1920x1080")]
+    [InlineData(StationPosition.Table, "1280x720")]
+    [InlineData(StationPosition.Table, "1920x1080")]
+    public void AShipIsStationedUntilItIsACreature(string position, string size)
+    {
+        using var app = Launch(new ScenarioOptions { Position = position, Seed = 1, Size = size, FullControl = true },
+            $"{position}-{size}");
+        app.Mulligan.Keep();
+        app.PassUntil(s => s.PromptKind == "Priority" && s.YourTurn && s.Stack.Count == 0 && IsMain(s.Phase));
+        app.Screen.Capture($"{position}-{size}-0-start");
+        app.Layout.ShouldBeClean();
+
+        // In hand, in the graveyard and enlarged: no power or toughness, the box on its symbol's line.
+        app.Hand.Card(StationPosition.InHand).PointAt(0.1f, 0.2f);
+        app.Screen.Capture($"{position}-{size}-0-hand");
+        app.Pile("Grave").Click();
+        app.Fan.Card(StationPosition.InGraveyard).Hover();
+        app.Screen.Capture($"{position}-{size}-0-graveyard");
+        app.Keyboard.Escape();
+        app.Board.Card(StationPosition.Ship).Hover();
+        app.Screen.Capture($"{position}-{size}-0-enlarged");
+
+        // Picked by clicking the ship, cancelled, nothing tapped.
+        app.Board.Card(StationPosition.Ship).Click();
+        app.WaitUntilIdle();
+        app.Screen.Capture($"{position}-{size}-1-pick");
+        app.Layout.ShouldBeClean();
+        app.Modal.Row("cancel-cast").Click();
+        app.WaitForPrompt("Priority");
+        app.State.You.Battlefield.Should().NotContain(c => c.Tapped);
+
+        Station(app, StationPosition.Small);
+        app.Screen.Capture($"{position}-{size}-2-two");
+        Station(app, StationPosition.Big);
+        Station(app, StationPosition.Middle);
+        app.Screen.Capture($"{position}-{size}-3-eleven");
+        // One creature left: the engine asks nothing.
+        Station(app, StationPosition.Last);
+        app.Screen.Capture($"{position}-{size}-4-creature");
+        app.Layout.ShouldBeClean();
+
+        // Nothing left to tap: the menu opens and names Station, greyed, with the engine's reason.
+        app.Board.Card(StationPosition.Ship).Click();
+        app.WaitUntilIdle();
+        app.Texts.Should().Contain(t => t.Contains("Station: put charge counters", StringComparison.Ordinal));
+        app.Texts.Should().Contain("Tap another creature");
+        app.Screen.Capture($"{position}-{size}-5-menu");
+    }
+
+    private static void Station(ClientApp app, string creature)
+    {
+        app.Board.Card(StationPosition.Ship).Click();
+        app.WaitUntilIdle();
+        if (app.State.PromptKind == "Choice")
+        {
+            app.Modal.Card(creature).Click();
+            app.Modal.Button("Confirm").Click();
+        }
+        app.PassUntil(s => s.PromptKind == "Priority" && s.YourTurn && s.Stack.Count == 0);
+    }
+}
