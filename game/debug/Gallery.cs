@@ -997,7 +997,7 @@ public static class DemoBoards
             Candidates = [guide, eidolon, swiftspear, drc, slickshot],
             PlayerCandidates = [new PlayerCandidateDto(bot, "Bot", 14), new PlayerCandidateDto(me, "You", 17)],
         });
-        // A cast the engine took back (CR 732.1): the same priority prompt again, with the reason.
+        // A cast the engine took back (CR 734.1): the same priority prompt again, with the reason.
         yield return ("42d-cast-taken-back", board, P(me, "PassPriorityCommand") with
         {
             LegalActions = new LegalActionsDto([], [hand[0].InstanceId], []),
