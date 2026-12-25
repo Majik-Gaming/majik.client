@@ -44,12 +44,12 @@ public sealed partial class StationCard
     public string Levels(int charge) =>
         string.Join(" · ", _symbols.Select(n => (charge >= n ? "✓" : "") + n + "+"));
 
-    /// <summary>The same in words: "Station: 2+ reached, 12+ not yet".</summary>
+    /// <summary>The same in words: "Station: 2+ reached, 12+ not reached yet".</summary>
     public string LevelsNote(int charge)
     {
         static string Said(IEnumerable<int> levels, string how) =>
-            levels.Any() ? $"{string.Join(", ", levels.Select(n => n + "+"))} {how}" : "";
-        var parts = new[] { Said(_symbols.Where(n => charge >= n), "reached"), Said(_symbols.Where(n => charge < n), "not yet") };
+            levels.Any() ? $"{string.Join(" and ", levels.Select(n => n + "+"))} {how}" : "";
+        var parts = new[] { Said(_symbols.Where(n => charge >= n), "reached"), Said(_symbols.Where(n => charge < n), "not reached yet") };
         return "Station: " + string.Join(", ", parts.Where(p => p.Length > 0));
     }
 

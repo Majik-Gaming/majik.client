@@ -1508,10 +1508,6 @@ public partial class CardNode : Control
             Place(_loyaltyBadge, new Vector2(half.X + 6 - plaqueWidth - Tokens.LoyaltyGap * k, half.Y + 8), new Vector2(1, 1), k);
         }
         Place(_counterBadge, new Vector2(0, -half.Y - 6), new Vector2(0.5f, 1), k);
-        // A station permanent's levels (CR 721.2a) sit inside its lower left, clear of the cards around it, and
-        // above the P/T plaque once it is a creature.
-        var foot = _ptBadge.Visible ? half.Y + 8 - _ptBadge.GetCombinedMinimumSize().Y * k - 1 : half.Y - 2;
-        Place(_levelsBadge, new Vector2(-half.X + 2, foot), new Vector2(0, 1), Mathf.Min(k, 1.3f));
         Place(_tagPill, new Vector2(0, half.Y + 14), new Vector2(0.5f, 0), k);
         // #52: a refused hand card's mark hangs over its top-left corner, on the strip that shows
         // when the next card covers it (its foot, where a tag goes, is under the window's edge).
@@ -1573,7 +1569,31 @@ public partial class CardNode : Control
             }
             Place(_tokenBadge, new Vector2(0, y), new Vector2(0.5f, 0.5f), scale);
         }
+        PlaceLevels(k, half, countScale);
         UpdateAbilityPanel(Mathf.Clamp(1f / _scale, 1f, 1.6f));
+    }
+
+    // A station permanent's levels (CR 721.2a) sit inside its lower left, clear of the cards around it and of
+    // the card's other marks: above the P/T plaque, a commander's crown and a token's label, and on a compact
+    // tile, which has no height for that, to the right of the crown and the pile count.
+    private void PlaceLevels(float k, Vector2 half, float countScale)
+    {
+        var x = -half.X + 2;
+        var foot = _ptBadge.Visible ? half.Y + 8 - _ptBadge.GetCombinedMinimumSize().Y * k - 1 : half.Y - 2;
+        // The crown's pivot is a quarter in from its left and a quarter up from its foot.
+        var crown = _commanderMark.Visible ? Tokens.CommanderMarkSize * Mathf.Min(k, 2.2f) * 0.75f : 0;
+        if (CompactTile)
+        {
+            if (_commanderMark.Visible) x += crown + 1;
+            if (_countPill.Visible) x = Mathf.Max(x, -half.X + 5 + _countPill.GetCombinedMinimumSize().X * countScale);
+        }
+        else
+        {
+            if (_commanderMark.Visible) foot = Mathf.Min(foot, half.Y - 3 - crown);
+            if (_tokenBadge.Visible)
+                foot = Mathf.Min(foot, half.Y * Tokens.TokenBadgeDrop - _tokenBadge.GetCombinedMinimumSize().Y * k / 2 - 1);
+        }
+        Place(_levelsBadge, new Vector2(x, foot), new Vector2(0, 1), Mathf.Min(k, 1.3f));
     }
 
     // Anchor a badge's pivot (a fraction of its size) at an on-screen offset from the card's

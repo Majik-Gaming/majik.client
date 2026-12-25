@@ -110,9 +110,9 @@ public sealed class StationTests
     [Fact]
     public void TheEnlargedCard_SaysInWordsWhichLevelsAreReached()
     {
-        CardFace.From(Ship(Frigate, charge: 2), Pool).StateNote.Should().Contain("Station: 2+ reached, 12+ not yet");
-        CardFace.From(Ship(Frigate, charge: 0), Pool).StateNote.Should().Contain("Station: 2+, 12+ not yet");
-        CardFace.From(Ship(Frigate, charge: 12), Pool).StateNote.Should().Contain("Station: 2+, 12+ reached");
+        CardFace.From(Ship(Frigate, charge: 2), Pool).StateNote.Should().Contain("Station: 2+ reached, 12+ not reached yet");
+        CardFace.From(Ship(Frigate, charge: 0), Pool).StateNote.Should().Contain("Station: 2+ and 12+ not reached yet");
+        CardFace.From(Ship(Frigate, charge: 12), Pool).StateNote.Should().Contain("Station: 2+ and 12+ reached");
     }
 
     [Fact]

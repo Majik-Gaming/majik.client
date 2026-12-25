@@ -61,9 +61,28 @@ public sealed class StationScenarios(ClientProcess client, ITestOutputHelper out
         app.Screen.Capture($"{position}-{size}-5-menu");
     }
 
-    private static void Station(ClientApp app, string creature)
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void TheLevels_SitClearOfACommandersCrownAndAPileCount(string size)
     {
-        app.Board.Card(StationPosition.Ship).Click();
+        using var app = Launch(new ScenarioOptions { Position = StationPosition.Marks, Seed = 1, Size = size, FullControl = true },
+            $"{StationPosition.Marks}-{size}");
+        app.Mulligan.Keep();
+        app.PassUntil(s => s.PromptKind == "Priority" && s.YourTurn && s.Stack.Count == 0 && IsMain(s.Phase));
+        app.Screen.Capture($"{StationPosition.Marks}-{size}-0-tiles");
+        app.Layout.ShouldBeClean();
+
+        // The commander as a creature (10 charge counters): a whole card, with the crown and the plaque.
+        foreach (var creature in new[] { StationPosition.Big, StationPosition.Middle, StationPosition.Small })
+            Station(app, creature, StationPosition.CommanderShip);
+        app.Screen.Capture($"{StationPosition.Marks}-{size}-1-creature");
+        app.Layout.ShouldBeClean();
+    }
+
+    private static void Station(ClientApp app, string creature, string ship = StationPosition.Ship)
+    {
+        app.Board.Card(ship).Click();
         app.WaitUntilIdle();
         if (app.State.PromptKind == "Choice")
         {

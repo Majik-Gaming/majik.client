@@ -138,7 +138,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 ## Station cards (CR 702.184, 721)
 
 - A station permanent has a levels badge inside its lower left ("✓2+ · 12+", a tick on each number
-  its charge counters have reached), above the P/T plaque once it is a creature. The charge count is
+  its charge counters have reached), above the P/T plaque once it is a creature
+  and above a commander's crown or a token's label (on a compact tile, beside the crown and the pile count). The charge count is
   the ordinary counter badge. The enlarged card drops the levels badge and says the same in words.
 - The numbers come from the printed "N+ |" lines (`Ui/Board/StationCard.cs`). What the permanent
   has and is comes from the engine, never from the count.
