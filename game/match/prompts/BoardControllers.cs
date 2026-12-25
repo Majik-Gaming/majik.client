@@ -147,6 +147,7 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
             }, minHeight: 48), r.Tag));
         sheet.AddButton("Cancel", V.Secondary, CloseHow);
         Screen.ModalLayer.AddChild(sheet);
+        if (Screen.LeftPress is { } point && rows.Any(r => r.SpendsOther)) sheet.KeepClearOfOpeningClick(point);
         sheet.EnsureFocus(0);
     }
 

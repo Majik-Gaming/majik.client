@@ -18,9 +18,10 @@ public static class OneClickPosition
         Prospector = "Skirk Prospector", OtherGoblin = "Raging Goblin";
 
     public const string OneVictim = "one-click-cast", TwoVictims = "one-click-cast-two", Alternative = "one-click-alternative";
-    public const string Dispute = "Deadly Dispute", Ordinary = "Walking Corpse", Blast = "Fireblast";
+    public const string Flashback = "one-click-flashback";
+    public const string Dispute = "Deadly Dispute", Ordinary = "Walking Corpse", Blast = "Fireblast", Dart = "Lava Dart";
 
-    public static bool Is(string? position) => position is Ship or Goblins or OneVictim or TwoVictims or Alternative;
+    public static bool Is(string? position) => position is Ship or Goblins or OneVictim or TwoVictims or Alternative or Flashback;
 
     public static (LocalGameSession Session, LocalGameOptions Options) Start(string position, int seed)
     {
@@ -35,6 +36,7 @@ public static class OneClickPosition
                 .. position == TwoVictims ? new[] { (OtherGoblin, ZoneType.Battlefield) } : [],
             ],
             Alternative => [(Blast, ZoneType.Hand), ("Mountain", ZoneType.Battlefield), ("Mountain", ZoneType.Battlefield)],
+            Flashback => [(Dart, ZoneType.Graveyard), ("Mountain", ZoneType.Battlefield)],
             _ =>
             [
                 (Frigate, ZoneType.Battlefield), (Vehicle, ZoneType.Battlefield), (Altar, ZoneType.Battlefield),

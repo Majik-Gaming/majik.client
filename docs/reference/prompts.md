@@ -43,8 +43,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `CastableFrom`): `Ui.Interaction.CastChoice` reads them. One way casts at once with its id
   (`Intents.Cast(id, optionId)`) unless `CastOptionDto.SpendsOtherPermanents` is true. Then the
   sheet asks "Pay this cost?" even with automatic mana payment on. Its row shows the engine's
-  cost and a lone visible sacrifice. Only choosing the row starts casting. Cancel, Escape or
-  clicking outside closes the sheet. Several ways open a "How do you cast it?" sheet with the
+  cost and a lone visible sacrifice. Only choosing the row starts casting. The sheet stays clear
+  of the opening click, even on a raised graveyard card. A second click there, Cancel, Escape or
+  a click outside closes the sheet. Several ways open a "How do you cast it?" sheet with the
   engine's labels in its order (`CastChoice.RowText` adds the cost when the label has none, and the
   true total, engine #3833, beside a label naming a different printed cost: "... {R}  (total {1}{R})";
   rows tagged `cast:<option id>`; Cancel / Esc closes it). Cards castable from your graveyard or

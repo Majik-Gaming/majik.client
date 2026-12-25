@@ -1035,7 +1035,7 @@ public static class DemoBoards
         yield return ("42f-flashback-from-graveyard", State(myHand: hand.Skip(1).Take(2), myGrave: flashbackGrave), P(me, "PassPriorityCommand") with
         {
             LegalActions = new LegalActionsDto([], [dart.InstanceId], [],
-                [new CastOptionDto("flashback", dart.InstanceId, "Graveyard", "Flashback", "{0}", "Flashback — Sacrifice a Mountain")]),
+                [new CastOptionDto("flashback", dart.InstanceId, "Graveyard", "Flashback", "{0}", "Flashback — Sacrifice a Mountain", SpendsOtherPermanents: true)]),
         });
         // The flashback cast at its target: Lava Dart is on the stack (from the graveyard); Esc takes it back.
         var dartCast = new StackObjectDto(Guid.NewGuid(), "Spell", me, "Lava Dart") { Targets = [], IsBeingCast = true, SourceCardId = dart.InstanceId };
