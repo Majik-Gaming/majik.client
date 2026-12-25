@@ -10,13 +10,14 @@ namespace Majik.Client.Ui.Interaction;
 /// <summary>One thing the priority prompt lets you do with a card: play it as a land, cast it one
 /// way (CR 601.2b), or activate one of its abilities (CR 602; from the hand or a graveyard too,
 /// engine #3716: cycling, channel). <see cref="Tag"/> names the row for the UI driver
-/// (<c>land</c>, <c>cast:&lt;option id&gt;</c>, <c>ability:&lt;ability id&gt;</c>).</summary>
-public sealed record CardAction(string Text, string Tag, GameCommand Command);
+/// (<c>land</c>, <c>cast:&lt;option id&gt;</c>, <c>ability:&lt;ability id&gt;</c>).
+/// <see cref="SpendsOther"/>: an ability whose cost can take a permanent (ninjutsu, CR 702.49a).</summary>
+public sealed record CardAction(string Text, string Tag, GameCommand Command, bool SpendsOther = false);
 
 /// <summary>
 /// What clicking a card in your hand or graveyard offers, read only from the priority prompt's
 /// lists: the land it may be played as, each listed cast option, and each listed ability of that
-/// card. One action happens at once; several open the "How do you cast it?" sheet with the rows in
+/// card. One action happens at once, unless it is an ability whose cost takes a permanent; that one, and several, open the "How do you cast it?" sheet with the rows in
 /// this order. Not rules logic: the engine listed every row (Majik-Gaming-LLC/majik#3740: an
 /// <c>ActivateAbilityCommand</c> in the expected kinds with no ability listed offers nothing).
 /// </summary>
@@ -40,8 +41,17 @@ public static class CardActions
         }
         var abilities = prompt.AbilitiesOf(id).Where(a => a.Kind != "Mana").ToList();
         foreach (var a in abilities)
-            rows.Add(new CardAction(AbilityText.For(card, a, oracleText, zone, abilities), $"ability:{a.AbilityId}|", Intents.Activate(a)));
+            rows.Add(new CardAction(AbilityText.For(card, a, oracleText, zone, abilities), $"ability:{a.AbilityId}|", Intents.Activate(a),
+                // An ability the snapshot does not name has an unknown cost, so it is asked first.
+                card.Abilities.FirstOrDefault(d => d.Id == a.AbilityId)?.SpendsOtherPermanents ?? true));
         return rows;
+    }
+
+    /// <summary>The click happens at once, no sheet: one thing to do, and it spends no permanent.</summary>
+    public static bool ActsAtOnce(IReadOnlyList<CardAction> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return rows.Count == 1 && !rows[0].SpendsOther;
     }
 
     /// <summary>The sheet's heading and question: casting only, or anything else too.</summary>

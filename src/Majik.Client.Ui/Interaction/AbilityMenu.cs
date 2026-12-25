@@ -25,9 +25,11 @@ namespace Majik.Client.Ui.Interaction;
 /// ability. Its <paramref name="Cost"/> is the engine's price in braces; <c>Tag</c> is <c>turnup:&lt;option id&gt;</c>.</param>
 /// <param name="AddsNoMana">A mana row whose permanent makes no mana now (CR 106.5): clicking the permanent
 /// never takes it at once.</param>
+/// <param name="SpendsOther">Its cost can take a permanent other than this one, as the engine says
+/// (<see cref="AbilityDto.SpendsOtherPermanents"/>): clicking the permanent never takes it at once.</param>
 public sealed record AbilityMenuRow(string Cost, string Text, string? From, bool Enabled, string? Reason, string Tag,
     GameCommand? Command, int? Key = null, bool IsLoyalty = false, bool IsMana = false, bool Added = false, string? AddedBy = null,
-    bool IsTurnUp = false, bool AddsNoMana = false)
+    bool IsTurnUp = false, bool AddsNoMana = false, bool SpendsOther = false)
 {
     /// <summary>The row's added-ness as the shared line (#267): "+ ... from Agatha's Soul Cauldron"; null for a native row.</summary>
     public AddedLine? AddedNote => Added ? new AddedLine("Added", AddedBy) : null;
@@ -65,6 +67,9 @@ public static partial class AbilityMenu
         // with several mana abilities may have one that adds no mana beside one that does (CR 106.5),
         // so its lone row says which: the colour, or "0" for none.
         var several = card.Abilities.Count(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)) > 1;
+        // A mana row names no ability (its id is empty), so any mana ability that spends another
+        // permanent makes the row ask first.
+        var manaSpendsOther = card.Abilities.Any(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal) && a.SpendsOtherPermanents);
         foreach (var mana in offered.Where(a => a.Kind == "Mana"))
         {
             if (colours.Length > 1)
@@ -77,6 +82,7 @@ public static partial class AbilityMenu
             else
                 rows.Add(ManaRow(mana, NoMana, several ? "0" : "") with { AddsNoMana = true });
         }
+        if (manaSpendsOther) rows = rows.Select(r => r with { SpendsOther = true }).ToList();
 
         // Turning a face-down permanent face up (CR 116.2b, 708.7): its own row, its price from the engine.
         foreach (var option in prompt.TurnUpOf(card.InstanceId))
@@ -98,13 +104,18 @@ public static partial class AbilityMenu
             listed.Add(id);
             var (cost, text) = Describe(card, dto, oracleText, ownActivated, on, offered);
             rows.Add(Row(dto.Kind == "Loyalty", cost, text, dto.GrantedFromCardName, on, off, id) with
-                { Added = dto.Added, AddedBy = dto.Added ? dto.AddedByCardName : null });
+                {
+                    Added = dto.Added,
+                    AddedBy = dto.Added ? dto.AddedByCardName : null,
+                    SpendsOther = dto.SpendsOtherPermanents,
+                });
         }
         // An offered ability the snapshot does not name (it should): still a row, labelled from the printed text.
         foreach (var on in offered.Where(a => a.Kind != "Mana" && !listed.Contains(a.AbilityId)))
         {
             var (cost, text) = Split(AbilityText.For(card, on, oracleText, "Battlefield", offered));
-            rows.Add(Row(on.Kind == "Loyalty", cost, text, null, on, null, on.AbilityId));
+            // Its cost is unknown, so it is asked first.
+            rows.Add(Row(on.Kind == "Loyalty", cost, text, null, on, null, on.AbilityId) with { SpendsOther = true });
         }
         return Number(TellApart(rows));
     }
@@ -123,14 +134,15 @@ public static partial class AbilityMenu
     /// mana row (tapping a land for mana stays one click), or one enabled row that is its only row.
     /// A permanent with any other activated ability, offered or greyed, opens the menu so you see
     /// every ability and why a greyed one can't be used (#135). A row that adds no mana is never
-    /// taken at once: one click would tap the permanent for nothing (#344).</summary>
+    /// taken at once: one click would tap the permanent for nothing (#344). Nor is one whose cost can
+    /// take another permanent (station, crew, "sacrifice a creature"): one click never spends it.</summary>
     public static bool ActsAtOnce(IReadOnlyList<AbilityMenuRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         // Turning a permanent up spends mana: the menu shows the price first, never a click that pays at once.
         if (rows.Any(r => r.IsTurnUp)) return false;
         var enabled = rows.Where(r => r.Enabled).ToList();
-        return enabled.Count == 1 && !enabled[0].AddsNoMana && (rows.Count == 1 || rows.All(r => r.IsMana));
+        return enabled.Count == 1 && !enabled[0].AddsNoMana && !enabled[0].SpendsOther && (rows.Count == 1 || rows.All(r => r.IsMana));
     }
 
     /// <summary>The click opens the menu: there are rows and they do not act at once (greyed rows
