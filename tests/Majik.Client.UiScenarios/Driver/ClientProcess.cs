@@ -171,11 +171,12 @@ public sealed class ClientProcess : IDisposable
     }
 
     /// <summary>Ask the client to quit (it writes what it has yet to save), kill it if it has not
-    /// in 5 s, and return when the process is gone and holds no file. The next scenario starts a
+    /// in 5 s. False when the process is still there 30 s after the kill. The next scenario starts a
     /// fresh one.</summary>
-    public void Stop()
+    public bool Stop()
     {
-        if (_process == null) return;
+        if (_process == null) return true;
+        var gone = true;
         try
         {
             if (!_process.HasExited && _writer != null)
@@ -188,7 +189,7 @@ public sealed class ClientProcess : IDisposable
         try
         {
             if (!_process.HasExited) _process.Kill(entireProcessTree: true);
-            _process.WaitForExit(30_000); // a kill returns before the process has ended
+            gone = _process.WaitForExit(30_000); // a kill returns before the process has ended
         }
         catch (InvalidOperationException) { /* exited meanwhile */ }
         _tcp?.Dispose();
@@ -199,6 +200,7 @@ public sealed class ClientProcess : IDisposable
         _writer = null;
         Size = null;
         Headless = false;
+        return gone;
     }
 
     public void Dispose() => Stop();

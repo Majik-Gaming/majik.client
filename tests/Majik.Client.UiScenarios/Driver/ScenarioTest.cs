@@ -35,7 +35,8 @@ public abstract class ScenarioTest(ClientProcess client, ITestOutputHelper outpu
     /// <summary><see cref="DeleteFolders"/>, for a fixture a test makes.</summary>
     internal static void Delete(ClientProcess client, params string[] folders)
     {
-        client.Stop();
+        if (!client.Stop())
+            throw new TimeoutException($"the client did not end within 30 s of being killed, so nothing is deleted under it: {string.Join(", ", folders.Select(Path.GetFileName))}");
         foreach (var folder in folders) Directory.Delete(folder, recursive: true);
     }
 
