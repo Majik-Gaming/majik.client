@@ -34,9 +34,8 @@ public sealed class StationScenarios(ClientProcess client, ITestOutputHelper out
         app.Board.Card(StationPosition.Ship).Hover();
         app.Screen.Capture($"{position}-{size}-0-enlarged");
 
-        // Picked by clicking the ship, cancelled, nothing tapped.
-        app.Board.Card(StationPosition.Ship).Click();
-        app.WaitUntilIdle();
+        // The ship's row chosen, the pick cancelled, nothing tapped.
+        ChooseStation(app, StationPosition.Ship);
         app.Screen.Capture($"{position}-{size}-1-pick");
         app.Layout.ShouldBeClean();
         app.Modal.Row("cancel-cast").Click();
@@ -80,10 +79,18 @@ public sealed class StationScenarios(ClientProcess client, ITestOutputHelper out
         app.Layout.ShouldBeClean();
     }
 
-    private static void Station(ClientApp app, string creature, string ship = StationPosition.Ship)
+    // The first click opens the menu (its cost taps another creature); the key picks its one row.
+    private static void ChooseStation(ClientApp app, string ship)
     {
         app.Board.Card(ship).Click();
         app.WaitUntilIdle();
+        app.Keyboard.Press("1");
+        app.WaitUntilIdle();
+    }
+
+    private static void Station(ClientApp app, string creature, string ship = StationPosition.Ship)
+    {
+        ChooseStation(app, ship);
         if (app.State.PromptKind == "Choice")
         {
             app.Modal.Card(creature).Click();

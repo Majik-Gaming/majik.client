@@ -106,7 +106,7 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
     public override string PileVerb(Guid ownerId, string zone) => OnlyCasts(zone) ? "cast" : "use";
 
     /// <summary>Cast or use a card from your hand, graveyard or exile (CR 601.2b, 602): at once when
-    /// the prompt lists one thing to do with it, else a sheet of the engine's labels (cast normally,
+    /// the prompt lists one thing to do with it that spends no permanent, else a sheet of the engine's labels (cast normally,
     /// a pitch cost, flashback, play it as a land, cycle it).</summary>
     public void Cast(Guid cardInstanceId) => Act(cardInstanceId);
 
@@ -119,8 +119,8 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
         var zone = View.You.Graveyard.Contains(card) ? "Graveyard" : View.You.Exile.Contains(card) ? "Exile"
             : View.You.Command.Contains(card) ? CommanderReadout.Zone : "Hand";
         var rows = CardActions.For(prompt, card, Vm.Cards.Printed(card.Name)?.OracleText, zone);
-        if (rows.Count == 1) Submit(rows[0].Command);
-        else if (rows.Count > 1) AskHow(card.Name, rows);
+        if (CardActions.ActsAtOnce(rows)) Submit(rows[0].Command);
+        else if (rows.Count > 0) AskHow(card.Name, rows);
     }
 
     // Several things to do: a small sheet (the engine's labels, in its order) over the board, the

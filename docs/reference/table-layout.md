@@ -146,6 +146,6 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - Off the battlefield there is no power or toughness (CR 721.2c), so no plaque; a text frame writes
   the printed box on its symbol's line ("12+ | 3/5 · Flying, lifelink").
 - Ability menu: "Tap another creature" / "Station: put charge counters equal to its power". A
-  Spacecraft whose only ability is station is stationed by one click, like any single ability; the
-  creature pick has Cancel. An ability under a symbol reads with the engine's own words.
+  Spacecraft whose only ability is station opens the menu too, as its cost taps another creature
+  (`reference/prompts.md`); the creature pick has Cancel. An ability under a symbol reads with the engine's own words.
 - `StationPosition` (`station`, `station-table`) is the scripted start; `StationScenarios` plays it.

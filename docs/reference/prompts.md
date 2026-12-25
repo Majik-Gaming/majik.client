@@ -55,7 +55,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - Card actions (engine #3716, `Ui.Interaction.CardActions`): clicking a card in your hand or a pile lists
   what the priority prompt offers for it, in this order: play it as a land (`land`), each cast option
   (`cast:<id>`), each listed non-mana ability (`ability:<id>|`; cycling, channel, graveyard abilities). One
-  row acts at once; several open the sheet ("How do you cast it?" when every row is a cast, else "What do
+  row acts at once (unless it spends a permanent, above); several open the sheet ("How do you cast it?" when every row is a cast, else "What do
   you do with it?"). Only listed abilities count (engine #3740: `ExpectedKinds` may name
   `ActivateAbilityCommand` with nothing listed). A browsed pile's hint says "use" instead of "cast" when its
   cards have abilities. Ability rows are labelled by `AbilityText` from the printed text for the card's
@@ -72,6 +72,14 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   Majik-Gaming/majik#4362; "Can't activate now" when it gives none; an older engine with no list shows only
   offered rows). Identical rows get "(copy N)". One offered row and nothing greyed, or a single mana row,
   acts on the click (`AbilityMenu.ActsAtOnce`); greyed rows alone still open the menu.
+  One click never spends another permanent: a row whose ability's cost can take one
+  (`AbilityDto.SpendsOtherPermanents`: station, crew, saddle, "Sacrifice a creature: Add ...") opens the
+  menu even when it is the only row. A mana row names no ability, so any such mana ability of the permanent
+  counts; an offered ability the snapshot does not name counts too. The client never reads cost text to
+  decide this. Such a mana row shows its cost ("Sacrifice a Goblin") from the printed "cost: Add" line, when
+  there is exactly one and no effect added a mana ability; else "Uses another permanent". A hand or pile card's lone ability that does the same (ninjutsu, CR 702.49a) opens the sheet
+  instead (`CardActions.ActsAtOnce`). Choosing payment sources needs no rule: a click only chooses them,
+  and the payment button spends.
   A permanent offered a mana ability with no produced colour (a set that is empty now, CR 106.5) has
   the row "Tap for no mana" and never acts on the click (#344). A lone mana row of a permanent with
   several mana abilities names its ability in the command (the colour, or "0" for none), else sends "".

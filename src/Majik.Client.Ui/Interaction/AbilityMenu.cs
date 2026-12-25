@@ -10,7 +10,8 @@ namespace Majik.Client.Ui.Interaction;
 /// <summary>One row of a permanent's ability menu (#114).</summary>
 /// <param name="Cost">The cost column: mana and tap symbols in braces ("{1}, {T}, Sacrifice this
 /// artifact"), a signed loyalty cost ("+1", "−2") when <paramref name="IsLoyalty"/>, other costs in
-/// short words ("Remove a +1/+1 counter"); empty for a mana row.</param>
+/// short words ("Remove a +1/+1 counter"); empty for a mana row, unless it takes another permanent
+/// ("Sacrifice a creature").</param>
 /// <param name="Text">What the ability does: its own text, whole (never "Activate &lt;card&gt;").</param>
 /// <param name="From">The card a lent ability came from ("Walking Ballista", CR 613.1f), else null.</param>
 /// <param name="Enabled">The engine offers it now; a greyed row can't be clicked.</param>
@@ -25,9 +26,11 @@ namespace Majik.Client.Ui.Interaction;
 /// ability. Its <paramref name="Cost"/> is the engine's price in braces; <c>Tag</c> is <c>turnup:&lt;option id&gt;</c>.</param>
 /// <param name="AddsNoMana">A mana row whose permanent makes no mana now (CR 106.5): clicking the permanent
 /// never takes it at once.</param>
+/// <param name="SpendsOther">Its cost can take a permanent other than this one, as the engine says
+/// (<see cref="AbilityDto.SpendsOtherPermanents"/>): clicking the permanent never takes it at once.</param>
 public sealed record AbilityMenuRow(string Cost, string Text, string? From, bool Enabled, string? Reason, string Tag,
     GameCommand? Command, int? Key = null, bool IsLoyalty = false, bool IsMana = false, bool Added = false, string? AddedBy = null,
-    bool IsTurnUp = false, bool AddsNoMana = false)
+    bool IsTurnUp = false, bool AddsNoMana = false, bool SpendsOther = false)
 {
     /// <summary>The row's added-ness as the shared line (#267): "+ ... from Agatha's Soul Cauldron"; null for a native row.</summary>
     public AddedLine? AddedNote => Added ? new AddedLine("Added", AddedBy) : null;
@@ -48,6 +51,10 @@ public static partial class AbilityMenu
     /// <summary>The reason shown when the engine gives none.</summary>
     public const string CantNow = "Can't activate now";
 
+    /// <summary>The cost column of a mana row whose cost takes another permanent, when its printed words
+    /// can't be told.</summary>
+    public const string SpendsOtherMana = "Uses another permanent";
+
     /// <summary>The mana row of a permanent that makes no mana now (#344, CR 106.5, 605.2).</summary>
     public const string NoMana = "Tap for no mana";
 
@@ -64,7 +71,11 @@ public static partial class AbilityMenu
         // The command names an ability by what it makes, "" only when that is not needed. A permanent
         // with several mana abilities may have one that adds no mana beside one that does (CR 106.5),
         // so its lone row says which: the colour, or "0" for none.
-        var several = card.Abilities.Count(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)) > 1;
+        var manaAbilities = card.Abilities.Where(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)).ToList();
+        var several = manaAbilities.Count > 1;
+        // A mana row names no ability (its id is empty), so any mana ability that spends another
+        // permanent makes the row ask first.
+        var manaSpendsOther = manaAbilities.Any(a => a.SpendsOtherPermanents);
         foreach (var mana in offered.Where(a => a.Kind == "Mana"))
         {
             if (colours.Length > 1)
@@ -76,6 +87,12 @@ public static partial class AbilityMenu
                 rows.Add(ManaRow(mana, $"Add {{{colours}}}", several ? colours : ""));
             else
                 rows.Add(ManaRow(mana, NoMana, several ? "0" : "") with { AddsNoMana = true });
+        }
+        // Such a row says what goes before you choose it.
+        if (manaSpendsOther)
+        {
+            var cost = ManaCostWords(card, manaAbilities, oracleText);
+            rows = rows.Select(r => r with { SpendsOther = true, Cost = cost }).ToList();
         }
 
         // Turning a face-down permanent face up (CR 116.2b, 708.7): its own row, its price from the engine.
@@ -98,13 +115,18 @@ public static partial class AbilityMenu
             listed.Add(id);
             var (cost, text) = Describe(card, dto, oracleText, ownActivated, on, offered);
             rows.Add(Row(dto.Kind == "Loyalty", cost, text, dto.GrantedFromCardName, on, off, id) with
-                { Added = dto.Added, AddedBy = dto.Added ? dto.AddedByCardName : null });
+                {
+                    Added = dto.Added,
+                    AddedBy = dto.Added ? dto.AddedByCardName : null,
+                    SpendsOther = dto.SpendsOtherPermanents,
+                });
         }
         // An offered ability the snapshot does not name (it should): still a row, labelled from the printed text.
         foreach (var on in offered.Where(a => a.Kind != "Mana" && !listed.Contains(a.AbilityId)))
         {
             var (cost, text) = Split(AbilityText.For(card, on, oracleText, "Battlefield", offered));
-            rows.Add(Row(on.Kind == "Loyalty", cost, text, null, on, null, on.AbilityId));
+            // Its cost is unknown, so it is asked first.
+            rows.Add(Row(on.Kind == "Loyalty", cost, text, null, on, null, on.AbilityId) with { SpendsOther = true });
         }
         return Number(TellApart(rows));
     }
@@ -123,14 +145,15 @@ public static partial class AbilityMenu
     /// mana row (tapping a land for mana stays one click), or one enabled row that is its only row.
     /// A permanent with any other activated ability, offered or greyed, opens the menu so you see
     /// every ability and why a greyed one can't be used (#135). A row that adds no mana is never
-    /// taken at once: one click would tap the permanent for nothing (#344).</summary>
+    /// taken at once: one click would tap the permanent for nothing (#344). Nor is one whose cost can
+    /// take another permanent (station, crew, "sacrifice a creature"): one click never spends it.</summary>
     public static bool ActsAtOnce(IReadOnlyList<AbilityMenuRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         // Turning a permanent up spends mana: the menu shows the price first, never a click that pays at once.
         if (rows.Any(r => r.IsTurnUp)) return false;
         var enabled = rows.Where(r => r.Enabled).ToList();
-        return enabled.Count == 1 && !enabled[0].AddsNoMana && (rows.Count == 1 || rows.All(r => r.IsMana));
+        return enabled.Count == 1 && !enabled[0].AddsNoMana && !enabled[0].SpendsOther && (rows.Count == 1 || rows.All(r => r.IsMana));
     }
 
     /// <summary>The click opens the menu: there are rows and they do not act at once (greyed rows
@@ -244,6 +267,19 @@ public static partial class AbilityMenu
             lines.Add(Split(raw));
         }
         return lines;
+    }
+
+    /// <summary>The cost of a mana row that spends another permanent (<see cref="SpendsOtherMana"/> when
+    /// it can't be told): the printed one, when the permanent has one printed "cost: Add" line and no effect
+    /// added a mana ability (CR 605.1a). Display only: whether to ask is the engine's field.</summary>
+    private static string ManaCostWords(CardView card, IReadOnlyList<AbilityDto> manaAbilities, string? oracleText)
+    {
+        if (manaAbilities.Any(a => a.Added || a.GrantedFromCardName != null)) return SpendsOtherMana;
+        var printed = (oracleText ?? "").Split('\n')
+            .Select(l => Split(Reminder().Replace(l, "").Trim()))
+            .Where(l => l.Cost.Length > 0 && l.Text.StartsWith("Add ", StringComparison.Ordinal))
+            .ToList();
+        return printed.Count == 1 ? ShortCost(printed[0].Cost, card.Name) : SpendsOtherMana;
     }
 
     // Two rows that read the same (two copies of one lent ability) get a number on their source line.
