@@ -209,7 +209,7 @@ public class PromptClassifierTests
     [Fact]
     public void Notice_IsCarriedOnAnyPrompt()
     {
-        // CR 732.1: why the player's last cast was reversed, shown once on their next prompt.
+        // CR 734.1: why the player's last cast was reversed, shown once on their next prompt.
         var raw = Prompt(nameof(PassPriorityCommand)) with { Notice = "Lightning Bolt has no legal target." };
         PromptClassifier.Classify(raw).Notice.Should().Be("Lightning Bolt has no legal target.");
         PromptClassifier.Classify(Prompt(nameof(PassPriorityCommand))).Notice.Should().BeNull();

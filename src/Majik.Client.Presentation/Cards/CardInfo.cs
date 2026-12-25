@@ -43,7 +43,7 @@ public interface ICardInfoService
     CardInfo? Get(string cardName);
 
     /// <summary>One face of a multi-face card by the face's own name: a split card's half
-    /// ("Tear" of "Wear // Tear", CR 709), an adventure ("Petty Theft", CR 715), a double-faced
+    /// ("Tear" of "Wear // Tear", CR 709), an adventure ("Petty Theft", CR 716), a double-faced
     /// card's back ("Insectile Aberration", CR 712), with that face's cost, type line and rules
     /// text only; null when no card has a face of that name.</summary>
     CardInfo? GetFace(string faceName) => null;
@@ -54,7 +54,7 @@ public interface ICardInfoService
 public static class CardLookup
 {
     /// <summary>What a card object named <paramref name="name"/> prints. A double-faced card has
-    /// only the characteristics of the face that is up (CR 712.8a, 712.8e), so either face's name
+    /// only the characteristics of the face that is up (CR 712.6c, 712.6d), so either face's name
     /// gives that face; a split or adventure card is printed on one side and stays whole.</summary>
     public static CardInfo? Printed(this ICardInfoService cards, string name)
     {
@@ -64,7 +64,7 @@ public static class CardLookup
     }
 
     /// <summary>What a spell named <paramref name="name"/> prints: the face it was cast as, also
-    /// of a split or adventure card (CR 709.3, 715.3).</summary>
+    /// of a split or adventure card (CR 709.3, 716.3).</summary>
     public static CardInfo? PrintedSpell(this ICardInfoService cards, string name)
     {
         var card = cards.Get(name);

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Majik.Client.Ui.Tests;
 
-/// <summary>Station cards (CR 702.184, 721): the Station row, the rows under a symbol, the levels of a
+/// <summary>Station cards (CR 702.184, 722): the Station row, the rows under a symbol, the levels of a
 /// permanent's charge counters and the box beside the creature symbol. Printed text is the pool's.</summary>
 public sealed class StationTests
 {

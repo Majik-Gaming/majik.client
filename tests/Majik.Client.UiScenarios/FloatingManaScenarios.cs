@@ -121,7 +121,7 @@ public sealed class FloatingManaScenarios(ClientProcess client, ITestOutputHelpe
         ShouldHaveCast(app, red: 1, green: 0);
     }
 
-    // S4: Esc takes the cast back; the mana stays floating (CR 732.1).
+    // S4: Esc takes the cast back; the mana stays floating (CR 734.1).
     [UiScenarioFact]
     public void Escape_ReturnsTheCard_AndKeepsTheMana()
     {

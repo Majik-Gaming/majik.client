@@ -184,7 +184,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
 
     private static CardFace Named(string name, CardInfo? info, int? power, int? toughness)
     {
-        // A station card's printed box is no power or toughness of its own (CR 721.2c).
+        // A station card's printed box is no power or toughness of its own (CR 722.2c).
         var station = StationCard.Of(info?.OracleText);
         var pt = power is int p && toughness is int t ? $"{p}/{t}" : station == null ? Printed(info) : null;
         var rules = station?.WithBox(Printed(info)) ?? info?.OracleText ?? "";

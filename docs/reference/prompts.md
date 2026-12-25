@@ -37,7 +37,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - Casting prompts (CR 601.2): when the engine lists `CancelCastCommand` (`PromptModel.CanCancelCast`:
   targets, modes, X, a cost choice, payment) the board shows "Cancel" in the cluster and a
   modal adds a "Cancel cast" button; Esc cancels (at targets Esc first clears a pick). A cast the
-  engine reverses comes back as the same priority prompt with `PromptDto.Notice` (CR 732.1),
+  engine reverses comes back as the same priority prompt with `PromptDto.Notice` (CR 734.1),
   shown once where a refusal shows ("Taken back: ...", `RejectionText.Notice`).
 - Cast options (CR 601.2b, `LegalActionsDto.CastOptions`, `PriorityPrompt.OptionsFor` /
   `CastableFrom`): `Ui.Interaction.CastChoice` reads them; one way casts at once with its id

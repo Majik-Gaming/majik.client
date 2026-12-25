@@ -181,7 +181,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             Fold(type, p, _entries.Count - 1);
             return;
         }
-        // A cancelled cast (CR 601.2 / 732): the card went to the stack, and comes back with no
+        // A cancelled cast (CR 601.2 / 734): the card went to the stack, and comes back with no
         // SpellCast in between. Nothing happened; the lines of that attempt become minor.
         if (type == "CardMovedEvent" && Str(p, "from") == "Stack" && Str(p, "to") is "Hand" or "Command"
             && TakeOpenCast(p, out var started))

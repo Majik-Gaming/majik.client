@@ -559,7 +559,7 @@ public class SimplePromptAnswererTests
         ]);
         var active = new SimplePromptAnswerer(AnswerPolicy.Active);
         var state = State();
-        // Each cast is taken back by the engine (CR 732.1: the prompt comes back with a notice).
+        // Each cast is taken back by the engine (CR 734.1: the prompt comes back with a notice).
         var takenBack = Priority(legal) with { Notice = "Taken back" };
         active.Answer(Priority(legal), state).Should().Be(new CastSpellCommand(force, [], null, null, "force:normal") { PlayerId = Me });
         active.Answer(takenBack, state).Should().Be(new CastSpellCommand(force, [], null, null, "force:pitch") { PlayerId = Me });

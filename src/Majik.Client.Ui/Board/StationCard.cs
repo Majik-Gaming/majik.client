@@ -3,10 +3,10 @@ using System.Text.RegularExpressions;
 namespace Majik.Client.Ui.Board;
 
 /// <summary>
-/// What a station card (CR 721) prints, for display: the numbers of its station symbols ("2+ | ...") and the one its
+/// What a station card (CR 722) prints, for display: the numbers of its station symbols ("2+ | ...") and the one its
 /// power and toughness box is beside, the one its reminder names ("artifact creature at 12+") or else its only one.
 /// What a permanent with those charge counters has and is comes from the engine; this only says which levels its
-/// count has reached (CR 721.2a) and where the printed box belongs.
+/// count has reached (CR 722.2a) and where the printed box belongs.
 /// </summary>
 public sealed partial class StationCard
 {
@@ -54,7 +54,7 @@ public sealed partial class StationCard
     }
 
     /// <summary>The printed text with the box (<paramref name="box"/>, "3/5") at the head of its symbol's line: off
-    /// the battlefield the card has no power or toughness (CR 721.2c), and a text frame has no other place for it.</summary>
+    /// the battlefield the card has no power or toughness (CR 722.2c), and a text frame has no other place for it.</summary>
     public string WithBox(string? box) =>
         box == null || _creatureAt is not { } at ? _text
             : Regex.Replace(_text, $@"(?m)^{at}\+ \| ", m => $"{m.Value}{box} · ");

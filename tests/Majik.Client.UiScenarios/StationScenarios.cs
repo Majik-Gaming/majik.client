@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Majik.Client.UiScenarios;
 
-/// <summary>Station (CR 702.184, 721) by clicks in real games, at two seats and at a table of four: the creature is
+/// <summary>Station (CR 702.184, 722) by clicks in real games, at two seats and at a table of four: the creature is
 /// picked and the pick cancelled on the board, the levels and the charge count follow, and the ship shows power and
 /// toughness once it is a creature.</summary>
 public sealed class StationScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)

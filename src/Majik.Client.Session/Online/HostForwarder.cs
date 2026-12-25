@@ -190,7 +190,7 @@ internal sealed class HostForwarder : IOnlineStatus, IAsyncDisposable
         }
     }
 
-    // A prompt's notice can be an exception's message (engine CR 732.1 reversals).
+    // A prompt's notice can be an exception's message (engine CR 734.1 reversals).
     private SessionMessage ForGuest(SessionMessage message)
     {
         if (message is not PromptMessage { Prompt.Notice: { } notice } p) return message;

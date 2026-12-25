@@ -135,7 +135,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   layout audit reads contrast over the arena from the rendered frame (the median of a ring just
   outside each text rect) instead of a table gradient; other screens keep `TableBackground`.
 
-## Station cards (CR 702.184, 721)
+## Station cards (CR 702.184, 722)
 
 - A station permanent has a levels badge inside its lower left ("✓2+ · 12+", a tick on each number
   its charge counters have reached), above the P/T plaque once it is a creature
@@ -143,7 +143,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   the ordinary counter badge. The enlarged card drops the levels badge and says the same in words.
 - The numbers come from the printed "N+ |" lines (`Ui/Board/StationCard.cs`). What the permanent
   has and is comes from the engine, never from the count.
-- Off the battlefield there is no power or toughness (CR 721.2c), so no plaque; a text frame writes
+- Off the battlefield there is no power or toughness (CR 722.2c), so no plaque; a text frame writes
   the printed box on its symbol's line ("12+ | 3/5 · Flying, lifelink").
 - Ability menu: "Tap another creature" / "Station: put charge counters equal to its power". A
   Spacecraft whose only ability is station opens the menu too, as its cost taps another creature

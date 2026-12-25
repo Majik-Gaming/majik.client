@@ -25,7 +25,7 @@ public abstract record PromptModel(PromptDto Raw)
     /// step (targets, modes, X, a cost choice, payment): the card returns to hand.</summary>
     public bool CanCancelCast => Raw.ExpectedKinds?.Contains("CancelCastCommand") == true;
 
-    /// <summary>CR 732.1: why the player's last action was reversed (e.g. a cast that found no legal
+    /// <summary>CR 734.1: why the player's last action was reversed (e.g. a cast that found no legal
     /// target), sent once on their next prompt. Null when there is nothing to tell.</summary>
     public string? Notice => Raw.Notice;
 }
