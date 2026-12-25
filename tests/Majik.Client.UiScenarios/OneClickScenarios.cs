@@ -52,6 +52,20 @@ public sealed class OneClickScenarios(ClientProcess client, ITestOutputHelper ou
         app.Layout.ShouldBeClean();
     }
 
+    // The second click of a double click lands on the card, beside the menu: it closes the menu and picks nothing.
+    [UiScenarioFact]
+    public void ADoubleClick_ChoosesNothing()
+    {
+        using var app = Start(OneClickPosition.Ship, "1280x720", "one-click-double");
+        var frigate = app.Board.Card(OneClickPosition.Frigate).Node.Rect;
+        app.Board.Card(OneClickPosition.Frigate).Click();
+        app.Tap(frigate.CentreX, frigate.CentreY);
+        app.WaitUntilIdle();
+
+        NothingSpent(app);
+        app.Nodes().Should().NotContain(n => n.Tag != null && n.Tag.StartsWith("ability:", StringComparison.Ordinal));
+    }
+
     [UiScenarioFact]
     public void ChoosingTheRow_Stations()
     {

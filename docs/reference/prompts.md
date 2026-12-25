@@ -75,8 +75,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   One click never spends another permanent: a row whose ability's cost can take one
   (`AbilityDto.SpendsOtherPermanents`: station, crew, saddle, "Sacrifice a creature: Add ...") opens the
   menu even when it is the only row. A mana row names no ability, so any such mana ability of the permanent
-  counts; an offered ability the snapshot does not name counts too. The client never reads cost text for
-  this. A hand or pile card's lone ability that does the same (ninjutsu, CR 702.49a) opens the sheet
+  counts; an offered ability the snapshot does not name counts too. The client never reads cost text to
+  decide this. Such a mana row shows its cost ("Sacrifice a Goblin") from the printed "cost: Add" line, when
+  there is exactly one and no effect added a mana ability; else "Uses another permanent". A hand or pile card's lone ability that does the same (ninjutsu, CR 702.49a) opens the sheet
   instead (`CardActions.ActsAtOnce`). Choosing payment sources needs no rule: a click only chooses them,
   and the payment button spends.
   A permanent offered a mana ability with no produced colour (a set that is empty now, CR 106.5) has

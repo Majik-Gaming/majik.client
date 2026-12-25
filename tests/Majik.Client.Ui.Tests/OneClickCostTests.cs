@@ -54,6 +54,26 @@ public sealed class OneClickCostTests
 
         rows.Should().ContainSingle().Which.IsMana.Should().BeTrue();
         AbilityMenu.ActsAtOnce(rows).Should().Be(!takesAnother);
+        rows[0].Cost.Should().Be(takesAnother ? "Sacrifice a creature" : "", "the row says what goes");
+    }
+
+    // A lent or added mana ability is not the printed line, and two printed lines can't be told apart.
+    [Theory]
+    [InlineData("Sacrifice a creature: Add {C}{C}.", true)]
+    [InlineData("{T}: Add {C}.\nSacrifice a creature: Add {B}.", false)]
+    [InlineData(null, false)]
+    public void AManaCostThatCantBeTold_IsSaidInGeneralWords(string? text, bool added)
+    {
+        var id = Guid.NewGuid();
+        var card = Make.Card("Altar", land: false, id: id) with
+        {
+            ProducedManaColors = "B",
+            Abilities = [new AbilityDto("ManaAbility", "ManaAbility", SpendsOtherPermanents: true, Added: added)],
+        };
+
+        var rows = AbilityMenu.For(Prompt(new AbilityRefDto(id, Guid.Empty, "Mana")), card, text);
+
+        rows.Should().ContainSingle().Which.Cost.Should().Be(AbilityMenu.SpendsOtherMana);
     }
 
     [Fact]

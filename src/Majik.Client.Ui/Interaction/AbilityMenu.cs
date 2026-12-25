@@ -10,7 +10,8 @@ namespace Majik.Client.Ui.Interaction;
 /// <summary>One row of a permanent's ability menu (#114).</summary>
 /// <param name="Cost">The cost column: mana and tap symbols in braces ("{1}, {T}, Sacrifice this
 /// artifact"), a signed loyalty cost ("+1", "−2") when <paramref name="IsLoyalty"/>, other costs in
-/// short words ("Remove a +1/+1 counter"); empty for a mana row.</param>
+/// short words ("Remove a +1/+1 counter"); empty for a mana row, unless it takes another permanent
+/// ("Sacrifice a creature").</param>
 /// <param name="Text">What the ability does: its own text, whole (never "Activate &lt;card&gt;").</param>
 /// <param name="From">The card a lent ability came from ("Walking Ballista", CR 613.1f), else null.</param>
 /// <param name="Enabled">The engine offers it now; a greyed row can't be clicked.</param>
@@ -50,6 +51,10 @@ public static partial class AbilityMenu
     /// <summary>The reason shown when the engine gives none.</summary>
     public const string CantNow = "Can't activate now";
 
+    /// <summary>The cost column of a mana row whose cost takes another permanent, when its printed words
+    /// can't be told.</summary>
+    public const string SpendsOtherMana = "Uses another permanent";
+
     /// <summary>The mana row of a permanent that makes no mana now (#344, CR 106.5, 605.2).</summary>
     public const string NoMana = "Tap for no mana";
 
@@ -66,10 +71,11 @@ public static partial class AbilityMenu
         // The command names an ability by what it makes, "" only when that is not needed. A permanent
         // with several mana abilities may have one that adds no mana beside one that does (CR 106.5),
         // so its lone row says which: the colour, or "0" for none.
-        var several = card.Abilities.Count(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)) > 1;
+        var manaAbilities = card.Abilities.Where(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal)).ToList();
+        var several = manaAbilities.Count > 1;
         // A mana row names no ability (its id is empty), so any mana ability that spends another
         // permanent makes the row ask first.
-        var manaSpendsOther = card.Abilities.Any(a => a.Kind.EndsWith("ManaAbility", StringComparison.Ordinal) && a.SpendsOtherPermanents);
+        var manaSpendsOther = manaAbilities.Any(a => a.SpendsOtherPermanents);
         foreach (var mana in offered.Where(a => a.Kind == "Mana"))
         {
             if (colours.Length > 1)
@@ -82,7 +88,12 @@ public static partial class AbilityMenu
             else
                 rows.Add(ManaRow(mana, NoMana, several ? "0" : "") with { AddsNoMana = true });
         }
-        if (manaSpendsOther) rows = rows.Select(r => r with { SpendsOther = true }).ToList();
+        // Such a row says what goes before you choose it.
+        if (manaSpendsOther)
+        {
+            var cost = ManaCostWords(card, manaAbilities, oracleText);
+            rows = rows.Select(r => r with { SpendsOther = true, Cost = cost }).ToList();
+        }
 
         // Turning a face-down permanent face up (CR 116.2b, 708.7): its own row, its price from the engine.
         foreach (var option in prompt.TurnUpOf(card.InstanceId))
@@ -256,6 +267,19 @@ public static partial class AbilityMenu
             lines.Add(Split(raw));
         }
         return lines;
+    }
+
+    /// <summary>The cost of a mana row that spends another permanent (<see cref="SpendsOtherMana"/> when
+    /// it can't be told): the printed one, when the permanent has one printed "cost: Add" line and no effect
+    /// added a mana ability (CR 605.1a). Display only: whether to ask is the engine's field.</summary>
+    private static string ManaCostWords(CardView card, IReadOnlyList<AbilityDto> manaAbilities, string? oracleText)
+    {
+        if (manaAbilities.Any(a => a.Added || a.GrantedFromCardName != null)) return SpendsOtherMana;
+        var printed = (oracleText ?? "").Split('\n')
+            .Select(l => Split(Reminder().Replace(l, "").Trim()))
+            .Where(l => l.Cost.Length > 0 && l.Text.StartsWith("Add ", StringComparison.Ordinal))
+            .ToList();
+        return printed.Count == 1 ? ShortCost(printed[0].Cost, card.Name) : SpendsOtherMana;
     }
 
     // Two rows that read the same (two copies of one lent ability) get a number on their source line.
