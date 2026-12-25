@@ -23,7 +23,7 @@ public static partial class RejectionText
         return $"Not allowed: {char.ToUpperInvariant(text[0])}{text[1..]}";
     }
 
-    /// <summary>A prompt's notice (CR 732.1: the player's last action was reversed and why), with
+    /// <summary>A prompt's notice (CR 734.1: the player's last action was reversed and why), with
     /// ids replaced by names; null when there is none.</summary>
     public static string? Notice(string? notice, Func<Guid, string?> nameOf)
     {

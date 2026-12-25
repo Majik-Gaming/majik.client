@@ -1573,7 +1573,7 @@ public partial class CardNode : Control
         UpdateAbilityPanel(Mathf.Clamp(1f / _scale, 1f, 1.6f));
     }
 
-    // A station permanent's levels (CR 721.2a) sit inside its lower left, clear of the cards around it and of
+    // A station permanent's levels (CR 722.2a) sit inside its lower left, clear of the cards around it and of
     // the card's other marks: above the P/T plaque, a commander's crown and a token's label, and on a compact
     // tile, which has no height for that, to the right of the crown and the pile count.
     private void PlaceLevels(float k, Vector2 half, float countScale)

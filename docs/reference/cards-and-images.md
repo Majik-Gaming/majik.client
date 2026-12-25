@@ -6,7 +6,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 
 - Names to printed text and pictures (#176, `Cards/CardLookup`; look nothing up by `Get` alone for
   a name the engine gives): `Printed(name)` for a card object (either face's name of a double-faced
-  card gives that face only, CR 712.8a / 712.8e, engine #4417; a split or adventure card stays whole),
+  card gives that face only, CR 712.6c / 712.6d, engine #4417; a split or adventure card stays whole),
   `PrintedSpell(name)` for a spell (a split half, fused card or adventure is on the stack as its face,
   engine #3813), `ImageName(info, name)` for the picture (a face of a one-sided card is on the card's
   one picture) and `WithBackFaces(deck)` for the prefetch. The pool's one power / toughness is the

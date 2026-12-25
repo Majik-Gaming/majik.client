@@ -106,7 +106,7 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
     [UiScenarioFact]
     public void CastTakenBack_ShowsWhy_OnTheSamePriorityPrompt()
     {
-        // CR 732.1: a reversed cast comes back as the same priority prompt with a notice.
+        // CR 734.1: a reversed cast comes back as the same priority prompt with a notice.
         using var app = Launch(On(Boards.CastTakenBack));
         app.Prompt.Should().BeKind("Priority").ShowRejection("Taken back: Cannot cast Lightning Bolt");
         app.Hand.Card("Lightning Bolt").Should().Glow(Glow.Playable);
@@ -317,7 +317,7 @@ public sealed class BoardScenarios(ClientProcess client, ITestOutputHelper outpu
     [UiScenarioFact]
     public void ATwoFacedCard_AsksFrontSpellOrBackLand_AndPlaysTheBackByItsOption()
     {
-        // CR 712.12 / engine #3643: the back face is a cast option (BackFace, "back-face").
+        // CR 712.8b / engine #3643: the back face is a cast option (BackFace, "back-face").
         using var app = Launch(On(Boards.CastOptionsBackFace));
         app.Hand.Card("Sink into Stupor").Click();
         app.State.Commands.Should().BeEmpty("two ways: the player is asked first");

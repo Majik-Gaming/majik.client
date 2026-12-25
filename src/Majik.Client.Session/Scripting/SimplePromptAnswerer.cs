@@ -36,7 +36,7 @@ public sealed class SimplePromptAnswerer
     // zone, e.g. the graveyard for flashback, it is a new cast, not a finding).
     private readonly Dictionary<Guid, (long Seq, string? Zone)> _castAt = new();
     private (int Turn, string? Phase, Guid Active)? _window;
-    private Guid? _lastCast; // a cast taken back (by us or the engine, CR 732.1) is not a no-op
+    private Guid? _lastCast; // a cast taken back (by us or the engine, CR 734.1) is not a no-op
     // Cards cast this step whose spell another stack object targeted (e.g. Sink into Stupor returns
     // a spell to its owner's hand): back in hand later, that object moved it, so not a no-op.
     private readonly HashSet<Guid> _reachedStack = new();
@@ -244,7 +244,7 @@ public sealed class SimplePromptAnswerer
 
     // CR 107.3: the smallest X the engine allows. Thorough: the largest the engine says can be
     // paid; with no bound (an X paid in life, Toxic Deluge) once per game more than your life, to
-    // reach the engine's "Cannot cast" notice (CR 119.4, 601.2h: the cast is reversed, CR 732.1),
+    // reach the engine's "Cannot cast" notice (CR 119.4, 601.2h: the cast is reversed, CR 734.1),
     // else the smallest.
     private ChooseXCommand ChooseX(PromptDto prompt, GameStateDto state)
     {

@@ -2,7 +2,7 @@ using Majik.Core.Zones;
 
 namespace Majik.Client.Session.Scripting;
 
-/// <summary>A real game from a set start, for station (CR 702.184, 721), at two seats or at a table of four: you go
+/// <summary>A real game from a set start, for station (CR 702.184, 722), at two seats or at a table of four: you go
 /// first with a Spacecraft of two levels and four creatures to tap for it, one in hand and one in the graveyard.
 /// The bots have a creature each and only lands behind it, so their turns are quick.</summary>
 public static class StationPosition

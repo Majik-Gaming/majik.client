@@ -12,7 +12,7 @@ public sealed record DeckEntry(int Count, string Name, string TypeLine, string M
     /// <summary>The card data's mana value (CR 202.3).</summary>
     public int ManaValue { get; init; }
 
-    // Out of play only the front face counts (CR 712.8a): a spell with a land on its back is no land.
+    // Out of play only the front face counts (CR 712.6a): a spell with a land on its back is no land.
     private string FrontType => TypeLine.Split(" // ")[0];
 
     public bool IsLand => FrontType.Contains("Land", StringComparison.Ordinal);

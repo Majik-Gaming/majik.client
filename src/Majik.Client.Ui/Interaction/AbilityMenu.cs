@@ -163,7 +163,7 @@ public static partial class AbilityMenu
     private static (string Cost, string Text) Describe(CardView card, AbilityDto dto, string? oracleText,
         IReadOnlyList<Guid> ownActivated, AbilityRefDto? on, IReadOnlyList<AbilityRefDto> offered)
     {
-        // An ability under a station symbol (CR 721.2) has its own words from the engine: the printed line it
+        // An ability under a station symbol (CR 722.2) has its own words from the engine: the printed line it
         // is on starts with its number, so it is never matched by position.
         if (dto is { Added: false, GrantedFromCardName: null, Text: { } words })
         {

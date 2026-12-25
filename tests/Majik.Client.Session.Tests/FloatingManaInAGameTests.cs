@@ -306,7 +306,7 @@ public sealed class FloatingManaInAGameTests
         }
     }
 
-    // C10, CR 732.1: cancelling leaves the card in hand and every unit floating.
+    // C10, CR 734.1: cancelling leaves the card in hand and every unit floating.
     [Fact]
     public async Task Cancel_KeepsTheCardAndAllTheMana()
     {

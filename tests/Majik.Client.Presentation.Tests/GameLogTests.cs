@@ -293,7 +293,7 @@ public class GameLogTests
             .Should().Equal("Goblin Guide dies", "You sacrifice Mishra's Bauble");
 
     /// <summary>A fetch land as the engine reports it (seed-2 Prowess mirror): the costs
-    /// (CR 602.2h), the activation, the passes, then the search's lines and the resolution.</summary>
+    /// (CR 602.2b), the activation, the passes, then the search's lines and the resolution.</summary>
     private (string, object)[] Crack(Guid player, Guid? fetched, string fetchedName, int? life = 1, bool tapped = false,
         string[]? fetchedTypes = null, (string, object)[]? response = null)
     {

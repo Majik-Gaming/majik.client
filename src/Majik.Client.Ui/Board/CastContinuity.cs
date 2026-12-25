@@ -5,7 +5,7 @@ namespace Majik.Client.Ui.Board;
 /// <summary>
 /// One continuous object from hand to stack and back: a spell being cast appears on the stack
 /// under its stack id while its card leaves the hand under its card id (CR 601.2a); a cancelled
-/// cast (CR 732) puts the card back. The board re-keys the one node instead of fading one out and
+/// cast (CR 734) puts the card back. The board re-keys the one node instead of fading one out and
 /// another in. Paired only by ids the engine gives (<see cref="StackItemView.SourceCardId"/>),
 /// never by name, so two copies of a card in hand never swap. Visual only.
 /// </summary>

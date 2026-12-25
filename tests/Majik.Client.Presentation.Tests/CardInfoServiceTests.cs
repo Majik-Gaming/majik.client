@@ -82,7 +82,7 @@ public class CardInfoServiceTests
     [Fact]
     public void BackFace_HasItsOwnTypeLine_AndNothingOfTheFronts()
     {
-        // #176: engine #4417 names a transformed permanent after its back face (CR 712.8e).
+        // #176: engine #4417 names a transformed permanent after its back face (CR 712.6d).
         _cards.Get("Insectile Aberration").Should().BeNull("Get finds whole and front names only");
 
         var back = _cards.GetFace("Insectile Aberration")!;
@@ -115,7 +115,7 @@ public class CardInfoServiceTests
     public void Printed_IsTheNamedFaceOfADoubleFacedCard_AndTheWholeOfAOneSidedOne()
     {
         _cards.Printed("Insectile Aberration")!.TypeLine.Should().Be("Creature — Human Insect");
-        // CR 712.8a: front face up, it has only the front face's characteristics.
+        // CR 712.6c: front face up, it has only the front face's characteristics.
         _cards.Printed("Delver of Secrets")!.TypeLine.Should().Be("Creature — Human Wizard");
         _cards.Printed("Soporific Springs")!.TypeLine.Should().Be("Land");
         _cards.Printed("Sink into Stupor")!.TypeLine.Should().Be("Instant");

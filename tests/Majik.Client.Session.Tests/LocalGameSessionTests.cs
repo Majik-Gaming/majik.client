@@ -301,7 +301,7 @@ public class LocalGameSessionTests
     public async Task Events_AreViewerMasked_AndSeqIsIncreasing()
     {
         // The bot's turn 2 has what the engine masks per viewer: it draws a card (the human goes
-        // first, CR 103.8a) and its only land is a surveil land (CR 701.42a).
+        // first, CR 103.8a) and its only land is a surveil land (CR 701.25a).
         var envelopes = new System.Collections.Concurrent.ConcurrentQueue<EventEnvelope>();
         Guid opponentId = Guid.Empty;
         await using var session = LocalGameSession.Start(

@@ -51,7 +51,7 @@ public static class DeckName
         return cut.TrimEnd(' ', ',', ':', ';', '-', '/') + "…";
     }
 
-    /// <summary>The name of a deck made for this commander: the front face's (CR 712.8a).</summary>
+    /// <summary>The name of a deck made for this commander: the front face's (CR 712.6a).</summary>
     public static string ForCommander(string card)
     {
         ArgumentNullException.ThrowIfNull(card);

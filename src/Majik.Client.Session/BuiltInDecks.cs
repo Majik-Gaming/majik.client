@@ -58,7 +58,7 @@ public static class BuiltInDecks
     public static IReadOnlyList<string> GetCommanderNames(string deckName) => CommanderDeck(deckName)?.Commanders ?? [];
 
     /// <summary>Card names of the deck's sideboard (wishboard); empty when it defines none (a
-    /// Commander deck has none, CR 903.5e).</summary>
+    /// Commander deck has none, CR 903.5f).</summary>
     public static IReadOnlyList<string> GetSideboardNames(string deckName) =>
         CommanderDeck(deckName) != null ? [] : BotDeckCatalog.GetSideboard(deckName);
 

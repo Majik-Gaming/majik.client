@@ -116,7 +116,7 @@ internal static class FullGameRunner
 /// <summary>A scripted-human game that did not complete. The message carries deck, seed, turn and prompt JSON.</summary>
 public sealed class FullGameFailure(string message) : Exception(message);
 
-/// <summary>Casts the engine took back (CR 732.1: the card went to the stack and came back to the
+/// <summary>Casts the engine took back (CR 734.1: the card went to the stack and came back to the
 /// zone it was cast from with no <c>SpellCastEvent</c>), counted per player from the event stream.</summary>
 public sealed class CastReversals
 {

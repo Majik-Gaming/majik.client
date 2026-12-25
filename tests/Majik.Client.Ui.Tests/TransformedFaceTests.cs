@@ -5,7 +5,7 @@ using Majik.Client.Ui.Board;
 namespace Majik.Client.Ui.Tests;
 
 /// <summary>#176: the engine names a transformed permanent after the face that is up (engine #4417,
-/// CR 712.8e); the card on screen is that face, and the front face again afterwards (CR 712.8a).</summary>
+/// CR 712.6d); the card on screen is that face, and the front face again afterwards (CR 712.6a, 712.6c).</summary>
 public class TransformedFaceTests
 {
     private static readonly ICardInfoService Pool = CardInfoService.Shared;

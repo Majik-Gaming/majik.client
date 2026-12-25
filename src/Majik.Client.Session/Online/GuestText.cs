@@ -16,7 +16,7 @@ internal static class GuestText
     public const string Refused = "That can't be done right now.";
     public const string PaymentRefused = "That payment didn't work. Check your mana sources and try again.";
 
-    /// <summary>A reversal (CR 732.1).</summary>
+    /// <summary>A reversal (CR 734.1).</summary>
     public const string Reversed = "That action could not be completed.";
 
     /// <summary>The end of a shared game the engine failed in.</summary>
@@ -37,6 +37,6 @@ internal static class GuestText
 
     public static string Notice(PromptDto prompt) =>
         prompt.ProposedAttackers != null || prompt.ProposedBlockers != null
-            ? "Review the proposed declaration and any cost that was not paid (CR 732.1)."
+            ? "Review the proposed declaration and any cost that was not paid (CR 734.1)."
             : Reversed;
 }
