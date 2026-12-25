@@ -2,7 +2,7 @@ using Majik.Core.Zones;
 
 namespace Majik.Client.Session.Scripting;
 
-/// <summary>Real games from a set start, for abilities whose cost takes another permanent. You go first; the bot
+/// <summary>Real games from a set start, for spells and abilities whose cost takes another permanent. You go first; the bot
 /// has only lands.</summary>
 public static class OneClickPosition
 {
@@ -17,18 +17,31 @@ public static class OneClickPosition
         Creature = "Savannah Lions", Land = "Island", Spell = "Darksteel Ingot",
         Prospector = "Skirk Prospector", OtherGoblin = "Raging Goblin";
 
-    public static bool Is(string? position) => position is Ship or Goblins;
+    public const string OneVictim = "one-click-cast", TwoVictims = "one-click-cast-two", Alternative = "one-click-alternative";
+    public const string Dispute = "Deadly Dispute", Ordinary = "Walking Corpse", Blast = "Fireblast";
+
+    public static bool Is(string? position) => position is Ship or Goblins or OneVictim or TwoVictims or Alternative;
 
     public static (LocalGameSession Session, LocalGameOptions Options) Start(string position, int seed)
     {
-        (string Name, ZoneType Zone)[] mine = position == Goblins
-            ? [(Prospector, ZoneType.Battlefield), (OtherGoblin, ZoneType.Battlefield)]
-            :
+        (string Name, ZoneType Zone)[] mine = position switch
+        {
+            Goblins => [(Prospector, ZoneType.Battlefield), (OtherGoblin, ZoneType.Battlefield)],
+            OneVictim or TwoVictims =>
+            [
+                (Dispute, ZoneType.Hand), (Ordinary, ZoneType.Hand),
+                ("Swamp", ZoneType.Battlefield), ("Swamp", ZoneType.Battlefield),
+                (Creature, ZoneType.Battlefield),
+                .. position == TwoVictims ? new[] { (OtherGoblin, ZoneType.Battlefield) } : [],
+            ],
+            Alternative => [(Blast, ZoneType.Hand), ("Mountain", ZoneType.Battlefield), ("Mountain", ZoneType.Battlefield)],
+            _ =>
             [
                 (Frigate, ZoneType.Battlefield), (Vehicle, ZoneType.Battlefield), (Altar, ZoneType.Battlefield),
                 (Creature, ZoneType.Battlefield), (Land, ZoneType.Battlefield), (Land, ZoneType.Battlefield),
                 (Spell, ZoneType.Hand),
-            ];
+            ],
+        };
         var options = new LocalGameOptions("You", "Burn", "Burn", seed, MaxTurns: 6, FirstSeat: 0);
         var cards = new Dictionary<int, IReadOnlyList<string>>
         {

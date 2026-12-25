@@ -5,8 +5,8 @@ namespace Majik.Client.Ui.Interaction;
 
 /// <summary>
 /// What clicking a castable card does (CR 601.2b: the player announces how they cast it). Read
-/// only from the engine's cast options: one way casts at once (echoing its id), several ways ask
-/// which, with the engine's labels in the engine's order. No option listed (an older engine)
+/// only from the engine's cast options: one way casts at once unless it can spend a permanent.
+/// Otherwise ask, with the engine's labels in the engine's order. No option listed (an older engine)
 /// casts from hand for the printed cost. Not rules logic.
 /// </summary>
 public abstract record CastChoice
@@ -26,7 +26,7 @@ public abstract record CastChoice
         return options.Count switch
         {
             0 => new Direct(null),
-            1 => new Direct(options[0].Id),
+            1 when !options[0].SpendsOtherPermanents => new Direct(options[0].Id),
             _ => new Ask(options),
         };
     }

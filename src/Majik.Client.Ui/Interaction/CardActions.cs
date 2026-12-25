@@ -11,14 +11,14 @@ namespace Majik.Client.Ui.Interaction;
 /// way (CR 601.2b), or activate one of its abilities (CR 602; from the hand or a graveyard too,
 /// engine #3716: cycling, channel). <see cref="Tag"/> names the row for the UI driver
 /// (<c>land</c>, <c>cast:&lt;option id&gt;</c>, <c>ability:&lt;ability id&gt;</c>).
-/// <see cref="SpendsOther"/>: an ability whose cost can take a permanent (ninjutsu, CR 702.49a).</summary>
+/// <see cref="SpendsOther"/>: a spell or ability whose cost can take a permanent.</summary>
 public sealed record CardAction(string Text, string Tag, GameCommand Command, bool SpendsOther = false);
 
 /// <summary>
 /// What clicking a card in your hand or graveyard offers, read only from the priority prompt's
 /// lists: the land it may be played as, each listed cast option, and each listed ability of that
-/// card. One action happens at once, unless it is an ability whose cost takes a permanent; that one, and several, open the "How do you cast it?" sheet with the rows in
-/// this order. Not rules logic: the engine listed every row (Majik-Gaming-LLC/majik#3740: an
+/// card. Several actions, or even one that can spend a permanent, open the sheet with the rows
+/// in this order. The engine listed every row (Majik-Gaming-LLC/majik#3740: an
 /// <c>ActivateAbilityCommand</c> in the expected kinds with no ability listed offers nothing).
 /// </summary>
 public static class CardActions
@@ -37,7 +37,7 @@ public static class CardActions
             if (options.Count == 0)
                 rows.Add(new CardAction(card.ManaCost.Length > 0 ? $"Cast {card.Name}  {card.ManaCost}" : $"Cast {card.Name}", "cast:", Intents.Cast(id)));
             foreach (var o in options)
-                rows.Add(new CardAction(CastChoice.RowText(o), $"cast:{o.Id}", Intents.Cast(id, o.Id)));
+                rows.Add(new CardAction(CastChoice.RowText(o), $"cast:{o.Id}", Intents.Cast(id, o.Id), o.SpendsOtherPermanents));
         }
         var abilities = prompt.AbilitiesOf(id).Where(a => a.Kind != "Mana").ToList();
         foreach (var a in abilities)
@@ -59,7 +59,7 @@ public static class CardActions
     {
         ArgumentNullException.ThrowIfNull(rows);
         return rows.All(r => r.Tag.StartsWith("cast:", StringComparison.Ordinal))
-            ? ("Cast " + cardName, "How do you cast it?")
+            ? ("Cast " + cardName, rows.Count == 1 && rows[0].SpendsOther ? "Pay this cost?" : "How do you cast it?")
             : (cardName, "What do you do with it?");
     }
 }

@@ -40,8 +40,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   engine reverses comes back as the same priority prompt with `PromptDto.Notice` (CR 732.1),
   shown once where a refusal shows ("Taken back: ...", `RejectionText.Notice`).
 - Cast options (CR 601.2b, `LegalActionsDto.CastOptions`, `PriorityPrompt.OptionsFor` /
-  `CastableFrom`): `Ui.Interaction.CastChoice` reads them; one way casts at once with its id
-  (`Intents.Cast(id, optionId)`), several ways open a "How do you cast it?" sheet with the
+  `CastableFrom`): `Ui.Interaction.CastChoice` reads them. One way casts at once with its id
+  (`Intents.Cast(id, optionId)`) unless `CastOptionDto.SpendsOtherPermanents` is true. Then the
+  sheet asks "Pay this cost?" even with automatic mana payment on. Its row shows the engine's
+  cost and a lone visible sacrifice. Only choosing the row starts casting. Cancel, Escape or
+  clicking outside closes the sheet. Several ways open a "How do you cast it?" sheet with the
   engine's labels in its order (`CastChoice.RowText` adds the cost when the label has none, and the
   true total, engine #3833, beside a label naming a different printed cost: "... {R}  (total {1}{R})";
   rows tagged `cast:<option id>`; Cancel / Esc closes it). Cards castable from your graveyard or
@@ -55,7 +58,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
 - Card actions (engine #3716, `Ui.Interaction.CardActions`): clicking a card in your hand or a pile lists
   what the priority prompt offers for it, in this order: play it as a land (`land`), each cast option
   (`cast:<id>`), each listed non-mana ability (`ability:<id>|`; cycling, channel, graveyard abilities). One
-  row acts at once (unless it spends a permanent, above); several open the sheet ("How do you cast it?" when every row is a cast, else "What do
+  row acts at once unless its spell or ability can spend a permanent. Several open the sheet ("How do you cast it?" when every row is a cast, else "What do
   you do with it?"). Only listed abilities count (engine #3740: `ExpectedKinds` may name
   `ActivateAbilityCommand` with nothing listed). A browsed pile's hint says "use" instead of "cast" when its
   cards have abilities. Ability rows are labelled by `AbilityText` from the printed text for the card's

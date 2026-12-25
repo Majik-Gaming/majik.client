@@ -123,8 +123,7 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
         else if (rows.Count > 0) AskHow(card.Name, rows);
     }
 
-    // Several things to do: a small sheet (the engine's labels, in its order) over the board, the
-    // way a modal prompt asks; Cancel or Esc closes it and nothing happens.
+    // Several things to do, or a cost that spends a permanent. Only choosing a row submits.
     private ModalShell? _how;
 
     private void AskHow(string cardName, IReadOnlyList<CardAction> rows)
@@ -133,6 +132,13 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
         var (title, question) = CardActions.Sheet(cardName.Length > 0 ? cardName : "this card", rows);
         var sheet = _how = new ModalShell().Set(title, question);
         sheet.PanelWidth = Tokens.CastChoiceWidth;
+        sheet.GuiInput += e =>
+        {
+            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click
+                || sheet.Frame.GetGlobalRect().HasPoint(click.GlobalPosition)) return;
+            sheet.AcceptEvent();
+            CloseHow();
+        };
         foreach (var r in rows)
             sheet.Body.AddChild(ModalController.Tagged(new RichRow(r.Text, () =>
             {

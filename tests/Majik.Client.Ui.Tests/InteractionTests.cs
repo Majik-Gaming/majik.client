@@ -515,6 +515,22 @@ public class InteractionTests
     }
 
     [Fact]
+    public void CastChoice_OneWayThatTakesAPermanent_AsksAndKeepsItsIdAndCost()
+    {
+        var card = Make.Card("Lava Dart", land: false);
+        var option = new CastOptionDto("flashback", card.InstanceId, "Graveyard", "Flashback", "{0}",
+            "Flashback — Sacrifice a Mountain", SpendsOtherPermanents: true);
+        var prompt = WithOptions([card.InstanceId], option);
+        var rows = CardActions.For(prompt, card, null, "Graveyard");
+        CardActions.ActsAtOnce(rows).Should().BeFalse();
+        CastChoice.For(prompt, card.InstanceId).Should().BeOfType<CastChoice.Ask>();
+        var row = rows.Should().ContainSingle().Which;
+        row.Command.Should().BeOfType<CastSpellCommand>().Which.CastOptionId.Should().Be(option.Id);
+        row.Text.Should().Be(option.Label);
+        CardActions.Sheet(card.Name, rows).Question.Should().Be("Pay this cost?");
+    }
+
+    [Fact]
     public void CastChoice_SeveralWays_AsksWithTheEnginesLabels_InItsOrder()
     {
         var force = Guid.NewGuid();

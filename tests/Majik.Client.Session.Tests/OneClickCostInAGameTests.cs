@@ -3,14 +3,47 @@ using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session.Scripting;
 using Majik.Client.Ui.Interaction;
+using Majik.Core.Zones;
 
 namespace Majik.Client.Session.Tests;
 
-/// <summary>A mana row whose cost takes another permanent says which, from the engine's own snapshot and
-/// prompt and the printed card.</summary>
+/// <summary>A cast or mana row whose cost takes another permanent says which before paying.</summary>
 [Collection(EngineSessionCollection.Name)]
 public sealed class OneClickCostInAGameTests
 {
+    [Fact]
+    public async Task DeadlyDispute_OneCreatureAndAutomaticPayment_TheFirstClickSpendsNothing()
+    {
+        await using var game = PlacedGame.Start([
+            ("Deadly Dispute", ZoneType.Hand), ("Savannah Lions", ZoneType.Battlefield),
+            ("Swamp", ZoneType.Battlefield), ("Swamp", ZoneType.Battlefield),
+        ]);
+        var turn = game.Next();
+        while (turn.Model is not PriorityPrompt)
+        {
+            await game.SubmitAsync(game.Passive(turn));
+            turn = game.Next();
+        }
+        var card = turn.View.You.Hand.Single(c => c.Name == "Deadly Dispute");
+        var rows = CardActions.For((PriorityPrompt)turn.Model, card, null);
+        var row = rows.Should().ContainSingle().Which;
+        if (CardActions.ActsAtOnce(rows))
+        {
+            await game.SubmitAsync(row.Command);
+            turn = game.Next();
+            if (turn.Model is PayManaPrompt { CanAutoPay: true })
+            {
+                await game.SubmitAsync(Intents.AutoPayMana());
+                turn = game.Next();
+            }
+        }
+        turn.View.You.Battlefield.Should().Contain(c => c.Name == "Savannah Lions");
+        turn.View.You.Hand.Should().Contain(c => c.InstanceId == card.InstanceId);
+        CardActions.ActsAtOnce(rows).Should().BeFalse();
+        CastChoice.For((PriorityPrompt)turn.Model, card.InstanceId).Should().BeOfType<CastChoice.Ask>();
+        row.Text.Should().ContainEquivalentOf("sacrifice an artifact or creature").And.Contain("Savannah Lions");
+    }
+
     [Theory]
     [InlineData(OneClickPosition.Goblins, OneClickPosition.Prospector, "Sacrifice a Goblin")]
     [InlineData(OneClickPosition.Ship, OneClickPosition.Altar, "Sacrifice a creature")]
