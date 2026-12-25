@@ -52,7 +52,7 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
 
     private static string Saved(string folder) => File.ReadAllText(Directory.GetFiles(folder, "*.json").Single());
 
-    private static void Finish(string folder) => Directory.Delete(folder, recursive: true);
+    private void Finish(string folder) => DeleteFolders(folder);
 
     [UiScenarioTheory]
     [InlineData("1280x720")]
@@ -831,6 +831,32 @@ public sealed class DeckBuilderScenarios(ClientProcess client, ITestOutputHelper
         rows.Should().BeInRange(1, 40);
         Screen(app).Should().MatchRegex(@"\d{4} cards");
         app.Layout.ShouldBeClean();
+    }
+
+    /// <summary>Another screen may take the builder's place while the name is being typed (no
+    /// button does; the gallery and this driver do): the name is kept and nothing is thrown.</summary>
+    [UiScenarioFact]
+    public void TheBuilder_IsLeft_WhileItsNameIsBeingTyped_WithNothingThrown()
+    {
+        var folder = Folder();
+        Keep(folder);
+        using (var app = Open(folder, "1280x720"))
+        {
+            Commander(app);
+            app.Button("Tile Hounds").Click();
+            app.WaitUntilIdle(60);
+            Builder(app, "Edit deck");
+            app.Button("Rename").Click();
+            app.WaitUntilIdle(60);
+            app.Type("Hounds Two", replace: true);
+            app.Call("decks", timeout: TimeSpan.FromSeconds(90));
+            app.WaitForScreen("DeckSelect");
+            app.WaitUntilIdle(60);
+        }
+        var (_, lines) = Client.QuitAndWait(TimeSpan.FromSeconds(60)); // all it printed
+        lines.Should().NotContain(line => line.StartsWith("ERROR:", StringComparison.Ordinal));
+        Saved(folder).Should().Contain("\"Hounds Two\"");
+        Finish(folder);
     }
 
     [UiScenarioFact]

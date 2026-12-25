@@ -53,6 +53,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   the deck select commander picker's card and pile tops, which show no enlarged preview.
 - A scenario's goldens and clicks must not depend on which scenario ran before it: the client process
   is shared by a class, and a shard runs a different set.
+- A scenario deletes its temp folders only with `DeleteFolders` (`ScenarioTest`), which ends the
+  client first: it outlives `ClientApp` and may still be saving there. Guard: `ScenarioFolderGuardTests`.
 - Quick captures every gallery scene at both its sizes, in under 3 minutes without the build (#250).
   The gallery runs with `--fixed-fps 60 --disable-vsync`, two sizes at once, each with its own
   `user://` (`APPDATA` points into the output folder): a scene's waits are

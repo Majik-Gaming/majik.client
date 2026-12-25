@@ -25,6 +25,20 @@ public abstract class ScenarioTest(ClientProcess client, ITestOutputHelper outpu
         return app;
     }
 
+    /// <summary>Delete the temp folders a scenario gave its client, the client gone first: while it
+    /// runs it may still write there (the deck builder saves a moment after a change), and a folder
+    /// with a file open cannot be deleted. Call it after the last assertion on the files, so that a
+    /// save the client had yet to make is never what an assertion reads. No scenario deletes a
+    /// folder itself (<c>ScenarioFolderGuardTests</c>).</summary>
+    protected void DeleteFolders(params string[] folders) => Delete(Client, folders);
+
+    /// <summary><see cref="DeleteFolders"/>, for a fixture a test makes.</summary>
+    internal static void Delete(ClientProcess client, params string[] folders)
+    {
+        client.Stop();
+        foreach (var folder in folders) Directory.Delete(folder, recursive: true);
+    }
+
     /// <summary>Lands that make mana on their own (no fetching), best first.</summary>
     private static readonly string[] PlainLands = ["Mountain", "Steam Vents", "Fiery Islet", "Thundering Falls", "Island", "Swamp", "Plains", "Forest"];
 

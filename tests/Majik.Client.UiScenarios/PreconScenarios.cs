@@ -35,8 +35,11 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         public string Source { get; } = Directory.CreateTempSubdirectory("majik-scenario-precon-site-").FullName;
         public string Cache { get; } = Directory.CreateTempSubdirectory("majik-scenario-precon-cache-").FullName;
 
-        public Site(params Deck[] decks)
+        private readonly ClientProcess client;
+
+        public Site(ClientProcess process, params Deck[] decks)
         {
+            client = process;
             Write("DeckList.json", JsonSerializer.Serialize(new
             {
                 data = decks.Select(d => new { code = d.Code, fileName = d.File, name = d.Name, releaseDate = d.Released, type = "Commander Deck" }),
@@ -79,12 +82,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         public ScenarioOptions Options(string size = "1440x900") =>
             new() { DeckSelect = true, PreconSourceDir = Source, PreconCacheDir = Cache, Size = size };
 
-        public void Dispose()
-        {
-            foreach (var folder in new[] { Source, Cache })
-                try { Directory.Delete(folder, recursive: true); }
-                catch (IOException) { /* the client still holds it; the temp folder is cleared later */ }
-        }
+        public void Dispose() => Delete(client, Source, Cache);
     }
 
     private static string Screen(ClientApp app) => string.Join('\n', app.Texts);
@@ -104,7 +102,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void GetAPrecon_AddIt_AndStartAFourSeatCommanderGame()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options());
 
         Open(app);
@@ -151,7 +149,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void ADeckWithCardsNobodyCanPlay_SaysHowMany_AndTheyAreUnderToFix()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options());
         Open(app);
         Add(app, Broken);
@@ -181,7 +179,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void TheSameDeckTwice_IsNotCopied_AndAChangedOneOnlyWhenAsked()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options());
         Open(app);
         Add(app, Hounds);
@@ -239,7 +237,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void ADamagedDownload_SaysSo_AndNothingIsSaved()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         var deck = Lists[0].File + ".json";
         File.WriteAllText(Path.Combine(site.Source, deck + ".sha256"), new string('0', 64));
         File.Delete(Path.Combine(site.Source, Lists[1].File + ".json"));
@@ -260,7 +258,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void NoList_SaysSo_AndTryAgainAsksAgain()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         var index = Path.Combine(site.Source, "DeckList.json");
         File.Move(index, index + ".away");
         using var app = Launch(site.Options());
@@ -278,7 +276,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void LeavingWhileADeckIsOnItsWay_AddsNothingLate()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options());
         var hounds = Lists[0].File + ".json";
         foreach (var leave in new Action[] { () => app.Button("Close").Click(), () => app.Keyboard.Escape() })
@@ -320,7 +318,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void AnotherDeckWhileOneIsOnItsWay_AddsOnlyTheSecond()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options());
         Open(app);
         site.Hold(Lists[0].File + ".json");
@@ -339,7 +337,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void QuittingWhileADeckIsOnItsWay_EndsCleanly_AndSavesNothing()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         var decks = Directory.CreateTempSubdirectory("majik-scenario-precon-decks-").FullName;
         using (var app = Launch(site.Options() with { DecksDir = decks }))
         {
@@ -353,7 +351,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
             || line.Contains("ObjectDisposedException", StringComparison.Ordinal));
         site.Kept.Should().Be(1);
         Directory.GetFiles(decks).Should().BeEmpty();
-        Directory.Delete(decks, recursive: true);
+        DeleteFolders(decks);
     }
 
     // ── What the player is told ─────────────────────────────────────────
@@ -371,7 +369,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
     [UiScenarioFact]
     public void AnOldCopy_IsUsedWithItsDate_WhenTheSiteGivesNoNewer()
     {
-        using var site = new Site(Lists);
+        using var site = new Site(Client, Lists);
         using var app = Launch(site.Options("1280x720"));
         Open(app);
         Add(app, Hounds);
@@ -397,7 +395,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         // A deck of a name on the ready list, with a card no game takes: the list here is invented.
         var ready = new Deck("InventedArmy_BLC", "Animated Army", "BLC", "2024-01-01", "Lady Orca",
             new("Mountain", 98), new("Zzyzx of Nowhere", 1));
-        using var site = new Site([.. Lists, ready]);
+        using var site = new Site(Client, [.. Lists, ready]);
         using var app = Launch(site.Options());
         Open(app);
         Add(app, Hounds);
@@ -427,7 +425,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
         var odd = "[b]Invented[/b] " + new string('W', 180);
         var deck = new Deck("Odd_AAA", odd, "AAA", "2024-01-01", "Lady Orca", new("Mountain", 96),
             new("[url=x]" + new string('Q', 150), 1), new("[i]Qwyjibo[/i]", 1), new("Zzyzx", 1));
-        using var site = new Site(deck);
+        using var site = new Site(Client, deck);
         using var app = Launch(site.Options(size));
         Open(app);
         BoxIsClean(app, size);
@@ -472,7 +470,7 @@ public sealed class PreconScenarios(ClientProcess client, ITestOutputHelper outp
                 released: $"{2000 + i % 24}-01-02"))
             .Append(Simple("Invented " + new string('W', 180), "Isamaru, Hound of Konda", "Plains", released: "2030-01-02"))
             .ToArray();
-        using var site = new Site(many);
+        using var site = new Site(Client, many);
         using var app = Launch(site.Options(size));
         // At the smallest window the panel beside the decks runs off the bottom, with or without
         // this button (#354206614): there only the precon box is audited.

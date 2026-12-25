@@ -170,7 +170,10 @@ public sealed class ClientProcess : IDisposable
         return result;
     }
 
-    private void Stop()
+    /// <summary>Ask the client to quit (it writes what it has yet to save), kill it if it has not
+    /// in 5 s, and return when the process is gone and holds no file. The next scenario starts a
+    /// fresh one.</summary>
+    public void Stop()
     {
         if (_process == null) return;
         try
@@ -182,7 +185,11 @@ public sealed class ClientProcess : IDisposable
             }
         }
         catch (IOException) { /* already gone */ }
-        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); }
+        try
+        {
+            if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+            _process.WaitForExit(30_000); // a kill returns before the process has ended
+        }
         catch (InvalidOperationException) { /* exited meanwhile */ }
         _tcp?.Dispose();
         _process.Dispose();

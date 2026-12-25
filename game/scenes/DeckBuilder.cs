@@ -368,7 +368,8 @@ public partial class DeckBuilder : Control
         // Tab from anywhere in a filter group goes where it does from the group's stop.
         foreach (var group in _filters.Groups)
         {
-            var stop = group.First(ring.Contains);
+            // While another screen takes this one away, some of it shows no longer.
+            if (group.FirstOrDefault(ring.Contains) is not { } stop) continue;
             var at = ring.IndexOf(stop);
             foreach (var button in group.Where(b => b != stop))
             {
@@ -378,7 +379,8 @@ public partial class DeckBuilder : Control
         }
         foreach (var stop in stops.Where(s => s != deckStop))
         {
-            stop.FocusNext = stop.GetPathTo(_deck.Slots.Concat(_deck.Removers).Concat([_duplicate, _paste, _copy, _side.Reasons, _side.Done]).First(ring.Contains));
+            if (_deck.Slots.Concat(_deck.Removers).Concat([_duplicate, _paste, _copy, _side.Reasons, _side.Done]).FirstOrDefault(ring.Contains) is { } next)
+                stop.FocusNext = stop.GetPathTo(next);
             stop.FocusPrevious = stop.GetPathTo(_results);
         }
     }
