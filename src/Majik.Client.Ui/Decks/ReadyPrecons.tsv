@@ -2,6 +2,8 @@
 # set code as MTGJSON's index has them, a tab between. Names only, never card lists.
 # How to update it: docs/reference/decks-formats-commander.md.
 Animated Army	BLC
+Jeskai Striker	TDC
+Keen Engineering	FDC
 Reign of Dragons	FDC
 Temur Roar	TDC
 Tramplesaurus Rex	FDC
