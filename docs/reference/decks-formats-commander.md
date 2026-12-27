@@ -256,10 +256,11 @@ chosen to "My decks". Pieces: `Session/Precons/MtgjsonJson` (reads the files),
   button is "Open in the deck builder".
 - **Ready decks.** `src/Majik.Client.Ui/Decks/ReadyPrecons.tsv` marks the decks known to be ready and
   lists them first: name and set code as MTGJSON's index has them, **never card lists**. It only
-  orders and marks; the check after "Add" is what counts. **Update it when a group of target decks is
-  finished** (umbrella `docs/process/models.md`, work order): add a line for each deck of the group,
-  then add each once in a client built against the pinned engine, with four players chosen, and see
-  "All 100 cards can be played in a game of 4 players"; take out a line that says otherwise. Do not ask for 206 deck files to work the list out.
+  orders and marks; the check after "Add" is what counts. **Update it when a target deck is finished**
+  (one deck at a time since 2026-12-26, per the work order in the umbrella `docs/process/models.md`).
+  Add a line for that deck, then add the deck once in a client built against the pinned engine, with
+  four players chosen. Keep the line only if the check says "All 100 cards can be played in a game of
+  4 players". Do not download the whole catalog to work out which decks are ready.
 - **Automated runs never reach the network.** `--autoplay`, `--gallery`, `--scenario-host` and
   `--cue-benchmark` are offline unless given `--precon-source=<folder>` (debug builds: the files of
   the folder stand for the site), and keep files in `--precon-cache=<folder>`.
