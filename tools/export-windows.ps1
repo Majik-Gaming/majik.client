@@ -32,7 +32,10 @@ $previous = Join-Path $stage 'previous'
 New-Item -ItemType Directory $package | Out-Null
 $replaced = $false
 $sdk = $env:EOS_SDK_DIR
+$stampCommit = $env:MajikStampCommit
 try {
+    # Godot starts its own dotnet publish, which inherits this setting.
+    $env:MajikStampCommit = 'true'
     # The game project adds Epic's managed and native code whenever the SDK variable is set.
     if (-not $Eos) { $env:EOS_SDK_DIR = $null }
     dotnet build (Join-Path $root 'Majik.Client.sln') -c Release --source https://api.nuget.org/v3/index.json
@@ -83,6 +86,7 @@ try {
     $replaced = $true
     Write-Host "Windows x64 export ready: $output"
 } finally {
+    $env:MajikStampCommit = $stampCommit
     $env:EOS_SDK_DIR = $sdk
     # If rollback itself failed, keep the previous package in the staging directory.
     if ($replaced -or -not (Test-Path -LiteralPath $previous)) {
