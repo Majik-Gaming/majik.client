@@ -1,15 +1,14 @@
 name: UI scenarios
 
 # The UI scenario tests drive the real client on screen (docs/reference/visual-check.md). ci.yml
-# skips them (MAJIK_UI_SCENARIOS is not set there), so this runs them: on every pull request that can
-# change the screen, on main, and every night because the client builds against engine main.
+# skips them (MAJIK_UI_SCENARIOS is not set there). Run them on PRs that can change the screen
+# and on main when the client tree lacks a passing PR run. The nightly run covers changes to
+# engine main since the PR ran. A manual run always runs every shard.
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ['docs/**', '*.md', '.github/ISSUE_TEMPLATE/**']
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: '53 6 * * *'
   workflow_dispatch:
@@ -27,11 +26,34 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: '60'
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      suite: ${{ steps.plan.outputs.suite }}
+      tree: ${{ steps.plan.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Decide whether to run UI scenarios
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-plan.py ui-scenarios.yml
+
   # The runner has no GPU and draws in software, so a scenario takes longer than on a desktop: the
   # tests are dealt out by recorded duration over 10 runners (tools/scenario-shard.ps1). Each builds
   # for itself: a shared build job would run before the shards and add its time to the wait.
   shard:
     name: shard ${{ matrix.shard }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.suite != 'skip' }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -131,8 +153,8 @@ jobs:
   # One name for branch rules and watchers, whatever the number of shards.
   ui-scenarios:
     name: ui-scenarios
-    needs: shard
-    if: ${{ !cancelled() }}
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.outputs.suite != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -156,3 +178,7 @@ jobs:
       - name: Every scenario ran in exactly one shard
         shell: pwsh
         run: ./tools/scenario-shard.ps1 -Verify results
+
+      - name: Tested client tree ${{ needs.plan.outputs.tree }}
+        if: ${{ needs.plan.outputs.tree != '' }}
+        run: echo 'Every shard passed on this client tree.'
