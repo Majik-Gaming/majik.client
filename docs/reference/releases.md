@@ -12,6 +12,8 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   `tools/export-windows.ps1`, zip with `tools/release/pack-zip.ps1 -Version <v>` (README.txt, LICENSE,
   NOTICE, Majik.exe, Majik.pck and the data folder; no card images), then publish only with
   `tools/release/publish-release.ps1` (`-DryRun` runs the zip and notes checks without `gh`).
+  The export and zip checks both require `Majik.Core.dll`, `Majik.Core.Api.dll`, `Majik.Bot.dll` and
+  `Majik.DefinitionPack.dll` in the Windows data folder.
 - A release with Epic lobbies: `export-windows.ps1 -Eos` (the single place a release gets
   `EOSSDK-Win64-Shipping.dll`; it needs `EOS_SDK_DIR` and `EOS_CREDENTIALS` set to the RELEASE
   credentials file, never the dev one). `pack-zip.ps1` then adds `EPIC-TERMS.txt` and `PRIVACY.txt`

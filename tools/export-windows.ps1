@@ -61,6 +61,7 @@ try {
     # making it available to pack-zip.ps1.
     $data = 'data_Majik.Client.Game_windows_x86_64'
     $required = 'Majik.exe', 'Majik.pck', "$data/Majik.Client.Game.dll", "$data/Majik.Core.dll",
+        "$data/Majik.Core.Api.dll", "$data/Majik.Bot.dll", "$data/Majik.DefinitionPack.dll",
         "$data/hostfxr.dll", "$data/hostpolicy.dll", "$data/coreclr.dll", "$data/System.Private.CoreLib.dll"
     if ($Eos) { $required += "$data/Majik.Client.Online.Eos.dll" }
     foreach ($file in $required) {
