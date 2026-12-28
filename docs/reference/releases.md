@@ -2,6 +2,10 @@
 
 Cutting a release. Only `tools/release/publish-release.ps1` publishes ([`CLAUDE.md`](../../CLAUDE.md)).
 
+The Windows export and weekly alpha builds stamp the client and engine assemblies with their Git
+revisions. An ordinary local build omits the stamp. Set `MajikStampCommit=true` to reproduce a
+commit-stamped build locally.
+
 Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `CLAUDE.md`.
 
 - Bump `application/file_version` and `product_version` in `game/export_presets.cfg`, export with

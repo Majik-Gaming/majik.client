@@ -132,7 +132,7 @@ $gates = @(
     @{ Name = 'build'; Title = 'dotnet restore + build Majik.Client.sln against engine main'; Rerun = (& $rerun 'build'); Run = {
             $a = Invoke-Logged (Get-Log 'build') 'dotnet' @('restore', $sln, '--source', $nuget)
             if ($a.Code -ne 0) { return @{ Passed = $false; Summary = "dotnet restore exit $($a.Code)" } }
-            $b = Invoke-Logged (Get-Log 'build') 'dotnet' @('build', $sln, '--no-restore', '-nologo')
+            $b = Invoke-Logged (Get-Log 'build') 'dotnet' @('build', $sln, '--no-restore', '-nologo', '-p:MajikStampCommit=true')
             if ($b.Code -ne 0) { return @{ Passed = $false; Summary = "dotnet build exit $($b.Code)"; Details = @($b.Lines | Where-Object { $_ -match ': error ' } | Select-Object -Unique -First 5) } }
             $ctx.Decks = Get-PlayableDecks
             @{ Passed = $true; Summary = ''; Details = @("dotnet build Majik.Client.sln --no-restore: 0 errors") }

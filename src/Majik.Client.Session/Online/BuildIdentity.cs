@@ -13,7 +13,7 @@ namespace Majik.Client.Session.Online;
 /// </summary>
 public static class BuildIdentity
 {
-    /// <summary>The client's informational version (the SDK appends "+commit").</summary>
+    /// <summary>The client's informational version, with a commit suffix in stamped builds.</summary>
     public static string BuildId { get; } =
         typeof(BuildIdentity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(BuildIdentity).Assembly.GetName().Version?.ToString() ?? "unknown";
