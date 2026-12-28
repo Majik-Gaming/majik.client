@@ -74,6 +74,8 @@ public static class MatchViewBuilder
             LibraryCount: p.Library.Cards.Count,
             IsSelectable: marks.Selectable.Contains(p.Id))
         {
+            PhasedOut = (p.PhasedOut ?? []).Select(c => new PhasedPermanentView(c.Id, c.CardName, c.IsFaceDown,
+                c.ReturnSeatId, c.IsIndirect, c.RootId, c.IsToken)).ToList(),
             Command = (p.Command?.Cards ?? []).Select(c => Card(c, marks)).ToList(),
             Commanders = (p.Commanders ?? []).Select(c => new CommanderView(c.CardId, c.Name, c.CommandZoneCastTax)).ToList(),
             CommanderDamage = (p.CommanderDamage ?? [])

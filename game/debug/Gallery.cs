@@ -48,6 +48,7 @@ public partial class Gallery : Node
             .OrderBy(s => s.Item3.PlayerId == _session.BotId ? 0 : 1).ToList();
         // --only=a,b: the scenes whose name contains any of the parts.
         if (host.Args.Get("only") is { } only) _scenes = _scenes.Where(s => Matches(s.Name, only)).ToList();
+        else _scenes.RemoveAll(s => s.Name.StartsWith("phased-out-", StringComparison.Ordinal));
         GD.Print($"[gallery] {_scenes.Count} scenes -> {dir}");
     }
 
@@ -74,6 +75,7 @@ public partial class Gallery : Node
                 if (DemoBoards.Hovers.TryGetValue(_scenes[_index].Name, out var hover)) match.DebugHover(hover);
                 if (DemoBoards.Clicks.TryGetValue(_scenes[_index].Name, out var click)) match.DebugClick(click);
                 if (DemoBoards.Shows.TryGetValue(_scenes[_index].Name, out var show)) match.ShowPlayer(show);
+                if (_scenes[_index].Name == "phased-out-fan") match.YourPlate.PhasedOutButton.EmitSignal(BaseButton.SignalName.Pressed);
                 if (DemoBoards.ModalHovers.TryGetValue(_scenes[_index].Name, out var tile)) match.DebugModalHover(tile);
                 if (DemoBoards.Cues.TryGetValue(_scenes[_index].Name, out var cue))
                 {
@@ -1941,9 +1943,35 @@ public static class DemoBoards
         yield return ("99b-table-five-seats-show-board", Seated(ann, cy, dee), priority);
 
         foreach (var scene in CommanderScenes(me, bot)) yield return scene;
+        foreach (var scene in PhasingScenes(me, bot, Seated() with { Stack = [] }, priority)) yield return scene;
 
         // Last, as before the table scenes: the game-over scenes stand on the last board shown.
         yield return turnOneScene;
+    }
+
+    private static IEnumerable<(string, GameStateDto, PromptDto)> PhasingScenes(
+        Guid me, Guid bot, GameStateDto board, PromptDto priority)
+    {
+        var mine = board.Players.Single(p => p.Id == me);
+        var theirs = board.Players.Single(p => p.Id == bot);
+        var root = new PhasedPermanentDto(Guid.NewGuid(), "Hill Giant", false, me, false);
+        var aura = new PhasedPermanentDto(Guid.NewGuid(), "Rancor", false, me, true, root.Id);
+        var gear = new PhasedPermanentDto(Guid.NewGuid(), "Bonesplitter", false, me, true, root.Id);
+        yield return ("phased-out-duel", board with { Players = [theirs, mine with { PhasedOut = [root, aura, gear] }] }, priority);
+
+        var ann = theirs with { Id = TableAnn, Name = "Ann" };
+        var cy = theirs with { Id = TableCy, Name = "Cy", HasLost = true, Battlefield = Z([]), Hand = Z([]) };
+        var ship = new PhasedPermanentDto(Guid.NewGuid(), "U.S.S. Defiant, Mirror Migrant", false, ann.Id, false);
+        var deferred = new PhasedPermanentDto(Guid.NewGuid(), "Sapphire Drake", false, cy.Id, false);
+        yield return ("phased-out-short-plate", board with { Players = [theirs, ann with { PhasedOut = [ship] }, cy, mine] }, priority);
+        yield return ("phased-out-fan", board with
+        {
+            Players = [theirs, ann with { PhasedOut = [gear] }, cy, mine with { PhasedOut = [root, aura, ship, deferred] }],
+        }, priority);
+
+        var full = Enumerable.Range(0, 30).Select(_ =>
+            new PhasedPermanentDto(Guid.NewGuid(), "Mountain", false, me, false)).ToList();
+        yield return ("phased-out-whole-board", board with { Players = [theirs, mine with { Battlefield = Z([]), PhasedOut = full }] }, priority);
     }
 
     // Commander on the match screen (#187): the command zones on the plates, the tax, the mark on a

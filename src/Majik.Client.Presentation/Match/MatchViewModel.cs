@@ -177,6 +177,7 @@ public sealed class MatchViewModel
             }
         }
 
+        var before = View;
         // Snapshot first, so log lines can name cards that just entered.
         if (changed || _state == null) changed |= Refresh();
         var turnedUp = false;
@@ -199,7 +200,7 @@ public sealed class MatchViewModel
                     if (FaceUpName(up) is { } name) _names[up] = name;
                     else _names.Remove(up);
                 }
-                _log.Add(e);
+                _log.Add(e, e.Type is PhasingEvents.Out or PhasingEvents.In ? PhasingEvents.LogLine(e, before, View) : null);
                 _recorder.Add(e);
                 if (e.Type == "LoopSafetyNetTrippedEvent")
                     SafetyNetMessage = GameLog.Str(e.Payload, "message") is { Length: > 0 } m ? m : "The game stopped making progress.";

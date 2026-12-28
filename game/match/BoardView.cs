@@ -49,6 +49,9 @@ public partial class BoardView : Control
     private IBoardOverlay _overlay = NoOverlay.Instance;
     private Pass _pending;
     private readonly HashSet<Guid> _cueDepartures = [];
+    private readonly HashSet<Guid> _phasingOut = [];
+    private readonly HashSet<Guid> _phasingIn = [];
+    private readonly HashSet<CardNode> _phasingFades = [];
     private bool _first = true, _switchedSeat;
     private Guid? _hoverKey;
 
@@ -137,7 +140,7 @@ public partial class BoardView : Control
     /// <param name="shown">The other player whose battlefield and hand are drawn across from the
     /// viewer's (<c>Ui.Board.TableFocus</c>); the rest of the table is on the plates.</param>
     public void Render(MatchView view, PlayerView shown, PromptModel? prompt, IBoardOverlay overlay,
-        bool snap = false, IEnumerable<Guid>? cueDepartures = null)
+        bool snap = false, IEnumerable<Guid>? cueDepartures = null, IReadOnlyList<Majik.Core.Api.Dtos.EventDto>? phasing = null)
     {
         if (_view is { } previous && (previous.GameId != view.GameId || previous.ViewerId != view.ViewerId))
         {
@@ -145,6 +148,9 @@ public partial class BoardView : Control
             _nodes.Clear();
             _inFlight.Clear();
             _cueDepartures.Clear();
+            _phasingOut.Clear();
+            _phasingIn.Clear();
+            _phasingFades.Clear();
             _hoverKey = null;
             _laidOut = null;
             _first = true;
@@ -159,6 +165,8 @@ public partial class BoardView : Control
         _prompt = prompt;
         _overlay = overlay;
         if (cueDepartures != null) _cueDepartures.UnionWith(cueDepartures);
+        foreach (var e in phasing ?? [])
+            (e.Type == PhasingEvents.Out ? _phasingOut : _phasingIn).UnionWith(PhasingEvents.Ids(e));
         Request(_first || _switchedSeat || snap ? Pass.Snap : Pass.Animate);
         _first = false;
     }
@@ -209,6 +217,8 @@ public partial class BoardView : Control
         Layout(pass);
         _switchedSeat = false;
         _cueDepartures.Clear();
+        _phasingOut.Clear();
+        _phasingIn.Clear();
     }
 
     /// <summary>The cards Tab visits, in layout order (rows, then the hand left to right, then
@@ -657,7 +667,13 @@ public partial class BoardView : Control
                 // as the last laid-out view had its card. Cast from hand it continues the hand node.
                 if (w.Zone == BoardZone.Stack && pass != Pass.Snap && w.Item?.SourceCardId is Guid castFrom && _laidOut != null)
                     origin = Destination(castFrom, _laidOut);
-                if (origin is { } o)
+                if (w.Zone == BoardZone.Battlefield && _phasingIn.Contains(w.Key))
+                {
+                    node.MoveTo(w.Place, false);
+                    Debug.MotionTrace.Mark("phase-in", node, node.Face.Name);
+                    node.FadeIn();
+                }
+                else if (origin is { } o)
                 {
                     Debug.MotionTrace.Mark(w.Zone == BoardZone.Stack ? "cast" : "draw", node, w.Card?.Name ?? w.Item?.Description ?? "");
                     node.MoveTo(new Placement(new Box(o.X - w.Place.Rect.Width / 4, o.Y - w.Place.Rect.Height / 4,
@@ -688,6 +704,32 @@ public partial class BoardView : Control
             if (keep.Contains(key)) continue;
             _nodes.Remove(key);
             if (_hoverKey == key) _hoverKey = null;
+            if (node.Zone == BoardZone.Battlefield && _phasingOut.Contains(key) && view.PhasedOut(key) is { } ghost)
+            {
+                if (_switchedSeat || !node.IsVisibleInTree())
+                {
+                    node.Retire();
+                    continue;
+                }
+                // Use the new viewer projection, even if the old node still owns a previously known face.
+                node.Card = null;
+                node.SetFace(ZoneFanCard.PhasedFace(ghost, Cards));
+                node.SetLook(CardGlow.None, false);
+                node.SetBadges(null, CardGlow.None, null);
+                node.SetSourceMark(false);
+                node.FocusMode = FocusModeEnum.None;
+                node.Modulate = Tokens.PhasingGhost;
+                Debug.MotionTrace.Mark("phase-out", node, ghost.DisplayName);
+                node.LeaveTo(null);
+                _inFlight.Add(node);
+                _phasingFades.Add(node);
+                node.TreeExiting += () =>
+                {
+                    _inFlight.Remove(node);
+                    _phasingFades.Remove(node);
+                };
+                continue;
+            }
             // Only the departing physical card belongs to the cue. Its stack abilities
             // and other cards leaving in the same reflow keep their own transitions.
             if (!node.Countered && (_cueDepartures.Contains(key) || node.SourceCardId is Guid moving
@@ -771,8 +813,10 @@ public partial class BoardView : Control
         }
     }
 
-    private static bool CanKeepDepartureFace(CardNode node, MatchView view)
+    private bool CanKeepDepartureFace(CardNode node, MatchView view)
     {
+        if (_phasingFades.Contains(node))
+            return view.PhasedOut(node.Key) is { } ghost && node.Face == ZoneFanCard.PhasedFace(ghost, Cards);
         // CR 111.7–8 and 704.5d: a departing token has no card to fly to the destination.
         if (node.Zone == BoardZone.Battlefield && node.Face.IsToken) return false;
         var id = node.SourceCardId ?? node.Key;

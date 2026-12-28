@@ -55,6 +55,38 @@ public class ZoneFanTests
 
     private static string[] Names(ZoneFanGroup g) => g.Cards.Select(c => c.View?.Name ?? c.Snapshot!.Name).ToArray();
 
+    [Fact]
+    public void PhasedOutBrowse_GroupsAcrossSeats_AndNeverOffersACard()
+    {
+        var root = new PhasedPermanentView(Guid.NewGuid(), "Hill Giant", false, Me, false, null, false);
+        var attachment = new PhasedPermanentView(Guid.NewGuid(), "Rancor", false, Bot, true, root.Id, false);
+        var view = new Table().View()
+            .WithPlayer(Me, p => p with { PhasedOut = [root] })
+            .WithPlayer(Bot, p => p with { PhasedOut = [attachment] });
+        var fan = ZoneFan.Browse(view, new(Bot, ZoneFan.PhasedOutZone), Targets([new Table().Guide]))!;
+
+        var group = fan.Groups.Should().ContainSingle().Which;
+        group.Label.Should().Be("Returns when you untap");
+        group.Cards.Select(c => c.Key).Should().Equal(root.Id, attachment.Id);
+        fan.Choosable.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PhasedOutTooltip_UsesMaskedNames_DepartedTiming_AndCountLimit()
+    {
+        var away = new PhasedPermanentView(Guid.NewGuid(), PhasedPermanentView.FaceDownName, true, Bot, true, null, false);
+        var due = new PhasedPermanentView(Guid.NewGuid(), "Hill Giant", false, Bot, false, null, false);
+        var view = new Table().View()
+            .WithPlayer(Me, p => p with { PhasedOut = [away, due, .. Enumerable.Repeat(due, 7)] })
+            .WithPlayer(Bot, p => p with { HasLost = true });
+
+        var tooltip = ZoneFan.PhasingTooltip(view, view.You);
+        tooltip.Should().Contain("A face-down permanent · Returns with the permanent it is attached to");
+        tooltip.Should().Contain("Returns in the next untap step after Bot's turn would have begun");
+        tooltip.Should().EndWith("and 3 more");
+        ZoneFan.Browse(view, new(Bot, ZoneFan.PhasedOutZone), null).Should().BeNull();
+    }
+
     // ── Which prompts open it ───────────────────────────────────────────
 
     [Fact]

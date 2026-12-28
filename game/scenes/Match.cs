@@ -291,8 +291,15 @@ public partial class Match : Control
     public void CloseFan()
     {
         _browsing = null;
+        _phasedPage = 0;
+        _phasedNavigation = null;
         Fan?.Close();
         _fan = null;
+        if (Result is { Visible: false } result)
+        {
+            result.Show();
+            result.FocusPrimary();
+        }
     }
 
     // ── Graveyard and exile piles (#153) ─────────────────────────────────
@@ -331,7 +338,7 @@ public partial class Match : Control
     private void OpenPile(PlayerView player, string zone)
     {
         var pile = new PileRef(player.Id, zone);
-        if (!Vm.IsSubmitting && _controller.TogglePile(pile))
+        if (zone != ZoneFan.PhasedOutZone && !Vm.IsSubmitting && _controller.TogglePile(pile))
         {
             Restyle();
             return;
@@ -346,9 +353,12 @@ public partial class Match : Control
         _browsing = pile;
         var fan = NewFan();
         fan.ClickedAway += () => CloseBrowse();
-        fan.Picked += PickBrowsed;
+        if (pile.Zone != ZoneFan.PhasedOutZone)
+        {
+            fan.Picked += PickBrowsed;
+            fan.SetButtons(BrowseClose());
+        }
         ShowBrowse(fan);
-        fan.SetButtons(BrowseClose());
         fan.FocusFan();
         _controller.Refresh();
     }
@@ -361,6 +371,10 @@ public partial class Match : Control
         return close;
     }
 
+    private const int PhasedGroupsPerPage = 3;
+    private int _phasedPage;
+    private (int Page, int Count)? _phasedNavigation;
+
     // The browsed pile as it is now; at priority its castable cards are lit.
     private void ShowBrowse(FanView fan)
     {
@@ -371,15 +385,47 @@ public partial class Match : Control
             return;
         }
         var lit = model.ChoosableCount > 0;
-        var cards = model.Cards.Select(card => new FanCard(card.Key, card.Face(Vm.Cards))).ToList();
-        fan.Origin = PileOrigin(model);
-        fan.Show(null, new FanData(model.Eyebrow, "", FanCopy.BrowseSub(cards.Count), null, false, cards, model.Choosable)
+        var phased = pile.Zone == ZoneFan.PhasedOutZone;
+        var groups = phased ? PhasedPage(fan, model.Groups) : model.Groups;
+        var cards = groups.SelectMany(group => group.Cards).Select(card => new FanCard(card.Key, card.Face(Vm.Cards))).ToList();
+        if (!phased) fan.Origin = PileOrigin(model);
+        var total = model.Groups.Sum(g => g.Cards.Count);
+        var subtitle = phased ? $"{total} {(total == 1 ? "card" : "cards")}" : FanCopy.BrowseSub(total);
+        fan.Show(null, new FanData(model.Eyebrow, "", subtitle, null, false, cards, model.Choosable)
         {
             Mode = FanMode.Browse,
             Hint = FanCopy.BrowseHint(lit ? _controller.PileVerb(pile.OwnerId, pile.Zone) : null),
             Offer = CardGlow.Playable,
             Deck = false,
+            Ghosts = phased,
+            Groups = phased ? groups.Select(g => new FanGroup(g.Cards.Count, g.Label)).ToList() : [],
         });
+    }
+
+    private IReadOnlyList<ZoneFanGroup> PhasedPage(FanView fan, IReadOnlyList<ZoneFanGroup> groups)
+    {
+        var count = (groups.Count + PhasedGroupsPerPage - 1) / PhasedGroupsPerPage;
+        _phasedPage = Math.Min(_phasedPage, count - 1);
+        if (_phasedNavigation != (_phasedPage, count))
+        {
+            _phasedNavigation = (_phasedPage, count);
+            void Move(int step)
+            {
+                _phasedPage += step;
+                ShowBrowse(fan);
+                fan.FocusFan();
+            }
+            if (count == 1) fan.SetButtons(BrowseClose());
+            else
+            {
+                var earlier = Button("Previous", V.Secondary, () => Move(-1));
+                earlier.Disabled = _phasedPage == 0;
+                var later = Button("Next", V.Secondary, () => Move(1));
+                later.Disabled = _phasedPage == count - 1;
+                fan.SetButtons(earlier, BrowseClose(), later);
+            }
+        }
+        return groups.Skip(_phasedPage * PhasedGroupsPerPage).Take(PhasedGroupsPerPage).ToList();
     }
 
     // A lit card of a browsed pile: the browse closes and the prompt acts on it, as for a click on
@@ -435,6 +481,7 @@ public partial class Match : Control
             .Concat(YourPlate.LitZones)
             // Looking at another board and pinning it, by keyboard.
             .Concat(_otherPlates.Select(p => (Control)p.ShowBoardButton).Where(b => b.IsVisibleInTree()))
+            .Concat(_otherPlates.Append(YourPlate).Select(p => (Control)p.PhasedOutButton).Where(b => b.IsVisibleInTree()))
             // A fan beside the live board takes its turn in the ring.
             .Concat(Fan is { Held: false, Mode: FanMode.Beside } beside ? [beside] : Array.Empty<Control>())
             .Concat(_pin.Visible ? [_pin] : Array.Empty<Control>())
@@ -472,7 +519,7 @@ public partial class Match : Control
     /// (Shift+Tab to its last) instead of leaving for the board behind the scrim.</summary>
     private void KeepFocusInModal(Control focused)
     {
-        if (Result is { } result)
+        if (Result is { Visible: true } result)
         {
             // The log opens over the result and holds the keyboard like any modal.
             if (result.GetChildren().OfType<ModalShell>().LastOrDefault(m => !m.IsQueuedForDeletion()) is { } log)
@@ -658,8 +705,11 @@ public partial class Match : Control
         _ => true,
     });
 
+    private Guid? _hoverBoard;
+
     private void OnBoardHover(CardNode? node)
     {
+        _hoverBoard = node?.Key;
         // The preview floats beside the hovered card and goes when the pointer leaves it; never
         // under an open modal.
         _preview.Show(Covered ? null : node?.Face, node);
@@ -695,6 +745,8 @@ public partial class Match : Control
         return null;
     }
 
+    private IReadOnlyList<Majik.Core.Api.Dtos.EventDto> _phasing = [];
+
     private void OnChanged()
     {
         if (_cueBaseline != Vm.CueBaseline)
@@ -704,6 +756,8 @@ public partial class Match : Control
             SessionHost.Instance.CueAudio.Stop();
         }
 
+        if ((_hoverBoard is Guid hover && Vm.View.PhasedOut(hover) != null)
+            || (_sourceMarked is Guid source && Vm.View.PhasedOut(source) != null)) OnBoardHover(null);
         var prompt = Vm.CurrentPrompt;
         if (!_hasShownPrompt || !ReferenceEquals(prompt, _shownPrompt))
         {
@@ -731,6 +785,7 @@ public partial class Match : Control
         if (!ReferenceEquals(Vm.LastEvents, _shownEvents))
         {
             _shownEvents = Vm.LastEvents;
+            _phasing = _shownEvents.Where(e => e.Type is PhasingEvents.Out or PhasingEvents.In).ToList();
             Cue(_shownEvents);
             damage = DamageCues.From(_shownEvents);
         }
@@ -742,6 +797,7 @@ public partial class Match : Control
                 Vm.Recap(ended, Vm.View, options.MaxTurns)));
         }
         RedrawWithCardCues(Vm.TakeCardCues(), damage);
+        _phasing = [];
         if (Result == null) Reveal.Sync();
     }
 
@@ -754,7 +810,14 @@ public partial class Match : Control
     {
         DebugReset();
         SessionHost.Instance.FinishMatch(result);
-        Result = new GameOver();
+        Result = new GameOver
+        {
+            ReviewPhasedOut = () =>
+            {
+                Browse(new PileRef(Guid.Empty, ZoneFan.PhasedOutZone));
+                if (Fan != null) Result!.Hide();
+            },
+        };
         ModalLayer.AddChild(Result); // a modal: the board behind it is covered
     }
 
@@ -1025,7 +1088,7 @@ public partial class Match : Control
     {
         var v = Vm.View;
         UpdateOthersRows();
-        Board.Render(v, Shown, Vm.CurrentPrompt, _controller, snapBoard, cueDepartures);
+        Board.Render(v, Shown, Vm.CurrentPrompt, _controller, snapBoard, cueDepartures, _phasing);
         RenderPlates(v);
         // Hidden by transparency, not Visible, so the column does not shift when a stack appears.
         _stackCaption.Modulate = v.Stack.Count > 0 ? Colors.White : Colors.Transparent;
@@ -1093,6 +1156,7 @@ public partial class Match : Control
                 hasPriority: v.PriorityPlayerId == player.Id,
                 castableFromGrave: grave.Count, castableFromExile: exile.Count, choose: choose,
                 commandCost: CommanderReadout.OfferedCost(player, Vm.CurrentPrompt), lethalDamage: v.LethalCommanderDamage);
+            plate.RenderPhasedOut(v, player);
             // With more than one opponent: whose turn it is, and whether the board shown is pinned.
             var table = TableFocus.HasChoice(v);
             plate.ShowTurn(table && v.TurnNumber > 0 && v.ActivePlayerId == player.Id);
@@ -1469,7 +1533,7 @@ public partial class Match : Control
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true } key) return;
-        if (Result is { } result)
+        if (Result is { Visible: true } result)
         {
             // The board takes no more keys. Closing the log leaves nothing focused: back to the result.
             if (key.Keycode is Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down && GetViewport().GuiGetFocusOwner() == null)

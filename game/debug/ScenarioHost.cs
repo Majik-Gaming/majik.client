@@ -381,6 +381,14 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
+        if (position == Majik.Client.Session.Scripting.PhasingPosition.Table)
+        {
+            var (session, options) = Majik.Client.Session.Scripting.PhasingPosition.Start(seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the phasing position, seed {seed}");
+            return Ok();
+        }
         if (Majik.Client.Session.Scripting.StationPosition.Is(position))
         {
             var (session, options) = Majik.Client.Session.Scripting.StationPosition.Start(position!, seed);

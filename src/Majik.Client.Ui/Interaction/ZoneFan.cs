@@ -14,11 +14,20 @@ public sealed record PileRef(Guid OwnerId, string Zone);
 /// <param name="Key">Its instance id, or a stand-in for a hidden card (the engine sends none).</param>
 /// <param name="View">The card as the view has it.</param>
 /// <param name="Snapshot">The prompt's candidate, for one the view's pile does not hold.</param>
-public sealed record ZoneFanCard(Guid Key, CardView? View, CardSnapshotDto? Snapshot)
+public sealed record ZoneFanCard(Guid Key, CardView? View, CardSnapshotDto? Snapshot, PhasedPermanentView? Phased = null)
 {
-    public CardFace Face(ICardInfoService info) => View != null
+    public CardFace Face(ICardInfoService info) => Phased is { } phased ? PhasedFace(phased, info) : View != null
         ? CardFace.From(View, info)
         : CardFace.FromName(Snapshot!.Name, info, Snapshot.Power, Snapshot.Toughness) with { IsCommander = Snapshot.IsCommander };
+
+    public static CardFace PhasedFace(PhasedPermanentView card, ICardInfoService info)
+    {
+        var printed = card.IsToken
+            ? new CardFace(card.CardName, "", "", "", null, null, null, false)
+            : CardFace.FromName(card.CardName, info);
+        if (!card.IsFaceDown) return printed;
+        return CardFace.Hidden with { IsFaceDown = true, Peek = card.NameIsConcealed ? null : printed };
+    }
 }
 
 /// <summary>A pile's cards in zone order (the newest last, so it is on the right).</summary>
@@ -42,6 +51,59 @@ public sealed record ZoneFanModel(IReadOnlyList<ZoneFanGroup> Groups, IReadOnlyS
 /// </summary>
 public static class ZoneFan
 {
+    public const string PhasedOutZone = "PhasedOut";
+
+    public static string PhasingTooltip(MatchView view, PlayerView player)
+    {
+        const int limit = 6;
+        var lines = player.PhasedOut.Take(limit)
+            .Select(card => $"{card.DisplayName} · {ReturnLine(view, card)}").ToList();
+        if (player.PhasedOut.Count > limit) lines.Add($"and {player.PhasedOut.Count - limit} more");
+        return string.Join('\n', lines);
+    }
+
+    private static string ReturnLine(MatchView view, PhasedPermanentView card)
+    {
+        // CR 702.26g: an indirect attachment's root determines its return, even across seats.
+        if (card.IsIndirect)
+        {
+            if (card.RootId is not Guid root || view.PhasedOut(root) is not { IsIndirect: false } host)
+                return "Returns with the permanent it is attached to";
+            card = host;
+        }
+
+        // CR 702.26n: the next actual untap after the departed seat's turn would begin.
+        return view.Player(card.ReturnSeatId) switch
+        {
+            { HasLost: true } seat => $"Returns in the next untap step after {seat.ShortName}'s turn would have begun",
+            { Id: var id } when id == view.ViewerId => "Returns when you untap",
+            { } seat => $"Returns when {seat.ShortName} untaps",
+            null => "Returns in a later untap step",
+        };
+    }
+
+    private static ZoneFanModel? BrowsePhased(MatchView view, PileRef pile)
+    {
+        var player = view.Player(pile.OwnerId);
+        var entries = view.Players.SelectMany(seat => seat.PhasedOut);
+        var local = pile.OwnerId == Guid.Empty ? entries : player?.PhasedOut ?? [];
+        var orderedKeys = local.Select(GroupKey).ToHashSet();
+        if (orderedKeys.Count == 0) return null;
+        static Guid GroupKey(PhasedPermanentView card) => card.IsIndirect ? card.RootId ?? card.Id : card.Id;
+
+        // The chip counts this seat's permanents. The fan also shows companions held by other seats.
+        var groups = entries.Where(card => orderedKeys.Contains(GroupKey(card)))
+            .GroupBy(GroupKey).Select(group =>
+            {
+                var ordered = group.OrderBy(card => card.IsIndirect).ToList();
+                return new ZoneFanGroup(pile, ReturnLine(view, ordered[0]),
+                    ordered.Select(card => new ZoneFanCard(card.Id, null, null, card)).ToList());
+            }).ToList();
+        var title = player == null ? "Phased-out permanents"
+            : player.Id == view.ViewerId ? "Your phased-out permanents" : $"{player.ShortName}'s phased-out permanents";
+        return new ZoneFanModel(groups, new HashSet<Guid>(), title);
+    }
+
     private static readonly string[] Zones = [PickHomes.Graveyard, PickHomes.Exile];
 
     public static bool IsPileZone(string? zone) => zone is PickHomes.Graveyard or PickHomes.Exile;
@@ -107,6 +169,7 @@ public static class ZoneFan
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(pile);
+        if (pile.Zone == PhasedOutZone) return BrowsePhased(view, pile);
         var group = Group(view, pile, []);
         if (group.Cards.Count == 0) return null;
         var lit = prompt is PriorityPrompt ? PickHomes.InPile(prompt, view, pile.OwnerId, pile.Zone) : [];

@@ -9,6 +9,7 @@ namespace Majik.Client.Game.Theme;
 /// </summary>
 public static class Tokens
 {
+    public static readonly Color PhasingGhost = new(0.68f, 0.82f, 1f, 0.52f);
     // ── Table ────────────────────────────────────────────────────────────
     public static readonly Color TableCentre = Rgb(0x23566b);
     public static readonly Color TableMid = Rgb(0x143246);
@@ -483,6 +484,7 @@ public static class Tokens
     // The fan's primary button: wide enough for its keycap beside the label.
     public const float FanPrimaryWidth = 300;
     public static readonly Color FanGlass = new(0.03f, 0.04f, 0.07f, 0.78f);
+    public static readonly Color PhasingCaption = FanGlass with { A = 1 };
 
     /// <summary>One gentle glow pulse (seconds, there and back).</summary>
     public const double PulseSeconds = 1.6;

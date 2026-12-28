@@ -17,6 +17,25 @@ public class MatchViewBuilderTests
     private static PromptDto Prompt(params string[] kinds) => new(Guid.NewGuid(), Me, kinds);
 
     [Fact]
+    public void PhasedOutSnapshot_DoesNotPlaceThePermanentOnTheLiveBoard()
+    {
+        var card = Creature("Hill Giant", 3, 3);
+        var seat = Player(Bot, "Bot") with
+        {
+            PhasedOut = [new(card.InstanceId, "Hill Giant", false, Me, false) { IsToken = true }],
+        };
+        var view = MatchViewBuilder.Build(State(Me, Player(Me, "Me"), seat), Me, null);
+
+        view.OtherName(Bot).Should().Be("Bot");
+        view.FindCard(card.InstanceId).Should().BeNull();
+        view.HolderOf(card.InstanceId).Should().BeNull();
+        view.You.PhasedOut.Should().BeEmpty();
+        view.Player(Bot)!.PhasedOut.Should().ContainSingle().Which.Should()
+            .Be(new PhasedPermanentView(card.InstanceId, "Hill Giant", false, Me, false, null, true));
+        view.PhasedOut(card.InstanceId).Should().Be(view.Player(Bot)!.PhasedOut.Single());
+    }
+
+    [Fact]
     public void SameNamedTokenAndLegacyCard_KeepDistinctIdentityAndMaskedHand()
     {
         // This is the JSON shape sent before the optional IsToken field was added.

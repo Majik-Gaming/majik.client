@@ -4,6 +4,7 @@ using Majik.Client.Presentation.Cards;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Paint;
+using Majik.Client.Ui.Interaction;
 using static Majik.Client.Game.Theme.UiKit;
 using V = Majik.Client.Game.Theme.NightglassTheme.V;
 
@@ -26,6 +27,7 @@ public partial class PlayerPlate : VBoxContainer
     private PlayerView? _player;
     private readonly Label _priority;
     private readonly Button _show;
+    private readonly Button _phased;
     private readonly Label _turn;
     private bool _hasTurn;
     private readonly Control _zones;
@@ -61,12 +63,15 @@ public partial class PlayerPlate : VBoxContainer
         _show = Button("Show board", V.ChipSmall, () => { if (_player != null) ShowClicked?.Invoke(_player.Id); });
         _show.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _show.Visible = false;
+        _phased = Button("", V.ChipSmall, () => { if (_player != null) ZoneClicked?.Invoke(_player, ZoneFan.PhasedOutZone); });
+        _phased.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _phased.Visible = false;
         // A Commander game (#187): the command zone takes the library's place among the piles, so
         // the count is a line of its own; a short plate puts the tax beside the hand count; and the
         // commander damage taken is under the zones (CR 903.10a).
         _libraryLine = Label("", V.Muted);
         _libraryLine.Visible = false;
-        var info = VBox(4, _name, _priority, _status, _libraryLine, _pips, _show);
+        var info = VBox(4, _name, _priority, _status, _libraryLine, _pips, _show, _phased);
         info.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         info.CustomMinimumSize = new Vector2(110, 0);
@@ -130,6 +135,15 @@ public partial class PlayerPlate : VBoxContainer
 
     /// <summary>The short plate's "Show board" (the via-UI driver presses it).</summary>
     public Button ShowBoardButton => _show;
+    public Button PhasedOutButton => _phased;
+
+    public void RenderPhasedOut(MatchView view, PlayerView player)
+    {
+        _phased.Visible = player.PhasedOut.Count > 0;
+        if (!_phased.Visible) return;
+        _phased.Text = $"{player.PhasedOut.Count} phased out";
+        _phased.TooltipText = ZoneFan.PhasingTooltip(view, player);
+    }
 
     /// <summary>A short plate (#190): another player whose battlefield is not the one drawn. The
     /// life ring, name and status stay (the player can still be picked as a target); the library

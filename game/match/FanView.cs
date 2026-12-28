@@ -33,6 +33,7 @@ public sealed record FanData(string Eyebrow, string Title, string Sub, string? N
     IReadOnlyList<FanCard> Cards, IReadOnlySet<Guid> Choosable)
 {
     public FanMode Mode { get; init; } = FanMode.Pick;
+    public bool Ghosts { get; init; }
 
     /// <summary>Runs of <see cref="Cards"/> from different zones, with their labels; empty = one run.</summary>
     public IReadOnlyList<FanGroup> Groups { get; init; } = [];
@@ -280,6 +281,7 @@ public partial class FanView : Control
     private Slot NewSlot(FanCard card)
     {
         var node = new Control { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+        if (_data?.Ghosts == true) node.Modulate = Tokens.PhasingGhost;
         var view = new CardNode { Key = card.Id, Zone = BoardZone.Fan, KeyboardFocusable = false };
         node.AddChild(view);
         view.MouseFilter = MouseFilterEnum.Ignore;
@@ -344,13 +346,14 @@ public partial class FanView : Control
             l.QueueFree();
         }
         _labels.Clear();
-        if (_layout == null || (groups.Count < 2 && _data?.Mode != FanMode.Beside)) return;
+        if (_layout == null || (groups.Count < 2 && _data?.Mode != FanMode.Beside && _data?.Ghosts != true)) return;
         for (var g = 0; g < groups.Count; g++)
         {
             if (groups[g].Label is not { } text || _layout.LabelAnchor(g) is not { } at) continue;
             var label = Label(text, V.Muted, HorizontalAlignment.Center);
             label.MouseFilter = MouseFilterEnum.Ignore;
-            var pill = NightglassTheme.Box(Tokens.FanGlass, Tokens.FanGlass, 0, 9);
+            var fill = _data?.Ghosts == true ? Tokens.PhasingCaption : Tokens.FanGlass;
+            var pill = NightglassTheme.Box(fill, fill, 0, 9);
             pill.ContentMarginLeft = pill.ContentMarginRight = 8;
             label.AddThemeStyleboxOverride("normal", pill);
             label.AddThemeColorOverride("font_color", Tokens.Text);
@@ -379,7 +382,7 @@ public partial class FanView : Control
             var fresh = !s.Node.Visible;
             if (fresh)
             {
-                s.Now = FromPile(s.Id, _layout.Geometry.CardWidth);
+                s.Now = _data?.Ghosts == true ? to : FromPile(s.Id, _layout.Geometry.CardWidth);
                 s.Node.Visible = true;
             }
             // A card still on its way keeps the time it has left (the pointer moving during the
@@ -448,6 +451,11 @@ public partial class FanView : Control
 
     private void FlyOff(Slot s, Rect2? destination)
     {
+        if (_data?.Ghosts == true)
+        {
+            s.Node.QueueFree();
+            return;
+        }
         UpdateFace(s, ProjectFace(s.Id));
         var to = destination ?? Origin(s.Id);
         var at = to.GetCenter() - GetGlobalRect().Position;
@@ -658,7 +666,8 @@ public partial class FanView : Control
             _preview.Visible = false;
             return;
         }
-        Preview(_slots[i].Face, !_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer);
+        var face = _slots[i].Face;
+        Preview(_data?.Ghosts == true ? face.Peek ?? face : face, !_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer);
     }
 
     private void Preview(CardFace face, CardGlow glow)

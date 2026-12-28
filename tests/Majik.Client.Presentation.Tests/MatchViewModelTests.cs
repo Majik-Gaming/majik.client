@@ -66,6 +66,40 @@ public class MatchViewModelTests
         otherView.TakeCardCues().Should().ContainSingle().Which.Identity.Number.Should().Be(6);
     }
 
+    [Fact]
+    public void PhasingLog_NamesBothHalvesOfAnUntap_AndKeepsFaceDownCardsPrivate()
+    {
+        var outCard = Creature("Sapphire Drake", 4, 4);
+        var concealed = Creature("Hill Giant", 3, 3) with { Name = PhasedPermanentView.FaceDownName, IsFaceDown = true };
+        var inCard = Creature("Spirit", 1, 1, tapped: true) with { IsToken = true };
+        var me = Player(Me, "Me");
+        var bot = Player(Bot, "Bot", battlefield: Zone(outCard, concealed));
+        _session.State = State(Me, me with
+        {
+            PhasedOut = [new(inCard.InstanceId, "Spirit", false, Me, false) { IsToken = true }],
+        }, bot);
+        _vm.Pump();
+
+        _session.State = State(Me, me with { Battlefield = Zone(inCard) }, bot with
+        {
+            Battlefield = Zone(),
+            PhasedOut =
+            [
+                new(outCard.InstanceId, "Sapphire Drake", false, Bot, false),
+                new(concealed.InstanceId, PhasedPermanentView.FaceDownName, true, Bot, false),
+            ],
+        });
+        _session.Event(PhasingEvents.Out, new { permanentIds = new[] { outCard.InstanceId } });
+        _session.Event(PhasingEvents.Out, new { permanentIds = new[] { concealed.InstanceId } });
+        _session.Event(PhasingEvents.In, new { permanentIds = new[] { inCard.InstanceId } });
+        _vm.Pump();
+
+        _vm.Log.Select(line => line.Text).Should().Equal(
+            "Bot's Sapphire Drake phases out", "A face-down permanent phases out", "Your Spirit token phases in");
+        _vm.View.FindCard(inCard.InstanceId)!.Tapped.Should().BeTrue();
+        _vm.View.FindCard(concealed.InstanceId).Should().BeNull();
+    }
+
     /// <summary>#219: a line of the client's own (a joined game's format) is one the reader sees.</summary>
     [Fact]
     public void ANote_IsALineOfTheLog()
