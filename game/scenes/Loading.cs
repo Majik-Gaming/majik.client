@@ -20,19 +20,18 @@ public partial class Loading : Control
         AddChild(new TableBackground().Full());
         var host = SessionHost.Instance;
         var o = host.Options;
-        var startupFailed = o == null && host.StartError != null;
         _title = Label("Shuffling up", V.Title, HorizontalAlignment.Center);
         _sub = Label(o == null ? "" : $"{Matchup(o)}. Loading the card pool and dealing opening hands.",
             V.Sub, HorizontalAlignment.Center, wrap: true).MinSize(560, 0);
-        _back = Button(startupFailed ? "Quit" : "Back to deck select", V.Secondary,
-            startupFailed ? () => host.Quit(1) : Back, 52);
+        _back = Button(host.StartFailed ? "Quit" : "Back to deck select", V.Secondary,
+            host.StartFailed ? () => host.Quit(1) : Back, 52);
         _back.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        var heading = startupFailed ? "Majik" : host.Online != null ? "Play a friend" : "Play against the bot";
+        var heading = host.StartFailed ? "Majik" : host.Online != null ? "Play a friend" : "Play against the bot";
         var box = VBox(18, Label(heading, V.Eyebrow, HorizontalAlignment.Center), _title, Scrolling(_sub, 560, 320), _back);
         var centre = new CenterContainer().Full();
         centre.AddChild(box);
         AddChild(centre);
-        if (startupFailed && host.Args.Get("shots") is { Length: > 0 } directory)
+        if (host.StartFailed && host.Args.Get("shots") is { Length: > 0 } directory)
         {
             var shots = new Screenshots(directory);
             AddChild(shots);

@@ -15,7 +15,7 @@ public partial class MainMenu : Control
     public override void _Ready()
     {
         var host = SessionHost.Instance;
-        if (host.Options == null && host.StartError != null)
+        if (host.StartFailed)
         {
             host.GoTo(Screens.Loading);
             return;

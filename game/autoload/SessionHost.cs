@@ -8,6 +8,7 @@ using Majik.Client.Session;
 using Majik.Client.Session.Decks;
 using Majik.Client.Session.Online;
 using Majik.Client.Session.Online.Lobbies;
+using Majik.Client.Ui;
 using Majik.Client.Ui.Layout;
 using Majik.Client.Ui.Online;
 
@@ -63,6 +64,10 @@ public partial class SessionHost : Node
 
     /// <summary>Set when starting a game failed.</summary>
     public string? StartError { get; private set; }
+
+    /// <summary>The client cannot run (a file of the engine is missing or damaged): the loading
+    /// screen shows <see cref="StartError"/>, and every way out ends with exit code 1.</summary>
+    public bool StartFailed { get; private set; }
 
     public bool IsStarting => _starting != null;
 
@@ -198,19 +203,30 @@ public partial class SessionHost : Node
             if (e is InputEventKey { Keycode: Key.Space } or InputEventKey { PhysicalKeycode: Key.Space })
                 InputMap.ActionEraseEvent("ui_accept", e);
 
-        // Check the packaged engine identity before the menu can open a screen that reads cards.
+        // Load the engine's files before the menu can open a screen that reads cards.
         try { _ = BuildIdentity.CardPool; }
-        catch (TypeInitializationException ex)
+        catch (Exception ex)
         {
-            var cause = ex.GetBaseException();
-            StartError = cause is FileNotFoundException { FileName: { } file }
-                && file.Split(',', 2)[0] == "Majik.DefinitionPack"
-                ? "Majik.DefinitionPack.dll is missing. Reinstall Majik to restore it."
-                : cause.Message;
-            GD.PushError($"Game start failed: {StartError}");
-            return;
+            StartFailed = true;
+            StartError = StartFailure.Message(ex);
+            GD.PushError($"Game start failed: {StartError} {ex}");
         }
+        if (!StartFailed) AddParts();
+        else if (Automated) CallDeferred(MethodName.Quit, 1); // nobody is there to press Quit
 
+        if (Args.Get("resolution") is { } res && res.Split('x') is [var w, var h]
+            && int.TryParse(w, out var wi) && int.TryParse(h, out var hi))
+            GetTree().Root.Size = new Vector2I(wi, hi);
+        // A person's run (no debug mode, no --resolution) opens at the remembered or default size (#39).
+        _personal = !Args.Has("autoplay") && !Args.Has("gallery") && !Args.Has("scenario-host") && !Args.Has("golden") && !Args.Has("cue-benchmark") && Args.Get("resolution") == null;
+        if (_personal) RestoreWindow();
+        GetTree().Root.SizeChanged += ApplyScale;
+        ApplyScale();
+    }
+
+    // What needs the engine: the card pool, the card images and sounds, and the debug drivers.
+    private void AddParts()
+    {
         // The card pool is the slow part of the first game start; warm it while the menu shows.
         _ = Task.Run(() =>
         {
@@ -236,14 +252,6 @@ public partial class SessionHost : Node
         if (Args.Get("motion") is { Length: > 0 } motionDir) AddChild(new MotionRecorder(motionDir));
         if (Args.Get("audit") is { Length: > 0 } auditDir)
             AddChild(new VisualRecorder(auditDir, Args.Get("audit-layer") ?? (Args.Has("gallery") ? "gallery" : "live")));
-        if (Args.Get("resolution") is { } res && res.Split('x') is [var w, var h]
-            && int.TryParse(w, out var wi) && int.TryParse(h, out var hi))
-            GetTree().Root.Size = new Vector2I(wi, hi);
-        // A person's run (no debug mode, no --resolution) opens at the remembered or default size (#39).
-        _personal = !Args.Has("autoplay") && !Args.Has("gallery") && !Args.Has("scenario-host") && !Args.Has("golden") && !Args.Has("cue-benchmark") && Args.Get("resolution") == null;
-        if (_personal) RestoreWindow();
-        GetTree().Root.SizeChanged += ApplyScale;
-        ApplyScale();
     }
 
     private bool _personal;
@@ -732,6 +740,7 @@ public partial class SessionHost : Node
     {
         if (_quitting) return;
         _quitting = true;
+        if (StartFailed && exitCode == 0) exitCode = 1;
         (GetTree().CurrentScene as Scenes.DeckBuilder)?.WriteNow();
         RememberWindow();
         _abandonStart = true;

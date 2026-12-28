@@ -103,6 +103,8 @@ public sealed class HandshakeTests
         { Good(code: "AAAAAA"), false, RefusalReason.WrongCode, "That invite code is not right. Ask your friend for the invite again." },
         { Good(protocol: 99), false, RefusalReason.VersionMismatch, $"You and your friend have different versions of Majik. Both of you need {BuildIdentity.Short(BuildIdentity.BuildId)}." },
         { Good(build: "0.0.1+old"), false, RefusalReason.VersionMismatch, $"You and your friend have different versions of Majik. Both of you need {BuildIdentity.Short(BuildIdentity.BuildId)}." },
+        { Good() with { CardPool = "0123456789abcdef" }, false, RefusalReason.VersionMismatch, $"You and your friend both have Majik {BuildIdentity.Short(BuildIdentity.BuildId)}, but the files differ. Both of you should install the same download again." },
+        { Good(build: "0.0.1+old") with { CardPool = "0123456789abcdef" }, false, RefusalReason.VersionMismatch, $"You and your friend have different versions of Majik. Both of you need {BuildIdentity.Short(BuildIdentity.BuildId)}." },
         { Good(deck: "NoSuchDeck"), false, RefusalReason.UnknownDeck, "The host does not have that deck." },
         { Good(), true, RefusalReason.GameFull, "That game already has two players." },
         { Good(name: "   "), false, RefusalReason.BadName, "Choose a name of 1 to 24 letters." },

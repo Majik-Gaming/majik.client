@@ -7,7 +7,9 @@ namespace Majik.Client.Session.Online;
 
 /// <summary>
 /// Online play compares the client build and a fingerprint of the engine, card data, bot and
-/// session layer. Two players running the same release have the same identities.
+/// session layer, made from the id the compiler gives each assembly. Two players of one release
+/// have the same files and match. The path a file was built in is part of its id, so two builds of
+/// the same source in different folders do not match.
 /// </summary>
 public static class BuildIdentity
 {
