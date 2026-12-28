@@ -134,6 +134,7 @@ public sealed class SimplePromptAnswerer
             : Has(nameof(ChooseSurveilCommand)) ? Surveil(prompt)
             : Has(nameof(ChooseLibraryPickCommand)) ? new ChooseLibraryPickCommand(prompt.Candidates?.FirstOrDefault()?.InstanceId)
             : Has(nameof(ChooseFromRevealedCommand)) ? Revealed(prompt)
+            : Has(nameof(ChooseCardNameCommand)) ? CardName(prompt)
             : Has(nameof(ChooseYesNoCommand)) ? new ChooseYesNoCommand(false)
             : Has(nameof(ChoiceCommand)) ? Choice(prompt)
             : Has(nameof(ChooseDamageDivisionCommand)) ? DamageDivision(prompt)
@@ -141,6 +142,16 @@ public sealed class SimplePromptAnswerer
 
         if (command is CancelCastCommand && _lastCast is Guid cancelled) _castThisWindow.Remove(cancelled);
         return command with { PlayerId = prompt.PlayerId };
+    }
+
+    /// <summary>First seen name, or the first catalog name allowed by the engine (CR 201.3).</summary>
+    public static ChooseCardNameCommand CardName(PromptDto prompt)
+    {
+        var view = prompt.CardNameView ?? throw new UnanswerablePromptException(prompt, "missing card-name view");
+        var name = view.Suggested.FirstOrDefault()
+            ?? Majik.Core.Api.GameFacade.SearchCardNames(null, view.NonlandOnly, limit: 1).FirstOrDefault()
+            ?? throw new UnanswerablePromptException(prompt, "the card name catalog is empty");
+        return new ChooseCardNameCommand(name) { PlayerId = prompt.PlayerId };
     }
 
     // As many of the offered sources as the remaining cost has mana, the first time it is asked.

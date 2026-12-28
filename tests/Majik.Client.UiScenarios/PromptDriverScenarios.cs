@@ -49,6 +49,16 @@ public sealed class PromptDriverScenarios(ClientProcess client, ITestOutputHelpe
         }
     }
 
+    [UiScenarioTheory]
+    [InlineData("mouse", "Eidolon of the Great Revel")]
+    [InlineData("keyboard", "Wear")]
+    public void CardName_IsAnsweredWithASeenOrTypedName(string input, string name)
+    {
+        using var app = Launch(new() { Board = "40-name-1-seen" });
+        app.Call("drive-shown-prompt", new JsonObject { ["input"] = input, ["name"] = name });
+        app.State.Commands.Should().ContainSingle(c => c.Contains(name, StringComparison.Ordinal));
+    }
+
     [UiScenarioFact]
     public void DamageWindow_ReentersTwiceAndKeepsFitting()
     {

@@ -1336,6 +1336,8 @@ public partial class Match : Control
     public string? AreaName(Control c) => c == _preview.Card || c == Fan?.PreviewCard || ModalShells().Any(m => m.Preview.Card == c) ? "preview" : c == _log ? "log" : null;
 
     /// <summary>The open modals (not those fading out).</summary>
+    internal bool CardNameSettled => _controller is not CardNameController name || name.Settled;
+
     public IEnumerable<ModalShell> ModalShells() => ModalLayer.GetChildren().OfType<ModalShell>().Where(m => !m.HasMeta(ModalShell.ClosingMeta));
 
     // A rebuilt modal frees its old tiles at the end of the frame: they are still in the tree until then.
@@ -1480,7 +1482,7 @@ public partial class Match : Control
             }
             return;
         }
-        if (key.Echo) return;
+        if (key.Echo || _controller is CardNameController { SearchHasFocus: true }) return;
         // #164: a reveal or look waits for OK, Enter, Space or Esc, whatever else is open.
         if (key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape && Reveal.Acknowledge())
         {

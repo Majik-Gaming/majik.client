@@ -265,6 +265,9 @@ public sealed record CardView(
     /// permanents only pile when it matches.</summary>
     public string Facts { get; init; } = "";
 
+    /// <summary>The name chosen by this permanent, if the engine shows one.</summary>
+    public string? ChosenCardName { get; init; }
+
     /// <summary>The engine refuses this card (#52): it is never offered to cast or play, whatever
     /// the mana or the timing. Not the same as a card that can't be cast right now.</summary>
     public bool IsRefused => NotPlayable != null;

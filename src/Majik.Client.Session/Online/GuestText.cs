@@ -31,6 +31,10 @@ internal static class GuestText
         _ when command is ChooseManaCommand => PaymentRefused,
         _ when command is DeclareAttackersCommand => "Check your attackers and attack requirements (CR 508.1d).",
         _ when command is DeclareBlockersCommand => "Check your blockers and block requirements (CR 509.1c).",
+        _ when command is ChooseCardNameCommand name && reason == $"'{name.Name}' is not the name of a nonland card."
+            => "That is not the name of a nonland card.",
+        _ when command is ChooseCardNameCommand name && reason == $"'{name.Name}' is not the name of a card."
+            => "No card has that name.",
         _ when command is ChooseTargetsCommand => "Choose from the targets offered for this effect (CR 601.2c).",
         _ => Refused,
     };

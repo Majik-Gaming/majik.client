@@ -228,6 +228,16 @@ public partial class ModalShell : Control
         Place();
     }
 
+    /// <summary>Hold a collapsed question at the top while the player looks at the table.</summary>
+    public void SetCompact(bool compact, float bandHeight)
+    {
+        Body.Visible = !compact;
+        _scrim.Visible = !compact;
+        MouseFilter = compact ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
+        _center.AnchorBottom = compact ? 0 : 1;
+        _center.OffsetBottom = compact ? bandHeight : 0;
+    }
+
     public ModalShell Set(string eyebrow, string title, string sub = "")
     {
         _eyebrow.Text = eyebrow;

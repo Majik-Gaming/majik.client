@@ -586,6 +586,7 @@ public partial class ScenarioHost : Node
             return Fail("no scripted prompt");
         var command = prompt switch
         {
+            CardNamePrompt when (string?)op.Req["name"] is { } name => new ChooseCardNameCommand(name),
             ChoicePrompt { IsOrderAll: true } order => new ChoiceCommand(order.Kind, order.Options.Select(o => o.Id).Reverse().ToArray()),
             OrderTriggersPrompt order => new OrderTriggersCommand(order.Triggers.Select(t => t.TriggerId).Reverse().ToArray()),
             PayManaPrompt { FloatingChoice: not null } pay => new FloatingManaPick(pay).Command(),

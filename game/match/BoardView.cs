@@ -397,6 +397,8 @@ public partial class BoardView : Control
             tag = "Revealed";
             colour = CardGlow.None;
         }
+        if (tag == null && zone == BoardZone.Battlefield && card.ChosenCardName is { } chosen)
+            return (chosen, CardGlow.None);
         return (tag, colour);
     }
 

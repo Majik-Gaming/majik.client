@@ -46,6 +46,9 @@ internal sealed record SnapshotChangedMessage : SessionMessage
 /// <summary>The engine awaits a command from the local player.</summary>
 public sealed record PromptMessage(PromptDto Prompt) : SessionMessage;
 
+/// <summary>A different seat is choosing a card name. The public notice carries only the seat.</summary>
+public sealed record AwaitingCardNameMessage(Guid? PlayerId) : SessionMessage;
+
 /// <summary>An engine event, already masked for the viewer. <see cref="EventDto.Seq"/> is monotonic.</summary>
 public sealed record EventMessage(EventDto Event) : SessionMessage
 {

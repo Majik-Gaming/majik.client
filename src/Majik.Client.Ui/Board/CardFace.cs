@@ -29,6 +29,8 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
     /// <summary>The same in words, for the enlarged preview.</summary>
     public string? StationNote { get; init; }
 
+    public string? ChosenNameNote { get; init; }
+
     /// <summary>Printed starting loyalty, else null.</summary>
     public int? Loyalty { get; init; }
 
@@ -111,6 +113,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
             if (PrintedPowerToughness is { } printed && PowerToughness is { } now && printed != now)
                 parts.Add($"Now {now} (printed {printed})");
             if (StationNote != null) parts.Add(StationNote);
+            if (ChosenNameNote != null) parts.Add(ChosenNameNote);
             return parts.Count == 0 ? null : string.Join(". ", parts);
         }
     }
@@ -158,6 +161,7 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
             PrintedPowerToughness = Printed(info),
             StationLevels = card.OnBattlefield ? station?.Levels(charge) : null,
             StationNote = card.OnBattlefield ? station?.LevelsNote(charge) : null,
+            ChosenNameNote = card.ChosenCardName is { } chosen ? $"Chosen name: {chosen}" : null,
             Loyalty = info?.Loyalty,
             CurrentLoyalty = card.Counters.TryGetValue(LoyaltyCounter, out var loyalty) ? loyalty : null,
             Added = AddedText.For(card),
@@ -181,6 +185,10 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
     /// <summary>A card known only by name (deck lists, modal pickers from snapshots).</summary>
     public static CardFace FromName(string name, ICardInfoService cards, int? power = null, int? toughness = null) =>
         Named(name, cards.Printed(name), power, toughness);
+
+    /// <summary>A name picked under CR 201.3 identifies one printed face or split half.</summary>
+    public static CardFace ForChosenName(string name, ICardInfoService cards) =>
+        Named(name, cards.PrintedSpell(name), null, null);
 
     private static CardFace Named(string name, CardInfo? info, int? power, int? toughness)
     {

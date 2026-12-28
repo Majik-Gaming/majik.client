@@ -49,6 +49,7 @@ public abstract class PromptController : IBoardOverlay
             PromptSurface.ModalList => new ListController(screen, prompt),
             PromptSurface.ManaUnits when prompt is PayManaPrompt f => new FloatingManaController(screen, f),
             PromptSurface.Number => new NumberController(screen, prompt),
+            PromptSurface.CardName when prompt is CardNamePrompt n => new CardNameController(screen, n),
             PromptSurface.Question => new QuestionController(screen, prompt),
             _ => new UnknownController(screen, prompt),
         };
@@ -197,8 +198,10 @@ public sealed class WaitingController(MatchScreen screen) : PromptController(scr
         else
             // From the snapshot's priority holder, the stack and the latest events only (never
             // from whose turn it is).
-            Cluster.Set(EngineActivity.Waiting(v, null, Vm.Activity) is { } s ? s.Title : "Working…",
-                EngineActivity.Waiting(v, null, Vm.Activity) is { } d ? d.Detail : "");
+        {
+            var waiting = EngineActivity.Waiting(v, null, Vm.Activity, Vm.CardNameChooser);
+            Cluster.Set(waiting?.Title ?? "Working…", waiting?.Detail ?? "");
+        }
         Cluster.SetPrimary("Waiting", null);
         Cluster.SetSecondary(FullControlToggle(Screen), YieldToggle(Screen));
     }

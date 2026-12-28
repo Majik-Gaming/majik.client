@@ -213,6 +213,13 @@ public sealed record PayManaPrompt(PromptDto Raw, bool CanCancel) : PromptModel(
     public (Guid? StackEntryId, Guid SourceCardId)? PaysFor => Payment is { } p ? (p.StackEntryId, p.SourceCardId) : null;
 }
 
+/// <summary>Choose a card name (CR 201.3), with the engine's suggestions in rank order.</summary>
+public sealed record CardNamePrompt(PromptDto Raw, string Label, IReadOnlyList<string> Suggested,
+    bool NonlandOnly, string? SourceCardName) : PromptModel(Raw)
+{
+    public override string Text => Label;
+}
+
 /// <summary>Order simultaneous triggers (CR 603.3b); <paramref name="Triggers"/> is the engine's default order.</summary>
 public sealed record OrderTriggersPrompt(PromptDto Raw, IReadOnlyList<TriggerOptionDto> Triggers) : PromptModel(Raw)
 {

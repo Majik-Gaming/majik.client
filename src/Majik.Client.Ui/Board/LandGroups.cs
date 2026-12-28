@@ -107,7 +107,7 @@ public static class LandGroups
 
     private static string Key(CardView c, string? mark) => string.Join('\u001f',
         c.Name, c.IsToken, c.Highlight, c.Tapped, c.IsCreature && c.SummoningSick, c.Power, c.Toughness,
-        c.ProducedManaColors, c.IsCommander, c.IsRevealed, c.NotPlayable, c.Facts, mark,
+        c.ProducedManaColors, c.IsCommander, c.IsRevealed, c.NotPlayable, c.Facts, c.ChosenCardName, mark,
         string.Join(',', c.Types), string.Join(',', c.Keywords ?? []), string.Join(',', c.Colors ?? []),
         string.Join(',', c.Abilities.Select(a => $"{a.Kind}:{a.Description}:{a.Text}:{a.Cost}")),
         string.Join(',', c.Activatable.Select(a => a.Kind).Order(StringComparer.Ordinal)));

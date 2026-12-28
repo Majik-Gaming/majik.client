@@ -61,6 +61,7 @@ public sealed record Resumed(long NextSeq) : WireMessage;
 /// <summary>The wire form of a <see cref="SessionMessage"/> (which stays free of wire concerns).</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type", UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization)]
 [JsonDerivedType(typeof(WirePrompt), "prompt")]
+[JsonDerivedType(typeof(WireAwaitingCardName), "awaitingCardName")]
 [JsonDerivedType(typeof(WireEvent), "event")]
 [JsonDerivedType(typeof(WireEnded), "ended")]
 public abstract record WireSessionMessage
@@ -68,6 +69,7 @@ public abstract record WireSessionMessage
     public static WireSessionMessage From(SessionMessage message) => message switch
     {
         PromptMessage p => new WirePrompt(p.Prompt),
+        AwaitingCardNameMessage a => new WireAwaitingCardName(a.PlayerId),
         EventMessage e => new WireEvent(e.Event),
         EndedMessage x => new WireEnded(x.Outcome, x.WinnerId, x.FaultText),
         _ => throw new ArgumentException($"No wire form for {message.GetType().Name}.", nameof(message)),
@@ -79,6 +81,11 @@ public abstract record WireSessionMessage
 public sealed record WirePrompt(PromptDto Prompt) : WireSessionMessage
 {
     public override SessionMessage ToSession() => new PromptMessage(Prompt);
+}
+
+public sealed record WireAwaitingCardName(Guid? PlayerId) : WireSessionMessage
+{
+    public override SessionMessage ToSession() => new AwaitingCardNameMessage(PlayerId);
 }
 
 public sealed record WireEvent(EventDto Event) : WireSessionMessage

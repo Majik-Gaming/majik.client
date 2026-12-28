@@ -695,12 +695,25 @@ public partial class Autoplay : Node
         };
     }
 
+    private (CardNamePrompt Prompt, Task<Majik.Core.Api.Commands.ChooseCardNameCommand> Answer)? _catalogAnswer;
+
     private void GameCommandAnswer(MatchViewModel vm, PromptModel prompt, Majik.Core.Api.Dtos.GameStateDto state)
     {
         Majik.Core.Api.Commands.GameCommand command;
         try
         {
-            command = _answerer.Answer(prompt.Raw, state);
+            if (prompt is CardNamePrompt { Suggested.Count: 0 } name)
+            {
+                if (_catalogAnswer is not { } work || !ReferenceEquals(work.Prompt, name))
+                {
+                    _catalogAnswer = (name, Task.Run(() => SimplePromptAnswerer.CardName(name.Raw)));
+                    return;
+                }
+                if (!work.Answer.IsCompleted) return;
+                _catalogAnswer = null;
+                command = work.Answer.GetAwaiter().GetResult();
+            }
+            else command = _answerer.Answer(prompt.Raw, state);
         }
         catch (UnanswerablePromptException ex)
         {

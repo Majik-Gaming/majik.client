@@ -126,6 +126,8 @@ public static class PromptReach
             BottomCardsPrompt b => view.You.Hand.Count >= b.Count,
             DamageDivisionPrompt d => d.Targets.Count > 0,
             OrderTriggersPrompt o => o.Triggers.Count > 0,
+            // An empty suggestion list still leaves the whole card pool searchable (CR 201.3).
+            CardNamePrompt => true,
             // Auto-pay, a lit source, or life for Phyrexian pips; the engine refuses a payment that
             // cannot pay and keeps the prompt.
             PayManaPrompt p => p.CanAutoPay || p.CanCancel || p.PhyrexianPips.Count > 0
@@ -139,7 +141,8 @@ public static class PromptReach
     /// <summary>The card a prompt belongs to: what is being paid for, else the top of the stack,
     /// else the prompt's label.</summary>
     private static string? Subject(PromptModel prompt, MatchView view) =>
-        prompt.Raw.ManaPayment?.SourceName
+        (prompt as CardNamePrompt)?.SourceCardName
+        ?? prompt.Raw.ManaPayment?.SourceName
         ?? (view.Stack.Count > 0 ? view.Stack[0].Description : null)
         ?? (string.IsNullOrWhiteSpace(prompt.Raw.Label) ? null : prompt.Raw.Label);
 
