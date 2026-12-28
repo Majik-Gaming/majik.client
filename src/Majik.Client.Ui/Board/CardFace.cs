@@ -187,8 +187,13 @@ public sealed record CardFace(string Name, string ManaCost, string TypeLine, str
         Named(name, cards.Printed(name), power, toughness);
 
     /// <summary>A name picked under CR 201.3 identifies one printed face or split half.</summary>
-    public static CardFace ForChosenName(string name, ICardInfoService cards) =>
-        Named(name, cards.PrintedSpell(name), null, null);
+    public static CardFace ForChosenName(string name, ICardInfoService cards)
+    {
+        var info = cards.GetPrintedFace(name);
+        var face = Named(name, info, null, null);
+        // A one-sided card shares one scan. Paint the named half by itself (CR 709.4a).
+        return info is { IsDoubleFaced: false, FaceOfCard: not null } ? face with { ImageName = null } : face;
+    }
 
     private static CardFace Named(string name, CardInfo? info, int? power, int? toughness)
     {

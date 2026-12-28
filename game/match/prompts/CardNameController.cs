@@ -15,7 +15,6 @@ namespace Majik.Client.Game.Table.Prompts;
 public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt) : ModalController(screen, prompt)
 {
     public const string SearchTag = "card-name-search";
-    public const string RowTag = "card-name:";
     public const string ChooseTag = "choose-card-name";
 
     private CardSearchBox _search = null!;
@@ -34,6 +33,13 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
     private (string Name, Task<CardFace> Work)? _painting;
     private bool _compact;
 
+    internal void DebugQuery(string query)
+    {
+        _search.Text = query;
+        _search.CaretColumn = query.Length;
+        SearchFor(query);
+    }
+
     internal bool Settled => _searching == null && _painting == null;
     public bool SearchHasFocus => _search.HasFocus();
 
@@ -47,22 +53,28 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
 
     public override void Exit()
     {
+        StopReceiving();
+        base.Exit();
+    }
+
+    private void StopReceiving()
+    {
         if (_tree != null) _tree.ProcessFrame -= ReceiveResults;
         _tree = null;
-        base.Exit();
     }
 
     protected override void Build(ModalShell shell)
     {
+        shell.TreeExiting += StopReceiving;
         shell.PanelWidth = Tokens.CardNameModalWidth;
-        shell.Set("CARD NAME", prompt.Text);
+        shell.Set("", prompt.Text);
         _search = Tagged(new CardSearchBox { PlaceholderText = "Search card names" }, SearchTag);
         _search.TextChanged += SearchFor;
         _search.GuiInput += SearchKeys;
         _heading = Label("", V.Heading);
         _feedback = Label("", V.Warning, wrap: true);
         _feedback.SetMeta("label", "Card name feedback");
-        _results = new CardResults(selectOnClick: true, rowTagPrefix: RowTag)
+        _results = new CardResults(selectOnClick: true)
             .MinSize(0, Tokens.CardNameListHeight).Expand(true, true);
         _results.Highlighted += Highlight;
         _results.Chosen += Choose;
@@ -74,10 +86,16 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
             _search.InsertTextAtCaret(typed);
             SearchFor(_search.Text);
         };
-        _preview = new BuilderCardPreview { PreviewHeight = Tokens.CardNamePreviewHeight };
+        _preview = new BuilderCardPreview
+        {
+            PreviewHeight = Tokens.CardNamePreviewHeight,
+            Hint = "Select a name to preview the card.",
+        };
         shell.Body.AddChild(_search);
         shell.Body.AddChild(HBox(16, VBox(8, _heading, _results, _feedback).Expand(true, true), _preview));
         _choose = Tagged(shell.AddButton("Choose", V.Primary, ChooseSelected), ChooseTag);
+        _choose.CustomMinimumSize = new Vector2(Tokens.CardNameChooseWidth, _choose.CustomMinimumSize.Y);
+        _choose.AddThemeFontSizeOverride("font_size", Tokens.CardNameChooseFontSize);
         _choose.ClipText = true;
         _choose.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _fold = shell.AddButton("Show table", V.Secondary, Fold);
@@ -93,10 +111,9 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
 
     public override void Cancel()
     {
-        if (_compact) return;
         _search.Clear();
         SearchFor("");
-        _search.GrabFocus();
+        if (!_compact) _search.GrabFocus();
     }
 
     // Space never submits this mandatory choice. Enter belongs to the focused editor or list.
@@ -108,7 +125,6 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
         if (Shell is not { } shell) return;
         shell.PanelWidth = _compact ? 0 : Tokens.CardNameModalWidth;
         shell.SetCompact(_compact, Tokens.CardNameCompactBand);
-        shell.Set(_compact ? "" : "CARD NAME", prompt.Text);
         _choose.Visible = !_compact;
         _fold.Text = _compact ? "Return to choice" : "Show table";
         (_compact ? (Control)_fold : _search).GrabFocus();

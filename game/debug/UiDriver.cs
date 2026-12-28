@@ -1,6 +1,7 @@
 using Godot;
 using Majik.Client.Game.Table;
 using Majik.Client.Game.Table.Prompts;
+using Majik.Client.Game.Ui.Builder;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Ui.Interaction;
@@ -349,7 +350,8 @@ public partial class UiDriver : Node
                 }
                 else
                 {
-                    yield return Tagged(CardNameController.RowTag + name.Name, $"the seen name {name.Name}");
+                    yield return new Step($"the seen name {name.Name}", () => All(ModalLayer).OfType<CardRow>()
+                        .FirstOrDefault(row => row.IsVisibleInTree() && row.Card == name.Name));
                 }
                 yield return new Step($"Choose {name.Name}", () =>
                     ByTag(CardNameController.ChooseTag) is Button button && !button.Disabled && button.Text == $"Choose {name.Name}"

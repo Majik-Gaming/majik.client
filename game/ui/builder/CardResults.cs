@@ -40,15 +40,13 @@ public partial class CardResults : Control
     public event Action<string?>? BackToSearch;
 
     private readonly bool _selectOnClick;
-    private readonly string? _rowTagPrefix;
 
     /// <summary>A selection made by mouse or keyboard, independent of pointer hover.</summary>
     public event Action<string>? Highlighted;
 
-    public CardResults(bool selectOnClick = false, string? rowTagPrefix = null)
+    public CardResults(bool selectOnClick = false)
     {
         _selectOnClick = selectOnClick;
-        _rowTagPrefix = rowTagPrefix;
         ClipContents = true;
         FocusMode = FocusModeEnum.All;
         MouseFilter = MouseFilterEnum.Pass;
@@ -128,11 +126,7 @@ public partial class CardResults : Control
             row.Position = new Vector2(0, i * Tokens.BuilderRow);
             row.Size = new Vector2(width, Tokens.BuilderRow - 2);
             var name = _names[_first + i];
-            if (rebind || row.Card != name)
-            {
-                row.Fill(name, _card(name), _copies(name), _problem(name));
-                if (_rowTagPrefix != null) row.SetMeta("answer", _rowTagPrefix + name);
-            }
+            if (rebind || row.Card != name) row.Fill(name, _card(name), _copies(name), _problem(name));
             row.SetPressedNoSignal((_selectOnClick || HasFocus()) && _first + i == _selected);
         }
         Looked?.Invoke(_names.Skip(_first).Take(shown).ToList());
@@ -281,6 +275,7 @@ public partial class CardRow : Button
         _held.Text = copies > 0 ? BuilderCopy.InDeck(copies) : "";
         _name.ThemeTypeVariation = problem != null ? V.Muted : "";
         _type.Text = problem ?? card?.TypeLine ?? "";
+        _type.Visible = _type.Text.Length != 0;
         _type.ThemeTypeVariation = problem != null ? V.Warning : V.Small;
         TooltipText = problem ?? "";
         _cost.SetCost(card?.ManaCost);

@@ -62,6 +62,7 @@ public partial class Autoplay : Node
     private double _sinceProgress;
     private double _timeout;
     private double _sceneTime;
+    private Task<(LocalGameSession Session, LocalGameOptions Options)>? _cardNamePosition;
     private Node? _scene;
     private MatchViewModel? _watched;
     private MatchViewModel? _tabled;
@@ -231,6 +232,18 @@ public partial class Autoplay : Node
             {
                 case MainMenu when _sceneTime > 0.6:
                     if (Shot("01-main-menu")) return;
+                    if (_driver is { Strict: true } && host.Args.Has("card-name-position"))
+                    {
+                        var seed = host.Args.GetInt("seed", 1);
+                        var starting = _cardNamePosition ??= Task.Run(() => CardNamePosition.Start(seed));
+                        if (!starting.IsCompleted) return;
+                        var (session, options) = starting.GetAwaiter().GetResult();
+                        _cardNamePosition = null;
+                        Progress();
+                        host.Attach(session, options);
+                        _scene = null;
+                        break;
+                    }
                     Progress();
                     host.DeckMode = _online != null ? DeckSelectMode.Online : DeckSelectMode.Bot;
                     if (_online != null) host.Settings.OnlineName = _onlineHost ? "Host" : "Guest";

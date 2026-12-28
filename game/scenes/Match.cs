@@ -1336,6 +1336,8 @@ public partial class Match : Control
     public string? AreaName(Control c) => c == _preview.Card || c == Fan?.PreviewCard || ModalShells().Any(m => m.Preview.Card == c) ? "preview" : c == _log ? "log" : null;
 
     /// <summary>The open modals (not those fading out).</summary>
+    internal void DebugCardNameQuery(string query) => (_controller as CardNameController)?.DebugQuery(query);
+
     internal bool CardNameSettled => _controller is not CardNameController name || name.Settled;
 
     public IEnumerable<ModalShell> ModalShells() => ModalLayer.GetChildren().OfType<ModalShell>().Where(m => !m.HasMeta(ModalShell.ClosingMeta));

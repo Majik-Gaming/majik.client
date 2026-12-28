@@ -400,6 +400,8 @@ public sealed class GameHost : IAsyncDisposable
         foreach (var session in _sessions)
             if (session != null && session.ViewerId != prompt?.PlayerId)
                 session.Enqueue(new AwaitingCardNameMessage(prompt?.PlayerId));
+            else if (session != null && previous != null)
+                session.Enqueue(new AwaitingCardNameMessage(null));
     }
 
     // Engine thread. Enqueue only. The facade publishes every seat's snapshot when one seat is asked

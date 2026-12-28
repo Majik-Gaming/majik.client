@@ -54,6 +54,26 @@ public sealed class CardInfoService : ICardInfoService
         return FaceOf(Get(whole), faceName.Trim(), index);
     }
 
+    /// <inheritdoc />
+    public CardInfo? GetPrintedFace(string name)
+    {
+        var info = this.PrintedSpell(name);
+        if (info?.FaceOfCard is not { } whole || !Faces.Value.TryGetValue(info.Name, out var at)
+            || CardPool.Value.GetByName(whole)?.Faces.ElementAtOrDefault(at.Index) is not { } print)
+            return info;
+
+        return info with
+        {
+            ManaCost = print.ManaCost ?? "",
+            TypeLine = print.TypeLine ?? info.TypeLine,
+            OracleText = print.OracleText ?? info.OracleText,
+            Power = print.Power,
+            Toughness = print.Toughness,
+            Loyalty = print.Loyalty,
+            Colors = print.Colors == null ? info.Colors : Letters(string.Concat(print.Colors)),
+        };
+    }
+
     // Every face name of a multi-face card ("Front // Back") to the card's name and the face's index.
     private static readonly Lazy<Dictionary<string, (string Whole, int Index)>> Faces = new(() =>
     {

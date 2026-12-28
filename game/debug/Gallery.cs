@@ -95,7 +95,7 @@ public partial class Gallery : Node
                 }
                 if (CardNameQuery is { } query)
                 {
-                    UiInput.Type(query);
+                    match.DebugCardNameQuery(query);
                     _phase = 8;
                     break;
                 }
@@ -961,7 +961,12 @@ public static class DemoBoards
                 ["Eidolon of the Great Revel", "Goblin Guide", "Lightning Bolt"], true, "Meddling Mage"),
         };
         yield return ("40-name-1-seen", board, chooseName);
-        if (!forScenario)
+        if (forScenario)
+            yield return ("card-name-unseen", board, chooseName with
+            {
+                CardNameView = chooseName.CardNameView! with { Suggested = [] },
+            });
+        else
         {
             yield return ("40-name-2-results", board, chooseName);
             yield return ("40-name-3-refused-land", board, chooseName);

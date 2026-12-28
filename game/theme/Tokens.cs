@@ -546,7 +546,7 @@ public static class Tokens
     public const int BuilderMargin = 24, BuilderGap = 18;
     public const int BuilderSearchHeight = 44;
     public const int CardNameModalWidth = 810, CardNamePreviewHeight = 350, CardNameListHeight = 330;
-    public const int CardNameCompactBand = 140;
+    public const int CardNameCompactBand = 140, CardNameChooseWidth = 520, CardNameChooseFontSize = 22;
     public const int BuilderDeckWidth = 404, BuilderSideWidth = 270;
     public const int BuilderCardHeight = 300, BuilderCardHeightMax = 560;   // the card rested on; the verdict has the rest
     public const int BuilderPreviewStep = 32;      // canonical px: few frame heights, each painted once

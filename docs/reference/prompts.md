@@ -197,3 +197,19 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   keys, never card names or question text. A reflexive "you may" (`ChoiceCommand`) and questions asked inside an
   ability's effect carry no key. Guards: `AlwaysChooseTests`, `AlwaysChooseInAGameTests`, the
   `always-choose` position in `AlwaysChooseScenarios`.
+
+## Choose a card name
+
+A card-name prompt (CR 201.3) opens a window with the engine's suggestions and a search box.
+Type a name to search the catalog, use the arrows or Page Up and Page Down to highlight a result,
+and press Enter or click Choose. Clicking a row highlights it, and double-clicking chooses it.
+Escape clears the search. Show table collapses the window while the choice stays pending.
+
+The catalog search and the highlighted card's preview data load off the Godot thread. The
+engine supplies the nonland constraint and validates the submitted name. In an online game the
+other seats see who is choosing. Once a permanent has a chosen name, its battlefield tile,
+preview and log show the name from the public state.
+
+To drive a real name prompt from the Eldrazi Tron sideboard, use the hidden click driver with
+`--autoplay --clicks=mouse --card-name-position --policy=thorough --seed=1`. This plays a
+built-in deck mirror from a placed position with Pithing Needle in hand.

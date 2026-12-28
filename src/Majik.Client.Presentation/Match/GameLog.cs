@@ -101,8 +101,8 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         var seen = new HashSet<Guid>();
         foreach (var card in state.Players.SelectMany(player => player.Battlefield.Cards))
         {
-            if (card.InstanceId == Guid.Empty || card.IsFaceDown || card.ChosenCardName is not { } chosen) continue;
             seen.Add(card.InstanceId);
+            if (card.InstanceId == Guid.Empty || card.IsFaceDown || card.ChosenCardName is not { } chosen) continue;
             if (_chosenNames.GetValueOrDefault(card.InstanceId) == chosen) continue;
             _chosenNames[card.InstanceId] = chosen;
             AddNote(seq, $"{card.Name} — Chosen name: {chosen}");

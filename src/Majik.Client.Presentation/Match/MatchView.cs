@@ -261,7 +261,7 @@ public sealed record CardView(
     IReadOnlyList<KeywordDto>? KeywordDetails = null)
 {
     /// <summary>What else the snapshot says about this permanent that sets it apart from another of
-    /// the same name (owner, chosen name or creature type, super- and subtypes): identical
+    /// the same name (owner, chosen creature type, super- and subtypes): identical
     /// permanents only pile when it matches.</summary>
     public string Facts { get; init; } = "";
 

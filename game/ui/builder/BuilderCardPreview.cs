@@ -18,6 +18,7 @@ public partial class BuilderCardPreview : Control
     private readonly Label _hint = Label(BuilderCopy.PreviewHint, V.Muted, HorizontalAlignment.Center, wrap: true);
     private string? _shown;
     public CardNode Card => _card;
+    public string Hint { set => _hint.Text = value; }
 
     public BuilderCardPreview()
     {
