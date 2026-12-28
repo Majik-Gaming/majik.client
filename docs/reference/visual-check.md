@@ -88,6 +88,11 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   answered by itself (auto-pass), and anything not played this way (other decks, cards the games
   never drew, online play).
 
+- `PromptDriverScenarios` answers a reachable fixture for each prompt model, surface and choice
+  shape in the scripted boards. Its coverage check reads the prompt model types, surfaces and
+  engine choice kinds. A placed Ponder game also reverses three Islands through the order
+  window by mouse and by keyboard. Trigger and card order rows both carry the item ID.
+
 `-Saved <name> -DecksDir <folder>` plays your seat with a saved deck of that folder, and
 `-BotDecks 'a;b;c'` names each bot seat's deck (a saved name works).
 

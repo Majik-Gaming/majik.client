@@ -238,6 +238,10 @@ public partial class ScenarioHost : Node
         "decks" => Decks(op),
         "type" => Type(op),
         "drive-damage-division" => DriveDamageDivision(op),
+        "drive-order" => DriveOrder(op),
+        "driver-prompt-cases" => DriverPromptCases(),
+        "drive-shown-prompt" => DriveShownPrompt(op),
+        "reattach-damage-window" => ReattachDamageWindow(op),
         "drive-turn-up" => DriveTurnUp(op),
         "drive-declaration-review" => DriveDeclarationReview(op),
         "drive-floating-mana" => DriveFloatingMana(op),
@@ -549,6 +553,84 @@ public partial class ScenarioHost : Node
         return FinishDriver(op.Driver);
     }
 
+    // Take one reachable fixture per model, surface and choice shape from the scripted boards.
+    private JsonObject DriverPromptCases()
+    {
+        var cases = new List<(string Board, string Model, PromptSurface Surface, string? Kind, string? Options)>();
+        foreach (var (board, state, raw) in DemoBoards.Scenes(_demo.ViewerId, _demo.BotId, forScenario: true))
+        {
+            if (raw.PlayerId != _demo.ViewerId) continue;
+            var prompt = PromptClassifier.Classify(raw);
+            var surface = PromptSurfaces.For(prompt);
+            if (surface == PromptSurface.Unknown ||
+                PromptReach.Check(prompt, MatchViewBuilder.Build(state, raw.PlayerId, prompt), state).Count != 0) continue;
+            var choice = prompt as ChoicePrompt;
+            var options = choice?.IsModes == true ? "Modes" :
+                choice == null ? null : string.Join(",", choice.Options.Select(o => o.Kind).Distinct().Order());
+            cases.Add((board, prompt.GetType().Name, surface, choice?.Kind, options));
+        }
+        return Ok(new JsonObject
+        {
+            ["cases"] = new JsonArray(cases.DistinctBy(c => (c.Model, c.Surface, c.Kind, c.Options)).Select(c => new JsonObject
+            {
+                ["board"] = c.Board, ["model"] = c.Model, ["surface"] = c.Surface.ToString(), ["kind"] = c.Kind, ["options"] = c.Options,
+            }).ToArray()),
+        });
+    }
+
+    private JsonObject? DriveShownPrompt(Op op)
+    {
+        if (op.Driver is { } driver)
+            return FinishDriver(driver, requireInput: true);
+        if (Match is not { } match || match.Vm.CurrentPrompt is not { } prompt || _demo.GetState() is not { } state)
+            return Fail("no scripted prompt");
+        var command = prompt switch
+        {
+            ChoicePrompt { IsOrderAll: true } order => new ChoiceCommand(order.Kind, order.Options.Select(o => o.Id).Reverse().ToArray()),
+            OrderTriggersPrompt order => new OrderTriggersCommand(order.Triggers.Select(t => t.TriggerId).Reverse().ToArray()),
+            PayManaPrompt { FloatingChoice: not null } pay => new FloatingManaPick(pay).Command(),
+            _ => new SimplePromptAnswerer(AnswerPolicy.Passive).Answer(prompt.Raw, state),
+        };
+        StartDriver(op, match, prompt, command);
+        return null;
+    }
+
+    private JsonObject? DriveOrder(Op op)
+    {
+        if (op.Driver != null) return FinishDriver(op.Driver);
+        if (Match is not { } match || match.Vm.CurrentPrompt is not ChoicePrompt { IsOrderAll: true } prompt)
+            return Fail("no order-all choice prompt");
+        if ((string?)op.Req["sameLabel"] is { } label &&
+            (prompt.Options.Count < 2 || prompt.Options.Any(o => o.Label != label)))
+            return Fail($"expected at least two options all labelled {label}");
+        StartDriver(op, match, prompt, new ChoiceCommand(prompt.Kind, prompt.Options.Select(o => o.Id).Reverse().ToArray()));
+        return null;
+    }
+
+    // Exercise the same modal instance leaving and entering the tree, as it does during a close
+    // animation. Grow its contents after each re-entry so a stale fit cannot pass.
+    private JsonObject? ReattachDamageWindow(Op op)
+    {
+        if (Match is not { } match || match.Vm.CurrentPrompt is not DamageDivisionPrompt ||
+            match.ModalShells().SingleOrDefault() is not { } shell ||
+            shell.FindChildren("*", nameof(ScrollContainer), true, false).OfType<ScrollContainer>().SingleOrDefault() is not { } scroll)
+            return Fail("no scrollable damage division window");
+
+        var contents = scroll.GetChild<Control>(0);
+        if (op.Frames < 4) return null;
+        if (op.Stage > 0 && scroll.CustomMinimumSize.Y > op.At.Y) op.Point++;
+        if (op.Stage == 2) return Ok(new JsonObject { ["refits"] = op.Point });
+
+        var parent = shell.GetParent();
+        parent.RemoveChild(shell);
+        parent.AddChild(shell);
+        op.At = scroll.CustomMinimumSize;
+        contents.CustomMinimumSize = new Vector2(0, contents.GetCombinedMinimumSize().Y + 8);
+        op.Stage++;
+        op.Frames = 0;
+        return null;
+    }
+
     private JsonObject? DriveDeclarationReview(Op op)
     {
         if (op.Driver == null)
@@ -585,11 +667,12 @@ public partial class ScenarioHost : Node
         op.Driver.Drive(match, match.Vm, prompt, command, "scenario");
     }
 
-    private JsonObject? FinishDriver(UiDriver driver)
+    private JsonObject? FinishDriver(UiDriver driver, bool requireInput = false)
     {
         if (driver.Busy) return null;
         driver.QueueFree();
-        return driver.Failures.FirstOrDefault() is { } failure ? Fail(failure.Reason) : Ok();
+        if (driver.Failures.FirstOrDefault() is { } failure) return Fail(failure.Reason);
+        return requireInput && driver.Exercised.Count == 0 ? Fail("the driver submitted no input") : Ok();
     }
 
     // ── Reading the screen ────────────────────────────────────────────────

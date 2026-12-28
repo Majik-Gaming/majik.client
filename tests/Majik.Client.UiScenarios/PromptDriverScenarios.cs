@@ -1,0 +1,59 @@
+using System.Text.Json.Nodes;
+using Majik.Client.Presentation.Prompts;
+using Majik.Client.Ui.Interaction;
+using Majik.Client.UiScenarios.Driver;
+using Majik.Core.Players.Agents;
+using Xunit.Abstractions;
+
+namespace Majik.Client.UiScenarios;
+
+public sealed class PromptDriverScenarios(ClientProcess client, ITestOutputHelper output) : ScenarioTest(client, output)
+{
+    [UiScenarioTheory]
+    [InlineData("mouse")]
+    [InlineData("keyboard")]
+    public void Ponder_ReversesIdenticalCardsThroughTheOrderWindow(string input)
+    {
+        using var app = Launch(new() { Position = "look-ponder" }, $"ponder-order-{input}");
+        app.Mulligan.Keep();
+        app.PassUntil(s => s.PromptKind == "Priority" && s.YourTurn && IsMain(s.Phase));
+        app.Hand.Card("Ponder").Click();
+        app.PassUntil(s => s.PromptKind == "Choice");
+
+        app.Call("drive-order", new JsonObject { ["input"] = input, ["sameLabel"] = "Island" });
+        app.State.Commands.Should().ContainSingle(c => c.StartsWith("Choice ", StringComparison.Ordinal));
+    }
+
+    [UiScenarioFact]
+    public void EveryPromptModelSurfaceAndChoiceKind_HasAnAnswerThroughTheScreen()
+    {
+        using var app = Launch(new() { Board = Boards.DamageDivision, AutoPayMana = false });
+        var cases = app.Call("driver-prompt-cases")["cases"]!.AsArray().Select(x => x!.AsObject()).ToList();
+        var models = typeof(PromptModel).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(PromptModel)) && !t.IsAbstract && t != typeof(UnknownPrompt))
+            .Select(t => t.Name);
+        cases.Select(c => (string)c["model"]!).Distinct().Should().BeEquivalentTo(models);
+        cases.Select(c => (string)c["surface"]!).Distinct().Should().BeEquivalentTo(
+            Enum.GetValues<PromptSurface>().Where(s => s != PromptSurface.Unknown).Select(s => s.ToString()));
+        cases.Select(c => (string?)c["kind"]).OfType<string>().Distinct().Should().BeEquivalentTo(Enum.GetNames<ChoiceKind>());
+
+        foreach (var fixture in cases)
+        {
+            Output.WriteLine(fixture.ToJsonString());
+            app.Call("board", new JsonObject { ["name"] = (string)fixture["board"]! });
+            app.Call("drive-shown-prompt");
+        }
+    }
+
+    [UiScenarioFact]
+    public void DamageWindow_ReentersTwiceAndKeepsFitting()
+    {
+        using var app = Launch(new() { Board = Boards.DamageDivision });
+        var refits = (int)app.Call("reattach-damage-window")["refits"]!;
+
+        var (exitCode, printed) = Client.QuitAndWait(TimeSpan.FromSeconds(30));
+        printed.Should().NotContain(line => line.StartsWith("ERROR:", StringComparison.Ordinal));
+        exitCode.Should().Be(0);
+        refits.Should().Be(2);
+    }
+}

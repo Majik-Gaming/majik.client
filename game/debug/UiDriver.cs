@@ -345,6 +345,16 @@ public partial class UiDriver : Node
             case ChoiceCommand { YesNo: var yes } when prompt is ChoicePrompt { IsYesNo: true } && OptionalChoice.AnswersOf(prompt) is { } a:
                 yield return new Step(yes ? a.Yes : a.No, () => ModalButton(yes ? a.Yes : a.No));
                 break;
+            case ChoiceCommand c when prompt is ChoicePrompt { IsOrderAll: true }:
+                foreach (var s in Reorder(c.SelectedInstanceIds)) yield return s;
+                yield return modalPrimary;
+                break;
+            case ChoiceCommand c when prompt is ChoicePrompt split && PromptSurfaces.For(split) == PromptSurface.ModalPiles:
+                // The answer names pile one. All cards start there, so move its complement.
+                foreach (var id in split.Options.Select(o => o.Id).Except(c.SelectedInstanceIds))
+                    yield return CardOrTile(id);
+                yield return modalPrimary;
+                break;
             case ChoiceCommand c:
                 foreach (var id in c.SelectedInstanceIds)
                 {
@@ -398,30 +408,25 @@ public partial class UiDriver : Node
     /// <summary>Up presses (one per step, from the order on screen) until the list matches.</summary>
     private IEnumerable<Step> Reorder(IReadOnlyList<Guid> order)
     {
-        for (var i = 0; i < 30; i++)
+        var rank = order.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+        // Each Up swaps an inverted pair. Reversing the whole list takes at most this many swaps.
+        for (var i = 0; i < (long)order.Count * (order.Count - 1) / 2; i++)
             yield return new Step("Up to reorder", () =>
             {
-                if (_prompt is not OrderTriggersPrompt t) return Skip;
-                var shown = ShownOrder(t);
+                var shown = ShownOrder();
+                if (shown.Count != order.Count || shown.Distinct().Count() != order.Count || shown.Any(id => !rank.ContainsKey(id)))
+                    return null;
                 for (var k = 1; k < shown.Count; k++)
-                    if (order.ToList().IndexOf(shown[k]) < order.ToList().IndexOf(shown[k - 1])) return ByTag($"up:{k}");
+                    if (rank[shown[k]] < rank[shown[k - 1]]) return ByTag($"up:{k}");
                 return Skip;
             });
     }
 
-    // The trigger rows in screen order, by their "N." label and text.
-    private List<Guid> ShownOrder(OrderTriggersPrompt t)
-    {
-        var labels = ModalLayer.FindChildren("*", nameof(Label), true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text).ToList();
-        var result = new List<(int, Guid)>();
-        foreach (var x in t.Triggers)
-        {
-            var text = $"{x.SourceName}: {x.Text}";
-            var at = labels.IndexOf(text);
-            if (at >= 0) result.Add((at, x.TriggerId));
-        }
-        return result.OrderBy(r => r.Item1).Select(r => r.Item2).ToList();
-    }
+    // Both lists draw tagged rows in child order, even when the printed labels are identical.
+    private List<Guid> ShownOrder() => All(ModalLayer).OfType<Control>()
+        .Where(row => row.IsVisibleInTree() && row.HasMeta(ListController.OrderItemMeta))
+        .Select(row => Guid.Parse(row.GetMeta(ListController.OrderItemMeta).AsString()))
+        .ToList();
 
     /// <summary>A sentinel: this step has nothing left to do.</summary>
     private static readonly Control Skip = new();
@@ -871,6 +876,9 @@ public partial class UiDriver : Node
         ChooseScryCommand s => $"Scry[{string.Join(",", s.ToBottomInstanceIds.Order())}]",
         ChooseSurveilCommand s => $"Surveil[{string.Join(",", s.ToGraveyardInstanceIds.Order())}]",
         ChooseDamageDivisionCommand d => $"Damage[{string.Join(",", d.Allocations.OrderBy(a => a.TargetId).Select(a => $"{a.TargetId}={a.Amount}"))}]",
+        OrderTriggersCommand o => $"OrderTriggers[{string.Join(",", o.StackObjectIdsInOrder)}]",
+        ChoiceCommand ch when string.Equals(ch.Kind, "SplitIntoPiles", StringComparison.OrdinalIgnoreCase) =>
+            $"Choice[{ch.YesNo}|{string.Join(",", ch.SelectedInstanceIds.Order())}]",
         ChoiceCommand ch => $"Choice[{ch.YesNo}|{string.Join(",", ch.SelectedInstanceIds)}]",
         // The seat fills in the player; the scripted answerer already did.
         _ => (c with { PlayerId = Guid.Empty }).ToString(),
@@ -937,7 +945,12 @@ public partial class UiDriver : Node
 
     private void Count(SortedDictionary<string, int> into)
     {
-        var kind = _prompt is ChoicePrompt { IsModes: true } ? "Choice(modes)" : KindOf(_prompt!);
+        var kind = _prompt switch
+        {
+            ChoicePrompt { IsModes: true } => "Choice(modes)",
+            ChoicePrompt { IsOrderAll: true } => "Choice(order)",
+            _ => KindOf(_prompt!),
+        };
         if (_want is CancelCastCommand) kind += "(cancel)";
         // #116: an "up to" targets prompt answered with no target (the primary's "No target").
         if (_want is ChooseTargetsCommand { TargetInstanceIds.Count: 0 } && _prompt is TargetsPrompt { MinTargets: 0 } t)

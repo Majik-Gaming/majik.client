@@ -7,9 +7,9 @@ namespace Majik.Client.Session.Scripting;
 public static class LookPosition
 {
     /// <summary>The position names, as a scenario asks for them.</summary>
-    public const string Surveil = "look-surveil", Scry = "look-scry", Top = "look-top", Bauble = "look-bauble", Reveal = "look-reveal";
+    public const string Surveil = "look-surveil", Scry = "look-scry", Top = "look-top", Bauble = "look-bauble", Reveal = "look-reveal", Ponder = "look-ponder";
 
-    public static bool Is(string? position) => position is Surveil or Scry or Top or Bauble or Reveal;
+    public static bool Is(string? position) => position is Surveil or Scry or Top or Bauble or Reveal or Ponder;
 
     public static (LocalGameSession Session, LocalGameOptions Options) Start(string position, int seed)
     {
@@ -26,6 +26,8 @@ public static class LookPosition
             Bauble => (Cards(("Mishra's Bauble", field)), Cards(), "Mountain"),
             // A public reveal (CR 701.20): the bot reveals its hand, then you choose from it.
             Reveal => (Cards(("Swamp", field), ("Thoughtseize", hand)), Cards(), "Mountain"),
+            // CR 401.4: keep the top three in a chosen order. Duplicate names expose label-based matching.
+            Ponder => (Cards(("Island", field), ("Ponder", hand)), Cards(), "Island"),
             _ => throw new ArgumentException($"no look position '{position}'", nameof(position)),
         };
         var options = new LocalGameOptions("You", "Burn", "Burn", seed, MaxTurns: 4, FirstSeat: 0);
