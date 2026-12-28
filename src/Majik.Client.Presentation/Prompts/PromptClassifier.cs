@@ -60,6 +60,10 @@ public static class PromptClassifier
             return prompt.RevealView is { } reveal
                 ? new RevealPrompt(prompt, reveal.Label, reveal.Revealed, reveal.EligibleInstanceIds, reveal.Optional)
                 : new UnknownPrompt(prompt, "reveal prompt without RevealView");
+        if (Has(nameof(ChooseCardNameCommand)))
+            return prompt.CardNameView is { } name
+                ? new CardNamePrompt(prompt, name.Label, name.Suggested, name.NonlandOnly, name.SourceCardName)
+                : new UnknownPrompt(prompt, "card-name prompt without CardNameView");
         if (Has(nameof(ChooseYesNoCommand)))
         {
             var view = prompt.YesNoView;

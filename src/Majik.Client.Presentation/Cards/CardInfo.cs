@@ -47,6 +47,10 @@ public interface ICardInfoService
     /// card's back ("Insectile Aberration", CR 712), with that face's cost, type line and rules
     /// text only; null when no card has a face of that name.</summary>
     CardInfo? GetFace(string faceName) => null;
+
+    /// <summary>The complete printed face for a catalog name, where there is no game snapshot
+    /// to supply the face's characteristics (CR 201.3).</summary>
+    CardInfo? GetPrintedFace(string name) => this.PrintedSpell(name);
 }
 
 /// <summary>The one place that turns a name the engine gives into printed text and a picture: a

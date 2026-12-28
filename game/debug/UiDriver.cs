@@ -1,6 +1,7 @@
 using Godot;
 using Majik.Client.Game.Table;
 using Majik.Client.Game.Table.Prompts;
+using Majik.Client.Game.Ui.Builder;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Ui.Interaction;
@@ -78,7 +79,7 @@ public partial class UiDriver : Node
     /// <summary>A step: find the control to act on (null = not on screen), and how. <c>Card</c>: the
     /// card it picks, which may be in the zone fan (no control of its own).</summary>
     private sealed record Step(string What, Func<Control?> Find, bool OnlyIfUnanswered = false, Key? Key = null, Guid? Card = null,
-        string? Text = null);
+        string? Text = null, bool WaitForControl = false);
 
     public void Drive(MatchScreen match, MatchViewModel vm, PromptModel prompt, GameCommand want, string frame)
     {
@@ -342,6 +343,20 @@ public partial class UiDriver : Node
             case ChooseYesNoCommand y when OptionalChoice.AnswersOf(prompt) is { } q:
                 yield return new Step(y.Answer ? q.Yes : q.No, () => ModalButton(y.Answer ? q.Yes : q.No));
                 break;
+            case ChooseCardNameCommand name when prompt is CardNamePrompt named:
+                if (TypesCardName(named, name))
+                {
+                    yield return Tagged(CardNameController.SearchTag, "the card name search") with { Text = name.Name };
+                }
+                else
+                {
+                    yield return new Step($"the seen name {name.Name}", () => All(ModalLayer).OfType<CardRow>()
+                        .FirstOrDefault(row => row.IsVisibleInTree() && row.Card == name.Name));
+                }
+                yield return new Step($"Choose {name.Name}", () =>
+                    ByTag(CardNameController.ChooseTag) is Button button && !button.Disabled && button.Text == $"Choose {name.Name}"
+                        ? button : null, Key: Key.Enter, WaitForControl: true);
+                break;
             case ChoiceCommand { YesNo: var yes } when prompt is ChoicePrompt { IsYesNo: true } && OptionalChoice.AnswersOf(prompt) is { } a:
                 yield return new Step(yes ? a.Yes : a.No, () => ModalButton(yes ? a.Yes : a.No));
                 break;
@@ -477,6 +492,9 @@ public partial class UiDriver : Node
             _ => want,
         };
     }
+
+    private bool TypesCardName(CardNamePrompt prompt, ChooseCardNameCommand command) =>
+        _input == DriveInput.Keyboard || prompt.Suggested.FirstOrDefault() != command.Name;
 
     private Control? Tile(Guid id) => All(ModalLayer).OfType<Control>()
         .FirstOrDefault(c => c.IsVisibleInTree() && c.HasMeta(ModalController.AnswerMeta) && (string)c.GetMeta(ModalController.AnswerMeta) == id.ToString()) is CardTile t
@@ -667,6 +685,7 @@ public partial class UiDriver : Node
         if (_sent != null && step.OnlyIfUnanswered) { NextStep(); return; }
         if (_input == DriveInput.Keyboard && step.Key is Key key)
         {
+            if (step.WaitForControl && !ControlReady(step)) return;
             SendKey(key);
             _phase = 3;
             _frames = 0;
@@ -685,6 +704,7 @@ public partial class UiDriver : Node
             // A step that follows an answer the UI already sent (a menu that never opened because
             // the card had one ability) is not needed.
             if (_sent != null) { NextStep(); return; }
+            if (step.WaitForControl && _wait < 10) return;
             Fail(step.What, null, "no control for it on screen");
             return;
         }
@@ -692,6 +712,13 @@ public partial class UiDriver : Node
         if (target is BaseButton { Disabled: true }) { Fail(step.What, target, "its control is disabled"); return; }
         if (_input == DriveInput.Mouse) Click(step, target);
         else Tab(step, target);
+    }
+
+    private bool ControlReady(Step step)
+    {
+        if (step.Find() is { } control && GodotObject.IsInstanceValid(control) && control.IsVisibleInTree()) return true;
+        if (_wait >= 10) Fail(step.What, null, "the search result did not become ready");
+        return false;
     }
 
     private int _clickStage;
@@ -952,6 +979,12 @@ public partial class UiDriver : Node
             _ => KindOf(_prompt!),
         };
         if (_want is CancelCastCommand) kind += "(cancel)";
+        if (_prompt is CardNamePrompt named && _want is ChooseCardNameCommand name)
+        {
+            kind += TypesCardName(named, name) ? "(typed)" : "(suggested)";
+            if (ReferenceEquals(into, Exercised))
+                GD.Print($"[via-ui] {named.SourceCardName}: chose {name.Name} (turn {_vm!.View.TurnNumber})");
+        }
         // #116: an "up to" targets prompt answered with no target (the primary's "No target").
         if (_want is ChooseTargetsCommand { TargetInstanceIds.Count: 0 } && _prompt is TargetsPrompt { MinTargets: 0 } t)
         {

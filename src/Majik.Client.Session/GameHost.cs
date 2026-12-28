@@ -59,6 +59,8 @@ public sealed class GameHost : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly List<IDisposable> _subscriptions = new();
     private readonly object _submitGate = new();  // one facade submit at a time
+    private readonly object _cardNameGate = new();
+    private PromptDto? _cardNamePrompt;
     private readonly TimeProvider _time;       // the bounded waits for the engine (a fake clock in tests)
     private int _disposed;
     private bool _finishingLastHumanConcession;
@@ -271,8 +273,13 @@ public sealed class GameHost : IAsyncDisposable
             // then awaits the engine's next prompt. A refusal therefore surfaces as an
             // already-faulted task, with the same prompt still pending; anything that faults later
             // is the game loop and reaches RunEngineAsync.
+            PromptDto? answeringName;
+            lock (_cardNameGate) answeringName = _cardNamePrompt;
             var submitted = _facade.SubmitAsync(command, CancellationToken.None);
             if (submitted.IsFaulted) return SubmitResult.Rejected(submitted.Exception!.GetBaseException().Message);
+            if (command is ChooseCardNameCommand && answeringName?.PlayerId == command.PlayerId)
+                lock (_cardNameGate)
+                    if (ReferenceEquals(_cardNamePrompt, answeringName)) PublishCardNameWait(null);
             _ = submitted.ContinueWith(
                 static t => _ = t.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
@@ -380,7 +387,21 @@ public sealed class GameHost : IAsyncDisposable
         _hooks.OnEngineCallback?.Invoke();
         var prompted = SessionOf(prompt.PlayerId);
         OnSnapshotPublished(prompted);
+        lock (_cardNameGate) PublishCardNameWait(prompt.CardNameView == null ? null : prompt);
         prompted?.Enqueue(new PromptMessage(prompt));
+    }
+
+    // Called under _cardNameGate. No private prompt fields cross to another seat.
+    private void PublishCardNameWait(PromptDto? prompt)
+    {
+        var previous = _cardNamePrompt?.PlayerId;
+        _cardNamePrompt = prompt;
+        if (previous == prompt?.PlayerId) return;
+        foreach (var session in _sessions)
+            if (session != null && session.ViewerId != prompt?.PlayerId)
+                session.Enqueue(new AwaitingCardNameMessage(prompt?.PlayerId));
+            else if (session != null && previous != null)
+                session.Enqueue(new AwaitingCardNameMessage(null));
     }
 
     // Engine thread. Enqueue only. The facade publishes every seat's snapshot when one seat is asked

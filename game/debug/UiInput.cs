@@ -72,10 +72,13 @@ public static class UiInput
 
     public static void Move(Vector2 at) => Send(new InputEventMouseMotion { Position = at, GlobalPosition = at });
 
-    public static void Click(Vector2 at, MouseButton button)
+    public static void Click(Vector2 at, MouseButton button, bool doubleClick = false)
     {
         var mask = button == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left;
-        Send(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, ButtonMask = mask, Pressed = true });
+        Send(new InputEventMouseButton
+        {
+            Position = at, GlobalPosition = at, ButtonIndex = button, ButtonMask = mask, Pressed = true, DoubleClick = doubleClick,
+        });
         Send(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = false });
     }
 

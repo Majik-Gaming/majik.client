@@ -16,7 +16,7 @@ public sealed record LogEntry(long Seq, string EventType, string Text, bool IsMi
 
 /// <summary>
 /// Events become log lines, formatted only from the event payloads plus names seen in earlier
-/// snapshots and events (nothing is inferred by diffing state). The viewer is "You" (second
+/// snapshots and events. Chosen card names come from the public battlefield snapshot. The viewer is "You" (second
 /// person: "You pay 2 life", "Goblin Guide attacks you"); the other player goes by their name.
 /// A name the payload withholds (CR 706 masking) or we never saw reads "a card" / "a permanent",
 /// never an id or an empty string.
@@ -91,6 +91,24 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
             changed = true;
         }
         return changed;
+    }
+
+    // The engine exposes a permanent's chosen name in snapshots (CR 201.3), with no event of its own.
+    private readonly Dictionary<Guid, string> _chosenNames = new();
+
+    public void NoteChosenNames(GameStateDto state, long seq)
+    {
+        var seen = new HashSet<Guid>();
+        foreach (var card in state.Players.SelectMany(player => player.Battlefield.Cards))
+        {
+            seen.Add(card.InstanceId);
+            if (card.InstanceId == Guid.Empty || card.IsFaceDown || card.ChosenCardName is not { } chosen) continue;
+            if (_chosenNames.GetValueOrDefault(card.InstanceId) == chosen) continue;
+            _chosenNames[card.InstanceId] = chosen;
+            AddNote(seq, $"{card.Name} — Chosen name: {chosen}");
+        }
+        foreach (var gone in _chosenNames.Keys.Where(id => !seen.Contains(id)).ToArray())
+            _chosenNames.Remove(gone);
     }
 
     public void AddDefect(long seq, string text) => Push(new LogEntry(seq, PromptDefect, text, IsMinor: false), default);

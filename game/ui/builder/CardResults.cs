@@ -39,8 +39,14 @@ public partial class CardResults : Control
     /// <summary>A letter typed into the list, or "up" from its first row (null).</summary>
     public event Action<string?>? BackToSearch;
 
-    public CardResults()
+    private readonly bool _selectOnClick;
+
+    /// <summary>A selection made by mouse or keyboard, independent of pointer hover.</summary>
+    public event Action<string>? Highlighted;
+
+    public CardResults(bool selectOnClick = false)
     {
+        _selectOnClick = selectOnClick;
         ClipContents = true;
         FocusMode = FocusModeEnum.All;
         MouseFilter = MouseFilterEnum.Pass;
@@ -121,7 +127,7 @@ public partial class CardResults : Control
             row.Size = new Vector2(width, Tokens.BuilderRow - 2);
             var name = _names[_first + i];
             if (rebind || row.Card != name) row.Fill(name, _card(name), _copies(name), _problem(name));
-            row.SetPressedNoSignal(HasFocus() && _first + i == _selected);
+            row.SetPressedNoSignal((_selectOnClick || HasFocus()) && _first + i == _selected);
         }
         Looked?.Invoke(_names.Skip(_first).Take(shown).ToList());
     }
@@ -132,17 +138,57 @@ public partial class CardResults : Control
         row.Pressed += () =>
         {
             // A toggle only shows the highlight; a press adds the card.
-            var at = _names.ToList().IndexOf(row.Card);
-            if (at >= 0) _selected = at;
+            var at = _first + _rows.IndexOf(row);
+            if (_selectOnClick)
+            {
+                Select(at);
+                return;
+            }
+            if (at < _names.Count) _selected = at;
             row.SetPressedNoSignal(HasFocus());
             Chosen?.Invoke(row.Card);
         };
         row.GuiInput += e =>
         {
-            if (e is InputEventMouseMotion && row.Visible) Pointed?.Invoke(row.Card);
+            if (_selectOnClick && e is InputEventMouseButton
+                { ButtonIndex: MouseButton.Left, Pressed: true, DoubleClick: true } && row.Visible)
+            {
+                Select(_first + _rows.IndexOf(row));
+                Chosen?.Invoke(row.Card);
+                row.AcceptEvent();
+            }
+            else if (e is InputEventMouseMotion && row.Visible) Pointed?.Invoke(row.Card);
         };
         _rows.Add(row);
         AddChild(row);
+    }
+
+    public void Select(string? name)
+    {
+        if (name != null)
+        {
+            for (var i = 0; i < _names.Count; i++)
+            {
+                if (_names[i] != name) continue;
+                Select(i);
+                return;
+            }
+        }
+        _selected = -1;
+        Lay(rebind: false);
+    }
+
+    public void MoveSelection(Key key)
+    {
+        var next = key switch
+        {
+            Key.Up => _selected - 1,
+            Key.Down => _selected + 1,
+            Key.Pageup => _selected - Fitting,
+            Key.Pagedown => _selected + Fitting,
+            _ => _selected,
+        };
+        Select(next);
     }
 
     private void Select(int at)
@@ -153,6 +199,7 @@ public partial class CardResults : Control
         else if (_selected >= _first + Fitting) _first = _selected - Fitting + 1;
         Lay(rebind: false);
         Pointed?.Invoke(_names[_selected]);
+        Highlighted?.Invoke(_names[_selected]);
     }
 
     public override void _GuiInput(InputEvent e)
@@ -166,7 +213,7 @@ public partial class CardResults : Control
         if (e is not InputEventKey { Pressed: true } key) return;
         switch (key.Keycode)
         {
-            case Key.Up when _selected <= 0: BackToSearch?.Invoke(null); break;
+            case Key.Up when !_selectOnClick && _selected <= 0: BackToSearch?.Invoke(null); break;
             case Key.Up: Select(_selected - 1); break;
             case Key.Down: Select(_selected + 1); break;
             case Key.Pageup: Select(_selected - Fitting); break;
@@ -176,10 +223,12 @@ public partial class CardResults : Control
             case Key.Enter or Key.KpEnter: if (Selected is { } add) Chosen?.Invoke(add); break;
             case Key.Delete: if (Selected is { } gone) Removed?.Invoke(gone); break;
             case Key.Tab or Key.Escape: return;
+            case Key.Space when _selectOnClick: break;
             default:
                 var typed = key.Unicode == 0 ? "" : char.ConvertFromUtf32((int)key.Unicode);
-                if (typed == "+" || key.Keycode == Key.KpAdd) { if (Selected is { } more) Chosen?.Invoke(more); }
-                else if (typed == "-" || key.Keycode == Key.KpSubtract) { if (Selected is { } less) Removed?.Invoke(less); }
+                // In the name picker these are letters of a name: "+" must never choose one.
+                if (!_selectOnClick && (typed == "+" || key.Keycode == Key.KpAdd)) { if (Selected is { } more) Chosen?.Invoke(more); }
+                else if (!_selectOnClick && (typed == "-" || key.Keycode == Key.KpSubtract)) { if (Selected is { } less) Removed?.Invoke(less); }
                 else if (typed.Length > 0 && !key.CtrlPressed && !key.AltPressed) BackToSearch?.Invoke(typed);
                 else return;
                 break;
@@ -227,6 +276,7 @@ public partial class CardRow : Button
         _held.Text = copies > 0 ? BuilderCopy.InDeck(copies) : "";
         _name.ThemeTypeVariation = problem != null ? V.Muted : "";
         _type.Text = problem ?? card?.TypeLine ?? "";
+        _type.Visible = _type.Text.Length != 0;
         _type.ThemeTypeVariation = problem != null ? V.Warning : V.Small;
         TooltipText = problem ?? "";
         _cost.SetCost(card?.ManaCost);

@@ -72,6 +72,8 @@ public sealed class MatchViewModel
     public IReadOnlyList<LogEntry> Log => _log.Entries;
 
     /// <summary>Adds a line of the client's own to the log (a joined game's format, #219).</summary>
+    public Guid? CardNameChooser { get; private set; }
+
     public void Note(string text) => _log.AddNote(_lastSeq, text);
 
     /// <summary>What the engine was last seen doing, from the events (e.g. "Resolving Lightning
@@ -164,7 +166,11 @@ public sealed class MatchViewModel
                     _lastSeq = Math.Max(_lastSeq, e.Seq);
                     if (replay) replayThrough = Math.Max(replayThrough, e.Seq);
                     break;
+                case AwaitingCardNameMessage { PlayerId: var chooser }:
+                    CardNameChooser = chooser;
+                    break;
                 case EndedMessage ended:
+                    CardNameChooser = null;
                     Ended = ended;
                     CurrentPrompt = null;
                     break;
@@ -208,6 +214,7 @@ public sealed class MatchViewModel
                 events.RemoveAll(e => e.Seq <= replayThrough);
             }
         }
+        if (changed && _state != null) _log.NoteChosenNames(_state, _lastSeq);
         changed |= DecideLooks(prompted, events);
         // The snapshot was read before these events: the view learns the new pair now, not at the next refresh.
         if (turnedUp) Rebuild();

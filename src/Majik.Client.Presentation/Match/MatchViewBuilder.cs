@@ -56,7 +56,7 @@ public static class MatchViewBuilder
         // you may pick (the prompt does not list them).
         var battlefield = p.Battlefield.Cards
             .Select(c => Card(c, marks, isViewer && marks.ManaSources && !c.Tapped && !string.IsNullOrEmpty(c.ProducedManaColors))
-                with { OnBattlefield = true })
+                with { OnBattlefield = true, ChosenCardName = c.IsFaceDown ? null : c.ChosenCardName })
             .ToList();
         return new PlayerView(
             Id: p.Id,
@@ -108,7 +108,7 @@ public static class MatchViewBuilder
             KeywordDetails: c.KeywordDetails)
         {
             IsToken = c.InstanceId != Guid.Empty && c.IsToken,
-            Facts = string.Join('|', c.OwnerId, c.ChosenCreatureType, c.ChosenCardName,
+            Facts = string.Join('|', c.OwnerId, c.ChosenCreatureType,
                 string.Join(' ', c.Supertypes ?? []), string.Join(' ', c.Subtypes ?? []),
                 string.Join(' ', c.UnprovenKeywords ?? [])),
         };

@@ -156,7 +156,8 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
                     else if (model is PriorityPrompt) lastTop = null;
                     if (!Unattributed.Contains(model.GetType()))
                     {
-                        subject = prompt.ManaPayment?.SourceName ?? topName ?? lastTop ?? lastAction;
+                        subject = prompt.CardNameView?.SourceCardName ?? prompt.ManaPayment?.SourceName
+                            ?? topName ?? lastTop ?? lastAction;
                         var what = model switch
                         {
                             ChooseXPrompt x => $"X {x.Min}..{x.Max?.ToString() ?? "?"} \"{prompt.Label}\"",
@@ -188,6 +189,9 @@ public sealed class DeckPromptCensusTests(ITestOutputHelper output)
                             lastAction = Name(c.CardInstanceId);
                             Use(lastAction, $"cast ({c.CastOptionId?.Split(':')[0] ?? "normal"})");
                             (pendingCast, pendingHow) = (c.CardInstanceId, c.CastOptionId?.Split(':')[0] ?? "normal");
+                            break;
+                        case ChooseCardNameCommand name:
+                            Count($"name    {subject}: {name.Name}");
                             break;
                         case ChooseXCommand x:
                             Count($"x chose {x.X} (engine max {prompt.MaxX?.ToString() ?? "none"}): {subject}");

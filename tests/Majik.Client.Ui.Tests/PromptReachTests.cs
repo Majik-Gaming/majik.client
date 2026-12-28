@@ -39,6 +39,17 @@ public class PromptReachTests
     private static PromptDto Dto(params string[] kinds) => new(Guid.NewGuid(), Me, kinds);
 
     [Fact]
+    public void ACardNameIsReachableEvenWithoutSuggestions()
+    {
+        var raw = Dto(nameof(ChooseCardNameCommand)) with
+        {
+            CardNameView = new CardNameViewDto("Choose a card name", [], false, "Pithing Needle"),
+        };
+        PromptSurfaces.For(PromptClassifier.Classify(raw)).Should().Be(PromptSurface.CardName);
+        Check(raw).Should().BeEmpty();
+    }
+
+    [Fact]
     public void ATargetInTheOpponentsGraveyard_IsReachable()
     {
         Check(Dto(nameof(ChooseTargetsCommand)) with { Candidates = [TheirBolt] }).Should().BeEmpty();

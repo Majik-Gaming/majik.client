@@ -203,6 +203,7 @@ public partial class ScenarioHost : Node
         public ScreenNode? Node { get; set; }
         public Vector2 At { get; set; }
         public UiDriver? Driver { get; set; }
+        public Task<ChooseCardNameCommand>? CardNameAnswer { get; set; }
     }
 
     private MatchScreen? Match => GetTree().CurrentScene is MatchScreen { Result: null } match ? match : null;
@@ -584,8 +585,16 @@ public partial class ScenarioHost : Node
             return FinishDriver(driver, requireInput: true);
         if (Match is not { } match || match.Vm.CurrentPrompt is not { } prompt || _demo.GetState() is not { } state)
             return Fail("no scripted prompt");
+        var typedName = (string?)op.Req["name"];
+        if (prompt is CardNamePrompt { Suggested.Count: 0 } named && typedName == null)
+        {
+            var search = op.CardNameAnswer ??= Task.Run(() => SimplePromptAnswerer.CardName(named.Raw));
+            if (!search.IsCompleted) return null;
+        }
         var command = prompt switch
         {
+            CardNamePrompt when typedName != null => new ChooseCardNameCommand(typedName),
+            CardNamePrompt when op.CardNameAnswer != null => op.CardNameAnswer.GetAwaiter().GetResult(),
             ChoicePrompt { IsOrderAll: true } order => new ChoiceCommand(order.Kind, order.Options.Select(o => o.Id).Reverse().ToArray()),
             OrderTriggersPrompt order => new OrderTriggersCommand(order.Triggers.Select(t => t.TriggerId).Reverse().ToArray()),
             PayManaPrompt { FloatingChoice: not null } pay => new FloatingManaPick(pay).Command(),
@@ -688,7 +697,8 @@ public partial class ScenarioHost : Node
         // A scripted board after its answer: the scripted engine sends no next prompt.
         if (vm.CurrentPrompt == null && SessionHost.Instance.Session == _demo)
             return !vm.IsSubmitting && !m.Board.LiveNodes.Any(n => n.IsMoving);
-        return vm.CurrentPrompt != null && !vm.IsSubmitting && _promptAge >= 0.35 && !m.Board.LiveNodes.Any(n => n.IsMoving);
+        return vm.CurrentPrompt != null && !vm.IsSubmitting && _promptAge >= 0.35 && m.CardNameSettled
+            && !m.Board.LiveNodes.Any(n => n.IsMoving);
     }
 
     private JsonObject State()
@@ -1031,7 +1041,8 @@ public partial class ScenarioHost : Node
                     return Fail($"\"{op.Node!.Name}\" is covered everywhere a player would click (last by {hovered?.GetPath().ToString() ?? "nothing"})");
                 }
                 _clickedAt = op.At;
-                UiInput.Click(op.At, (string?)op.Req["button"] == "right" ? MouseButton.Right : MouseButton.Left);
+                UiInput.Click(op.At, (string?)op.Req["button"] == "right" ? MouseButton.Right : MouseButton.Left,
+                    doubleClick: (bool?)op.Req["double"] == true);
                 Remember(_actions, $"click {op.Node!.Kind} \"{op.Node.Name}\" ({op.Node.Path})");
                 op.Stage = 3;
                 op.Frames = 0;
@@ -1197,7 +1208,7 @@ public partial class ScenarioHost : Node
         ["Tab"] = Key.Tab, ["Enter"] = Key.Enter, ["Space"] = Key.Space, ["Escape"] = Key.Escape, ["Esc"] = Key.Escape,
         ["Up"] = Key.Up, ["Down"] = Key.Down, ["Left"] = Key.Left, ["Right"] = Key.Right, ["L"] = Key.L,
         ["P"] = Key.P, ["1"] = Key.Key1, ["2"] = Key.Key2, ["3"] = Key.Key3, ["4"] = Key.Key4, ["A"] = Key.A, ["R"] = Key.R,
-        ["Z"] = Key.Z, ["Y"] = Key.Y, ["F2"] = Key.F2, ["End"] = Key.End, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete, ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
+        ["Z"] = Key.Z, ["Y"] = Key.Y, ["F2"] = Key.F2, ["End"] = Key.End, ["PageUp"] = Key.Pageup, ["PageDown"] = Key.Pagedown, ["Delete"] = Key.Delete, ["Plus"] = Key.KpAdd, ["Minus"] = Key.KpSubtract,
     };
 
     private JsonObject? KeyPress(Op op)

@@ -106,8 +106,7 @@ public partial class DeckBuilder : Control
         _promptHint = Label(BuilderCopy.ChooseCommanderHint, V.Sub, wrap: true);
         _keep = Button(BuilderCopy.KeepCommander, V.Secondary, () => _model.CancelPick(), 44);
         _chooser = HBox(12, VBox(2, _prompt, _promptHint).Expand(), _keep);
-        _search = new LineEdit { ClearButtonEnabled = true, MaxLength = 500 }.MinSize(0, 44).Expand();
-        _search.SetMeta("label", "Search cards");
+        _search = new CardSearchBox();
         _search.TextChanged += text => _model.Search(text);
         _search.GuiInput += e =>
         {

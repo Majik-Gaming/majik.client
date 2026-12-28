@@ -37,10 +37,12 @@ public static class EngineActivity
 
     /// <summary>The waiting line (title, detail), or null while the viewer has a prompt to
     /// answer (the prompt's own UI speaks then).</summary>
-    public static (string Title, string Detail)? Waiting(MatchView view, PromptModel? prompt, string? activity)
+    public static (string Title, string Detail)? Waiting(MatchView view, PromptModel? prompt, string? activity,
+        Guid? cardNameChooser = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         if (prompt != null && prompt.PlayerId == view.ViewerId) return null;
+        if (view.OtherName(cardNameChooser) is { } chooser) return ($"{chooser} is choosing a card name…", "");
         // Whoever it is, by id: the caster of the spell being cast, then the priority holder.
         if (view.Stack.Count > 0 && view.Stack[0] is { IsBeingCast: true } casting && view.OtherName(casting.ControllerId) is { } caster)
             return ($"{caster} is casting {casting.Description}", "Choosing targets and paying costs.");

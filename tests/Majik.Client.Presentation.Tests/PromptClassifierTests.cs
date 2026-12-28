@@ -322,6 +322,23 @@ public class PromptClassifierTests
     }
 
     [Fact]
+    public void CardName_KeepsTheQuestionRankedSuggestionsAndConstraint()
+    {
+        var raw = Prompt(nameof(ChooseCardNameCommand)) with
+        {
+            CardNameView = new CardNameViewDto("Meddling Mage: choose a nonland card name",
+                ["Karn Liberated", "Lightning Bolt"], true, "Meddling Mage"),
+        };
+        var model = PromptClassifier.Classify(raw).Should().BeOfType<CardNamePrompt>().Subject;
+        model.Text.Should().Be(raw.CardNameView.Label);
+        model.Suggested.Should().Equal("Karn Liberated", "Lightning Bolt");
+        model.NonlandOnly.Should().BeTrue();
+        model.SourceCardName.Should().Be("Meddling Mage");
+        model.PlayerId.Should().Be(raw.PlayerId);
+        PromptClassifier.Classify(raw with { CardNameView = null }).Should().BeOfType<UnknownPrompt>();
+    }
+
+    [Fact]
     public void YesNo()
     {
         var model = PromptClassifier.Classify(Prompt(nameof(ChooseYesNoCommand)) with

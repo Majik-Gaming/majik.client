@@ -33,6 +33,21 @@ public class GameLogTests
 
     private string Line(string type, object payload) => Visible((type, payload)).Single();
 
+    [Fact]
+    public void APublicChosenNameIsLoggedOnceAndLeavesWithItsPermanent()
+    {
+        var needle = Card("Pithing Needle") with { ChosenCardName = "Lightning Bolt" };
+        _session.State = State(Me, Player(Me, "Alice"), Player(Bot, "Bot", battlefield: Zone(needle)));
+        Visible(("GameStateChangedEvent", new { })).Should().ContainSingle(text => text == "Pithing Needle — Chosen name: Lightning Bolt");
+        _vm.View.Others.Single().Battlefield.Single().ChosenCardName.Should().Be("Lightning Bolt");
+
+        Visible(("StepStartedEvent", new { step = "EndStep" })).Should().NotContain(text => text.Contains("Chosen name:"));
+        _session.State = State(Me, Player(Me, "Alice"), Player(Bot, "Bot", graveyard: Zone(needle)));
+        Visible(("GameStateChangedEvent", new { })).Should().NotContain(text => text.Contains("Chosen name:"));
+        _vm.View.Others.Single().Battlefield.Should().BeEmpty();
+        _vm.View.Others.Single().Graveyard.Single().ChosenCardName.Should().BeNull();
+    }
+
     [Theory]
     [InlineData(false, "Graveyard", "your graveyard")]
     [InlineData(true, "Graveyard", "your graveyard")]

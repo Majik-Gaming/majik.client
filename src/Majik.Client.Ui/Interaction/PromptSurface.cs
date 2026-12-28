@@ -30,6 +30,9 @@ public enum PromptSurface
     /// <summary>Number entry: X, or damage divided among targets.</summary>
     Number,
 
+    /// <summary>Search the card pool or choose a name already seen in this game.</summary>
+    CardName,
+
     /// <summary>A yes/no question.</summary>
     Question,
 
@@ -56,6 +59,7 @@ public static class PromptSurfaces
             ModePrompt or OrderTriggersPrompt => PromptSurface.ModalList,
             ChooseXPrompt or DamageDivisionPrompt => PromptSurface.Number,
             YesNoPrompt => PromptSurface.Question,
+            CardNamePrompt => PromptSurface.CardName,
             ChoicePrompt c => ForChoice(c),
             _ => PromptSurface.Unknown,
         };

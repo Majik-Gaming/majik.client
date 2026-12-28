@@ -120,6 +120,9 @@ public static class Intents
 
     public static GameCommand YesNo(bool answer) => new ChooseYesNoCommand(answer);
 
+    /// <summary>Submit the catalog name selected by the player (CR 201.3).</summary>
+    public static GameCommand ChooseCardName(string name) => new ChooseCardNameCommand(name);
+
     /// <summary>Answer a choice prompt with option ids from <see cref="ChoicePrompt.Options"/>, in order.</summary>
     public static GameCommand Choose(ChoicePrompt prompt, IEnumerable<Guid> optionIds)
     {

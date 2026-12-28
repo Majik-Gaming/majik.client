@@ -26,6 +26,13 @@ public partial class Gallery : Node
     private Screenshots? _shots;
     private int _index = -1;
     private double _wait;
+    private string? CardNameQuery => _scenes[_index].Name switch
+    {
+        "40-name-2-results" => "lightning",
+        "40-name-3-refused-land" => "Island",
+        "40-name-4-no-hit" => "No such card xyz",
+        _ => null,
+    };
     private int _phase;
     private Task? _prefetch;
 
@@ -86,6 +93,17 @@ public partial class Gallery : Node
                     _phase = 4;
                     break;
                 }
+                if (CardNameQuery is { } query)
+                {
+                    match.DebugCardNameQuery(query);
+                    _phase = 8;
+                    break;
+                }
+                if (!match.CardNameSettled) break;
+                _shots!.Take(_scenes[_index].Name);
+                _phase = 2;
+                break;
+            case 8 when GetTree().CurrentScene is MatchScreen { CardNameSettled: true }:
                 _shots!.Take(_scenes[_index].Name);
                 _phase = 2;
                 break;
@@ -937,6 +955,32 @@ public static class DemoBoards
         var deluge = new StackObjectDto(Guid.NewGuid(), "Spell", me, "Toxic Deluge") { Targets = [], IsBeingCast = true };
         yield return ("39b-number-x-life", State(stack: [deluge]) with { PriorityPlayerId = null },
             P(me, "ChooseXCommand") with { MinX = 0, ExpectedKinds = ["ChooseXCommand", "CancelCastCommand"] });
+        var chooseName = P(me, nameof(ChooseCardNameCommand)) with
+        {
+            CardNameView = new CardNameViewDto("Meddling Mage: choose a nonland card name",
+                ["Eidolon of the Great Revel", "Goblin Guide", "Lightning Bolt"], true, "Meddling Mage"),
+        };
+        yield return ("40-name-1-seen", board, chooseName);
+        // The names on the permanents afterwards, long ones side by side: the audit keeps them apart.
+        CardSnapshotDto Choosing(CardSnapshotDto card, string chosen) => card with { ChosenCardName = chosen };
+        yield return ("40-name-5-chosen", State(myField:
+        [
+            Choosing(swiftspear, "Asmoranomardicadaistinaculdacar"), Choosing(drc, "Eidolon of the Great Revel"),
+            Choosing(slickshot, "Sorcerous Spyglass"), Choosing(C("Pithing Needle", "{1}", ["Artifact"]), "Lightning Bolt"),
+            Choosing(C("Sorcerous Spyglass", "{2}", ["Artifact"]), "Expressive Iteration"), .. myLands,
+        ]), P(me, "PassPriorityCommand"));
+        if (forScenario)
+            yield return ("card-name-unseen", board, chooseName with
+            {
+                CardNameView = chooseName.CardNameView! with { Suggested = [] },
+            });
+        else
+        {
+            yield return ("40-name-2-results", board, chooseName);
+            yield return ("40-name-3-refused-land", board, chooseName);
+            yield return ("40-name-4-no-hit", board, chooseName);
+        }
+
         yield return ("40-number-damage-division", board, P(me, "ChooseDamageDivisionCommand") with
         {
             DamageDivisionView = new DamageDivisionViewDto("Arc Lightning", 3,
