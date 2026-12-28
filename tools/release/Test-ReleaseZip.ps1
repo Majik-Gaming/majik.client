@@ -3,9 +3,9 @@
   Checks a release zip before it is published. Throws "Refused: ..." on the first problem.
 
 .DESCRIPTION
-  Every zip: README.txt carries the Wizards of the Coast trademark notice, NOTICE carries MTGJSON's
-  MIT notice, and no Epic credentials
-  file is inside (any eos-*.json, any EosCredentials* file, at any depth).
+  Every zip includes the engine DLLs under the Windows data folder. README.txt carries the Wizards
+  of the Coast trademark notice, NOTICE carries MTGJSON's MIT notice, and no Epic credentials file
+  is inside (any eos-*.json, any EosCredentials* file, at any depth).
   A zip with the Epic native library (EOSSDK-Win64-Shipping.dll) also needs the end-user terms that
   disclaim Epic (EPIC-TERMS.txt), the privacy notice (PRIVACY.txt) and the SDK's third-party notices
   (ThirdPartyNotices/EOS/ with at least one file). Used by publish-release.ps1; tested by
@@ -39,13 +39,17 @@ $flatLicences = Get-Flat $licences
 if (-not ($flatLicences.Contains('Copyright (c) 2018 - Present, Zach Halpern') -and $flatLicences.Contains('Permission is hereby granted'))) {
     throw "Refused: NOTICE in $Zip lacks MTGJSON's MIT notice. Keep it in NOTICE and re-export."
 }
-$leaf = { param($n) ($n.Replace([string][char]92, '/')).TrimEnd('/').Split('/')[-1] }
-$creds = @($names | Where-Object { $l = & $leaf $_; $l -like 'eos-*.json' -or $l -like 'EosCredentials*' })
+$flat = @($names | ForEach-Object { $_.Replace([string][char]92, '/') })
+$data = 'data_Majik.Client.Game_windows_x86_64'
+foreach ($dll in 'Majik.Core.dll', 'Majik.Core.Api.dll', 'Majik.Bot.dll', 'Majik.DefinitionPack.dll') {
+    if ($flat -notcontains "$data/$dll") { throw "Refused: $Zip is missing $data/$dll." }
+}
+$leaf = { param($n) $n.TrimEnd('/').Split('/')[-1] }
+$creds = @($flat | Where-Object { $l = & $leaf $_; $l -like 'eos-*.json' -or $l -like 'EosCredentials*' })
 if ($creds) { throw "Refused: $Zip contains Epic credentials file(s): $($creds -join ', '). Credentials are compiled in, never shipped as files." }
 
-$epic = @($names | Where-Object { (& $leaf $_) -eq 'EOSSDK-Win64-Shipping.dll' })
+$epic = @($flat | Where-Object { (& $leaf $_) -eq 'EOSSDK-Win64-Shipping.dll' })
 if ($epic) {
-    $flat = @($names | ForEach-Object { $_.Replace([string][char]92, '/') })
     foreach ($req in 'EPIC-TERMS.txt', 'PRIVACY.txt') {
         if ($flat -notcontains $req) { throw "Refused: $Zip ships the Epic SDK but lacks $req (EOS Developer Agreement 3.1(c); see release/)." }
     }

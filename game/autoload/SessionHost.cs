@@ -198,6 +198,19 @@ public partial class SessionHost : Node
             if (e is InputEventKey { Keycode: Key.Space } or InputEventKey { PhysicalKeycode: Key.Space })
                 InputMap.ActionEraseEvent("ui_accept", e);
 
+        // Check the packaged engine identity before the menu can open a screen that reads cards.
+        try { _ = BuildIdentity.CardPool; }
+        catch (TypeInitializationException ex)
+        {
+            var cause = ex.GetBaseException();
+            StartError = cause is FileNotFoundException { FileName: { } file }
+                && file.Split(',', 2)[0] == "Majik.DefinitionPack"
+                ? "Majik.DefinitionPack.dll is missing. Reinstall Majik to restore it."
+                : cause.Message;
+            GD.PushError($"Game start failed: {StartError}");
+            return;
+        }
+
         // The card pool is the slow part of the first game start; warm it while the menu shows.
         _ = Task.Run(() =>
         {

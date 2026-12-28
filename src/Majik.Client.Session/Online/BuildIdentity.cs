@@ -1,13 +1,13 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using Majik.Core.Api;
 
 namespace Majik.Client.Session.Online;
 
 /// <summary>
-/// What two clients must share to play: the client build and the exact engine, rules and card
-/// pool. Builds are deterministic, so an assembly's module version id changes exactly when its
-/// code or embedded resources (the card pool, the card definitions) change.
+/// Online play compares the client build and a fingerprint of the engine, card data, bot and
+/// session layer. Two players running the same release have the same identities.
 /// </summary>
 public static class BuildIdentity
 {
@@ -16,13 +16,12 @@ public static class BuildIdentity
         typeof(BuildIdentity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(BuildIdentity).Assembly.GetName().Version?.ToString() ?? "unknown";
 
-    /// <summary>A fingerprint of the engine, its API, the bot and this session layer (first 16
-    /// hex characters of a SHA-256 over their module version ids).</summary>
+    /// <summary>The first 16 hex characters of a SHA-256 over the engine's build identity
+    /// and the bot and session module version IDs.</summary>
     public static string CardPool { get; } = Fingerprint(
-        typeof(Majik.Core.Api.Dtos.GameStateDto).Assembly,
-        typeof(Majik.Core.CardData.EmbeddedCardRepository).Assembly,
-        typeof(Majik.Bot.BotPlayerAgent).Assembly,
-        typeof(BuildIdentity).Assembly);
+        GameSnapshot.CurrentEngineBuildId,
+        typeof(Majik.Bot.BotPlayerAgent).Module.ModuleVersionId,
+        typeof(BuildIdentity).Module.ModuleVersionId);
 
     /// <summary>"0.1.0+9bb879a" from "0.1.0+9bb879afd6f7...": for messages.</summary>
     public static string Short(string buildId)
@@ -31,9 +30,9 @@ public static class BuildIdentity
         return plus < 0 || buildId.Length <= plus + 8 ? buildId : buildId[..(plus + 8)];
     }
 
-    private static string Fingerprint(params Assembly[] assemblies)
+    internal static string Fingerprint(string engineBuildId, Guid botId, Guid sessionId)
     {
-        var ids = string.Join("|", assemblies.Distinct().Select(a => a.ManifestModule.ModuleVersionId.ToString("N")));
+        var ids = $"{engineBuildId}|{botId:N}|{sessionId:N}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ids)))[..16].ToLowerInvariant();
     }
 }

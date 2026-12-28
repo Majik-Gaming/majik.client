@@ -1,5 +1,6 @@
 using Godot;
 using Majik.Client.Game.Autoload;
+using Majik.Client.Game.Debug;
 using Majik.Client.Game.Theme;
 using static Majik.Client.Game.Theme.UiKit;
 using V = Majik.Client.Game.Theme.NightglassTheme.V;
@@ -17,16 +18,26 @@ public partial class Loading : Control
     public override void _Ready()
     {
         AddChild(new TableBackground().Full());
-        var o = SessionHost.Instance.Options;
+        var host = SessionHost.Instance;
+        var o = host.Options;
+        var startupFailed = o == null && host.StartError != null;
         _title = Label("Shuffling up", V.Title, HorizontalAlignment.Center);
         _sub = Label(o == null ? "" : $"{Matchup(o)}. Loading the card pool and dealing opening hands.",
             V.Sub, HorizontalAlignment.Center, wrap: true).MinSize(560, 0);
-        _back = Button("Back to deck select", V.Secondary, Back, 52);
+        _back = Button(startupFailed ? "Quit" : "Back to deck select", V.Secondary,
+            startupFailed ? () => host.Quit(1) : Back, 52);
         _back.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        var box = VBox(18, Label(SessionHost.Instance.Online != null ? "Play a friend" : "Play against the bot", V.Eyebrow, HorizontalAlignment.Center), _title, Scrolling(_sub, 560, 320), _back);
+        var heading = startupFailed ? "Majik" : host.Online != null ? "Play a friend" : "Play against the bot";
+        var box = VBox(18, Label(heading, V.Eyebrow, HorizontalAlignment.Center), _title, Scrolling(_sub, 560, 320), _back);
         var centre = new CenterContainer().Full();
         centre.AddChild(box);
         AddChild(centre);
+        if (startupFailed && host.Args.Get("shots") is { Length: > 0 } directory)
+        {
+            var shots = new Screenshots(directory);
+            AddChild(shots);
+            shots.Take("startup-error");
+        }
     }
 
     public override void _Process(double delta)

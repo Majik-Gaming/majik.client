@@ -25,8 +25,10 @@ function New-TestZip([string]$Name, [hashtable]$Files) {
     $path
 }
 
-$alpha = @{ 'README.txt' = $Notice; 'LICENSE' = 'x'; 'NOTICE' = $Licences; 'Majik.exe' = 'x'; 'Majik.pck' = 'x'
-            'data_Majik.Client.Game_windows_x86_64/a.dll' = 'x' }
+$data = 'data_Majik.Client.Game_windows_x86_64'
+$engine = 'Majik.Core.dll', 'Majik.Core.Api.dll', 'Majik.Bot.dll', 'Majik.DefinitionPack.dll'
+$alpha = @{ 'README.txt' = $Notice; 'LICENSE' = 'x'; 'NOTICE' = $Licences; 'Majik.exe' = 'x'; 'Majik.pck' = 'x' }
+foreach ($dll in $engine) { $alpha["$data/$dll"] = 'x' }
 $epic = $alpha + @{ 'EOSSDK-Win64-Shipping.dll' = 'x'; 'EPIC-TERMS.txt' = 'x'; 'PRIVACY.txt' = 'x'
                     'ThirdPartyNotices/EOS/ThirdPartySoftwareNotice.txt' = 'x' }
 function With([hashtable]$h, [hashtable]$more) { $c = $h.Clone(); foreach ($k in $more.Keys) { $c[$k] = $more[$k] }; $c }
@@ -50,6 +52,7 @@ $cases = [ordered]@{
     'refuse: EosCredentials file inside'  = @((New-TestZip credcs (With $epic @{ 'EosCredentials.g.cs' = 'x' })), $false)
     'refuse: credentials in a non-Epic zip' = @((New-TestZip credplain ($alpha + @{ 'eos-dev.json' = '{}' })), $false)
 }
+foreach ($dll in $engine) { $cases["refuse: missing $dll"] = @((New-TestZip "missing-$dll" (Without $alpha "$data/$dll")), $false) }
 
 $failed = 0
 foreach ($name in $cases.Keys) {
