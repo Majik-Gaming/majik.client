@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Catch jobs that can hold a pull request for hours, as dco did on #386."""
+"""Keep workflow jobs and checkout fetches bounded."""
 import pathlib
 import re
 import sys
@@ -21,9 +21,22 @@ def timeout_errors(name, text):
             if not re.search(r"^    (?:timeout-minutes|uses):[ \t]+[^\s#]", lines, re.M)]
 
 
+def checkout_timeout_errors(name, text):
+    # Workflows in this repository use block mappings with two-space indents.
+    if not re.search(r'''^[ \t]+(?:-[ \t]+)?uses:[ \t]+['"]?actions/checkout@''', text, re.M | re.I):
+        return []
+    env = re.search(r"^env:[ \t]*(?:#[^\n]*)?\n((?:[ \t#].*\n|\n)*)", text + "\n", re.M)
+    settings = {"GIT_HTTP_LOW_SPEED_LIMIT": "1", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+    return [f"{name}: add {key}: '{value}' to workflow-level env"
+            for key, value in settings.items()
+            if not env or not re.search(
+                rf'''^  {key}:[ \t]+(?:'{value}'|"{value}")[ \t]*(?:#.*)?$''', env[1], re.M)]
+
 workflows = pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows"
 errors = []
 for path in sorted(workflows.glob("*.y*ml")):
-    errors.extend(timeout_errors(path.name, path.read_text(encoding="utf-8")))
+    text = path.read_text(encoding="utf-8")
+    errors.extend(timeout_errors(path.name, text))
+    errors.extend(checkout_timeout_errors(path.name, text))
 if errors:
     sys.exit("\n".join(errors))
