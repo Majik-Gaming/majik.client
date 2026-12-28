@@ -32,8 +32,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   mockup / build side-by-sides. Run Quick after a UI change, Full before a milestone. It is
   not in `dotnet test`; of its layers CI runs only the UI scenario tests (below). Output: `artifacts/visual-check/` (gitignored).
 - **UI scenario tests run in CI** (`.github/workflows/ui-scenarios.yml`): on every pull request that
-  can change the screen, on `main`, and nightly (the client builds against engine `main`). A red one
-  is a red pull request. They run on `windows-latest`, which draws in software and matches the same
+  can change the screen, on a push to `main` that can change it and whose tree no pull request run
+  tested, and nightly (the client builds against engine `main`). `tools/ci-plan.py` decides and names
+  the files that can't change the screen. A red one is a red pull request. They run on `windows-latest`, which draws in software and matches the same
   goldens, in 10 shards dealt by recorded duration (`tools/scenario-shard.ps1`; refresh
   `tools/scenario-durations.tsv` with `-Record` when the shards drift apart).
 - **The gallery goldens are not run in CI.** A hosted runner has no graphics card: 27 of 183 pictures

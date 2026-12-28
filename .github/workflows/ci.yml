@@ -18,8 +18,32 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: '60'
 
 jobs:
+  # Every PR still runs build-test. On main, look for a passing PR run of the same
+  # client tree. The nightly client sweeps build against the latest engine main.
+  plan:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      suite: ${{ steps.plan.outputs.suite }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Decide whether to repeat the client build and tests
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-plan.py ci.yml
+
   build-test:
     name: build-test
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.plan.outputs.suite != 'skip') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -30,9 +54,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: majik.client
+      - name: Read the client tree
+        id: client
+        working-directory: majik.client
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Check workflow time limits
         working-directory: majik.client
         run: python3 tools/check-workflow-timeouts.py
+      - name: Test the CI planner
+        working-directory: majik.client
+        run: python3 tools/ci-plan.py --self-test
 
       # Epic Online Services credentials never go in this public repo (Epic Developer Agreement
       # 3.3.2): fail on a credentials file, the class generated from one, or a ClientSecret key.
@@ -85,3 +116,6 @@ jobs:
       - name: Test
         working-directory: majik.client
         run: dotnet test Majik.Client.sln --no-build --configuration Release --filter "Category!=FullGame"
+
+      - name: Tested client tree ${{ steps.client.outputs.tree }}
+        run: echo 'The build and tests passed on this client tree.'
