@@ -21,6 +21,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Let Git fail a stalled HTTP fetch so checkout can retry it.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # The runner has no GPU and draws in software, so a scenario takes longer than on a desktop: the
   # tests are dealt out by recorded duration over 10 runners (tools/scenario-shard.ps1). Each builds
