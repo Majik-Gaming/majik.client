@@ -12,6 +12,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Let Git fail a stalled HTTP fetch so checkout can retry it.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   build-test:
     name: build-test
@@ -25,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: majik.client
-      - name: Check workflow job time limits
+      - name: Check workflow time limits
         working-directory: majik.client
         run: python3 tools/check-workflow-timeouts.py
 
