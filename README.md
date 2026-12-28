@@ -52,7 +52,8 @@ One player hosts, the other joins. The host's client runs the game and the guest
 its own seat of it, so the host's computer holds the whole game: play with people you trust.
 
 - **Both** need the same build. The handshake compares the client version and a fingerprint of the
-  engine and card pool, and refuses a mismatch with a readable reason.
+  engine, card data and bot, and refuses a mismatch with a readable reason. Two builds from source
+  made in different folders do not match.
 - **Private shuffles** require a host build that includes [#342](https://github.com/Majik-Gaming/majik.client/pull/342).
   The host's game draws its shuffles, starting player, random choices and object ids from a secret
   that stays on the host's computer. The v0.2.0-alpha.6 release and earlier builds lack this protection.
@@ -144,7 +145,7 @@ Command-line switches (after `--`):
 | --- | --- |
 | `--offline` | Never contact Scryfall; cached images only. |
 | `--resolution=WxH` | Window size, e.g. `1280x720`. |
-| `--autoplay [--seed=N] [--deck=Burn] [--bot=Yawg] [--policy=active\|passive] [--games=N] [--delay-ms=40] [--timeout-s=90] [--shots=dir]` | Smoke run: walks menu, deck select, match and game over, answering every prompt with `SimplePromptAnswerer` through the real view model and scenes. Exit 0 on success; 1 exception, 2 unanswerable prompt, 3 engine fault, 4 no progress, 5 refused answers, 8 `--deck` / `--bot` names a deck that is not available (#205; with neither, deck select's own choice of available decks plays). |
+| `--autoplay [--seed=N] [--deck=Burn] [--bot=Yawg] [--policy=active\|passive] [--games=N] [--delay-ms=40] [--timeout-s=90] [--shots=dir]` | Smoke run: walks menu, deck select, match and game over, answering every prompt with `SimplePromptAnswerer` through the real view model and scenes. Exit 0 on success; 1 exception or a missing or damaged engine file, 2 unanswerable prompt, 3 engine fault, 4 no progress, 5 refused answers, 8 `--deck` / `--bot` names a deck that is not available (#205; with neither, deck select's own choice of available decks plays). |
 | `--autoplay --online=public\|private --host` / `--join[=invite]` `[--invite-file=path] [--fake-lobbies=N\|unavailable] [--reach] [--eos-fresh-device]` | Online through the Play online screen, every online control pressed by an injected click and the invite typed as keys. Public: the guest joins the oldest listed game. Private: the host writes its copied invite to `--invite-file` (never printed: it names a lobby id), which the guest reads. `--fake-lobbies` uses an in-memory lobby service with N games by others (or one that cannot be reached); `--reach` exits 0 once the clicked control reached the lobby screen. `--eos-fresh-device` signs in as a new Epic user with its own cache, for a second client on one PC. |
 | `--gallery --shots=dir [--only=name]` | Scripted boards for every modal and a stress board, captured as PNGs. |
 | `--autoplay --format=<id>` | Chooses the format (`modern`, `standard`, `pioneer`, `legacy`, `vintage`, `pauper`, `commander`; `--seats=N` the number of players in Commander) on deck select by clicking the format button and its row; exit 8 when the decks are refused in it (#183). |
@@ -152,7 +153,7 @@ Command-line switches (after `--`):
 | `--freeze-cues` | Holds every event cue (countered flash, trigger pulse, casting glow) at its peak, for screenshots. |
 | `--image-dir=path` | Use another image cache folder (debug). |
 | `--online` | Let autoplay / gallery download images (they are offline by default). Only the bare flag: `--online=...` picks autoplay's online game. |
-| `--quit-after-s=N` | Close as if the window were closed. |
+| `--quit-after-s=N` | Close as if the window were closed: exit 0, or 1 when the start screen shows that the game could not start. |
 | `--audit=dir [--audit-layer=name]` | Run the layout audit on every saved screenshot and record it in `dir/frames-<layer>.json`. With `--autoplay --audit-every [--turns=N]`: capture and audit the screen at every prompt. |
 | `--autoplay --via-ui[=mouse\|keyboard]` | Answer every prompt through the screen with real input events (visual check layer 2); exit 6 if an on-screen answer did not work. |
 | `--autoplay --clicks[=mouse\|keyboard] [--policy=thorough]` | Click-driven games (#94): as `--via-ui`, but strict: an answer no on-screen control performs, or a board candidate with no node, ends the run with exit 2 naming the prompt and choice (nothing is submitted behind the screen). `--policy=thorough` also uses each non-mana ability once per step. `tools/click-games.ps1 [-Decks Yawg,Burn] [-Seeds 5]` runs every seat pairing hidden and prints pass/fail per game. |

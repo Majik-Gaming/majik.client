@@ -42,7 +42,11 @@ public static class Handshake
         Refused R(RefusalReason r) => new(r, RefusalText(r, buildId));
         // The code first: a peer without it learns nothing, not even the host's version.
         if (!JoinCode.Matches(code, hello.JoinCode)) return R(RefusalReason.WrongCode);
-        if (hello.Protocol != WireConstants.ProtocolVersion || hello.BuildId != buildId || hello.CardPool != cardPool) return R(RefusalReason.VersionMismatch);
+        if (hello.Protocol != WireConstants.ProtocolVersion || hello.BuildId != buildId) return R(RefusalReason.VersionMismatch);
+        // The same version with another engine or card data: naming the version would help nobody.
+        if (hello.CardPool != cardPool)
+            return new Refused(RefusalReason.VersionMismatch,
+                $"You and your friend both have Majik {BuildIdentity.Short(buildId)}, but the files differ. Both of you should install the same download again.");
         if (full) return R(RefusalReason.GameFull);
         if (CleanName(hello.Name) == null) return R(RefusalReason.BadName);
         if (!decks.Contains(hello.Deck, StringComparer.Ordinal)) return R(RefusalReason.UnknownDeck);

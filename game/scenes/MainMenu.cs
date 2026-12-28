@@ -14,6 +14,13 @@ public partial class MainMenu : Control
 
     public override void _Ready()
     {
+        var host = SessionHost.Instance;
+        if (host.StartFailed)
+        {
+            host.GoTo(Screens.Loading);
+            return;
+        }
+
         AddChild(new TableBackground(Tokens.TableCentre, 0.5f, 0.4f).Full());
 
         _play = Button("Play against the bot", V.Primary, () => { SessionHost.Instance.DeckMode = DeckSelectMode.Bot; SessionHost.Instance.GoTo(Screens.DeckSelect); }, 64);
