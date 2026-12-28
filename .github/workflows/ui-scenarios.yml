@@ -1,9 +1,10 @@
 name: UI scenarios
 
 # The UI scenario tests drive the real client on screen (docs/reference/visual-check.md). ci.yml
-# skips them (MAJIK_UI_SCENARIOS is not set there). Run them on PRs that can change the screen
-# and on main when the client tree lacks a passing PR run. The nightly run covers changes to
-# engine main since the PR ran. A manual run always runs every shard.
+# skips them (MAJIK_UI_SCENARIOS is not set there). tools/ci-plan.py decides: they run on pull
+# requests that can change the screen, and on a push to main that can change it unless a pull
+# request run already tested the pushed tree. The nightly run covers changes to engine main since
+# the pull request ran. The nightly run and a run by hand always run every shard.
 on:
   pull_request:
     branches: [main]
@@ -13,8 +14,10 @@ on:
     - cron: '53 6 * * *'
   workflow_dispatch:
 
+# Each push to main has a group of its own: in a shared group a newer push cancels the run still
+# waiting, and a push that then skips by its files would leave the older change untested on main.
 concurrency:
-  group: ui-scenarios-${{ github.event.pull_request.number || github.ref }}
+  group: ui-scenarios-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

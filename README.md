@@ -203,7 +203,8 @@ Release publishing is documented in [Releasing](docs/reference/releases.md).
 to look at every screenshot. It is a periodic check, not part of the inner loop: nothing in it
 runs under `dotnet test Majik.Client.sln` (the UI scenario tests skip unless
 `MAJIK_UI_SCENARIOS=1`). CI runs the UI scenario tests on every pull request that can change the
-screen, on `main` and nightly (`ui-scenarios.yml`); the rest is not a CI gate.
+screen, on `main` when no pull request run tested that tree, and nightly (`ui-scenarios.yml`); the rest
+is not a CI gate.
 
 | When | Command | Time (16 threads) |
 | --- | --- | --- |
