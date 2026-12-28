@@ -13,7 +13,7 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   read a player by id. Two seats are a list of two, never a branch. Which other player's
   battlefield and hand are drawn across from yours is decided in one place, `Ui.Board.BoardFocus`
   (table layout design, "Which board is shown"): your block prompt, then your pin, then whoever is
-  attacking you (from `AttackersDeclaredEvent`; the snapshot does not say who attacks whom), then the
+  attacking you (from `AttackersDeclaredEvent`), then the
   controller of the top stack object when you are asked to act, then the active player, then the board
   already shown. It does not move while a choice of yours is half made (a spell of yours still being cast counts) or the pointer is over the shown
   board. "Show board" looks at a board until those rules give another answer; a pin (P, or the shown
@@ -35,6 +35,15 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   (real three- and four-seat games on the facade) and `TableSeatTests` (2 to 5 seat
   Commander games through the session layer).
   Not built yet: the opponent strip (#191), play at a table (#192).
+- CR 702.26: each player’s snapshot supplies the count and identities for the phased-out chip.
+  Its browse fan shows one run for each return line, each host followed by its attachments
+  (found by root across seats). It pages more than three runs and can be reviewed from the result screen.
+  A chip is one more row on its plate: where the left column has no room for it (five seats), the
+  count hangs on the life sphere as "2 out" instead, with the same tooltip and click. The dedicated
+  events fade visible cards in place and produce one log line per group. When an untap both
+  phases cards out and in, the log uses both snapshots to name the groups. The live battlefield
+  and its action surfaces exclude the phased-out projection. The gallery’s `--only=phased-out`
+  filter opens the phased-out scenes.
 - `Match/MatchViewModel` is owned by the thread that constructs it. Call `Pump()` every frame;
   it drains the session, re-snapshots once and raises `Changed` once. `Submit` never throws:
   a refusal sets `LastRejection` and keeps `CurrentPrompt`.

@@ -109,6 +109,10 @@ public sealed record MatchView(
     /// <summary>It is the viewer's turn.</summary>
     public bool IsYourTurn => ActivePlayerId == ViewerId && ViewerId != Guid.Empty;
 
+    /// <summary>Find a phased-out permanent by its viewer-specific id (CR 702.26).</summary>
+    public PhasedPermanentView? PhasedOut(Guid id) => id == Guid.Empty ? null
+        : Players.SelectMany(player => player.PhasedOut).FirstOrDefault(card => card.Id == id);
+
     /// <summary>Find a card in any visible zone of any player, or null.</summary>
     public CardView? FindCard(Guid instanceId) => instanceId == Guid.Empty ? null
         : Players.SelectMany(p => p.AllCards).FirstOrDefault(c => c.InstanceId == instanceId);
@@ -136,6 +140,9 @@ public sealed record PlayerView(
     bool IsSelectable)
 {
     public int HandCount => Hand.Count;
+
+    /// <summary>CR 702.26b–d: retained by this battlefield but absent from the live board.</summary>
+    public IReadOnlyList<PhasedPermanentView> PhasedOut { get; init; } = [];
 
     /// <summary>CR 903.6 — the command zone, public to every viewer; empty outside Commander.</summary>
     public IReadOnlyList<CardView> Command { get; init; } = [];
@@ -180,6 +187,16 @@ public sealed record PlayerView(
     public IEnumerable<CardView> AllCards => Hand.Concat(NonLands).Concat(Lands).Concat(Graveyard).Concat(Exile).Concat(Command);
 
     public static PlayerView Empty(Guid id) => new(id, "", 0, false, ManaPoolDto.Empty, false, [], [], [], [], [], 0, false);
+}
+
+/// <summary>The viewer's projection of a phased-out permanent (CR 702.26, 708.5).</summary>
+public sealed record PhasedPermanentView(Guid Id, string CardName, bool IsFaceDown, Guid ReturnSeatId,
+    bool IsIndirect, Guid? RootId, bool IsToken)
+{
+    public const string FaceDownName = "Face-down permanent";
+    public bool NameIsConcealed => IsFaceDown && CardName == FaceDownName;
+    public string DisplayName => NameIsConcealed ? "A face-down permanent"
+        : IsToken && !CardName.EndsWith(" token", StringComparison.OrdinalIgnoreCase) ? $"{CardName} token" : CardName;
 }
 
 /// <summary>One of a player's commanders (CR 903.3), as the snapshot lists it.</summary>

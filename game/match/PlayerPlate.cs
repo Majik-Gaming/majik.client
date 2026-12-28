@@ -4,6 +4,7 @@ using Majik.Client.Presentation.Cards;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Paint;
+using Majik.Client.Ui.Interaction;
 using static Majik.Client.Game.Theme.UiKit;
 using V = Majik.Client.Game.Theme.NightglassTheme.V;
 
@@ -26,6 +27,8 @@ public partial class PlayerPlate : VBoxContainer
     private PlayerView? _player;
     private readonly Label _priority;
     private readonly Button _show;
+    private readonly Button _phased, _phasedTag;
+    private int _phasedCount;
     private readonly Label _turn;
     private bool _hasTurn;
     private readonly Control _zones;
@@ -35,6 +38,7 @@ public partial class PlayerPlate : VBoxContainer
     private readonly Label _commanderDamage;
 
     private const int LifeRingSize = 64, InfoGap = 12, PlateGap = 10, DamageEntries = 2, TurnDrop = 6;
+    private const int InfoRowGap = 4, PhasedTagFont = 11;
 
     public PlayerPlate(bool isYou)
     {
@@ -61,12 +65,24 @@ public partial class PlayerPlate : VBoxContainer
         _show = Button("Show board", V.ChipSmall, () => { if (_player != null) ShowClicked?.Invoke(_player.Id); });
         _show.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _show.Visible = false;
+        void OpenPhased() { if (_player != null) ZoneClicked?.Invoke(_player, ZoneFan.PhasedOutZone); }
+        _phased = Button("", V.ChipSmall, OpenPhased);
+        _phased.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _phased.Visible = false;
+        _phasedTag = Button("", null, OpenPhased);
+        _phasedTag.Visible = false;
+        var tagBox = NightglassTheme.Box(Tokens.PhasingCaption, Tokens.FrameHairline, 1, 8);
+        tagBox.ContentMarginLeft = tagBox.ContentMarginRight = 6;
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+            _phasedTag.AddThemeStyleboxOverride(state, tagBox);
+        _phasedTag.AddThemeStyleboxOverride("focus", NightglassTheme.FocusRing(8, 2));
+        _phasedTag.AddThemeFontSizeOverride("font_size", PhasedTagFont);
         // A Commander game (#187): the command zone takes the library's place among the piles, so
         // the count is a line of its own; a short plate puts the tax beside the hand count; and the
         // commander damage taken is under the zones (CR 903.10a).
         _libraryLine = Label("", V.Muted);
         _libraryLine.Visible = false;
-        var info = VBox(4, _name, _priority, _status, _libraryLine, _pips, _show);
+        var info = VBox(InfoRowGap, _name, _priority, _status, _libraryLine, _pips, _show, _phased);
         info.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         info.CustomMinimumSize = new Vector2(110, 0);
@@ -85,6 +101,13 @@ public partial class PlayerPlate : VBoxContainer
         // Hung a little below the sphere, clear of the life total.
         _turn.OffsetTop += TurnDrop;
         _turn.OffsetBottom += TurnDrop;
+
+        // Where the column has no room for another row, the phased-out count hangs on the sphere's head.
+        _life.AddChild(_phasedTag);
+        _phasedTag.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
+        _phasedTag.GrowHorizontal = GrowDirection.Both;
+        _phasedTag.OffsetTop -= TurnDrop;
+        _phasedTag.OffsetBottom -= TurnDrop;
 
         _libraryCount = Label("0", V.Badge, HorizontalAlignment.Center);
         _library = Panel(V.Info, VBox(0, Label("Library", V.Muted, HorizontalAlignment.Center), _libraryCount));
@@ -130,6 +153,30 @@ public partial class PlayerPlate : VBoxContainer
 
     /// <summary>The short plate's "Show board" (the via-UI driver presses it).</summary>
     public Button ShowBoardButton => _show;
+    public Button PhasedOutButton => PhasedOutTagged ? _phasedTag : _phased;
+
+    /// <summary>The count is the tag on the life sphere, not a row of the plate.</summary>
+    public bool PhasedOutTagged => _phasedTag.Visible;
+
+    /// <summary>The height the chip's row adds to a plate.</summary>
+    public float PhasedRowHeight => _phased.GetCombinedMinimumSize().Y + InfoRowGap;
+
+    public void RenderPhasedOut(MatchView view, PlayerView player)
+    {
+        var tagged = PhasedOutTagged;
+        _phasedCount = player.PhasedOut.Count;
+        ShowPhasedOut(tagged);
+        if (_phasedCount == 0) return;
+        _phased.Text = $"{_phasedCount} phased out";
+        _phasedTag.Text = $"{_phasedCount} out";
+        _phased.TooltipText = _phasedTag.TooltipText = ZoneFan.PhasingTooltip(view, player);
+    }
+
+    public void ShowPhasedOut(bool tagged)
+    {
+        _phased.Visible = _phasedCount > 0 && !tagged;
+        _phasedTag.Visible = _phasedCount > 0 && tagged;
+    }
 
     /// <summary>A short plate (#190): another player whose battlefield is not the one drawn. The
     /// life ring, name and status stay (the player can still be picked as a target); the library

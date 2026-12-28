@@ -33,6 +33,7 @@ public sealed record FanData(string Eyebrow, string Title, string Sub, string? N
     IReadOnlyList<FanCard> Cards, IReadOnlySet<Guid> Choosable)
 {
     public FanMode Mode { get; init; } = FanMode.Pick;
+    public bool Ghosts { get; init; }
 
     /// <summary>Runs of <see cref="Cards"/> from different zones, with their labels; empty = one run.</summary>
     public IReadOnlyList<FanGroup> Groups { get; init; } = [];
@@ -87,6 +88,7 @@ public partial class FanView : Control
         public required Control Node;
         public required CardNode Card;
         public required CardFace Face;
+        public Panel? Backing;
         // Centre, rotation (degrees) and width: where it is, where it flies from and to.
         public Vector4 Now, From, To;
         public double Elapsed, Duration, Delay;
@@ -281,11 +283,20 @@ public partial class FanView : Control
     {
         var node = new Control { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
         var view = new CardNode { Key = card.Id, Zone = BoardZone.Fan, KeyboardFocusable = false };
+        Panel? backing = null;
+        if (_data?.Ghosts == true)
+        {
+            // A ghost is half transparent over its own dark card shape, never over the hand or the
+            // board: their words would read through its.
+            backing = new Panel { MouseFilter = MouseFilterEnum.Ignore }.Full();
+            node.AddChild(backing);
+            view.Modulate = Tokens.PhasingGhost;
+        }
         node.AddChild(view);
         view.MouseFilter = MouseFilterEnum.Ignore;
         view.SetFace(card.Face);
         _cards.AddChild(node);
-        return new Slot { Id = card.Id, Node = node, Card = view, Face = card.Face };
+        return new Slot { Id = card.Id, Node = node, Card = view, Face = card.Face, Backing = backing };
     }
 
     // New canvas size or new cards: rebuild the geometry and send every card to its place.
@@ -302,6 +313,8 @@ public partial class FanView : Control
             if (s.Node.Size == size) continue;
             s.Node.Size = size;
             s.Node.PivotOffset = size / 2;
+            s.Backing?.AddThemeStyleboxOverride("panel", NightglassTheme.Box(Tokens.PhasingCaption,
+                Tokens.PhasingCaption, 0, Mathf.RoundToInt(size.X * Tokens.CardCornerFraction)));
             s.Card.MoveTo(new Placement(new Box(0, 0, size.X, size.Y), 0, 0), false);
         }
         var width = Mathf.Min(Size.X - 80, 900);
@@ -344,13 +357,14 @@ public partial class FanView : Control
             l.QueueFree();
         }
         _labels.Clear();
-        if (_layout == null || (groups.Count < 2 && _data?.Mode != FanMode.Beside)) return;
+        if (_layout == null || (groups.Count < 2 && _data?.Mode != FanMode.Beside && _data?.Ghosts != true)) return;
         for (var g = 0; g < groups.Count; g++)
         {
             if (groups[g].Label is not { } text || _layout.LabelAnchor(g) is not { } at) continue;
             var label = Label(text, V.Muted, HorizontalAlignment.Center);
             label.MouseFilter = MouseFilterEnum.Ignore;
-            var pill = NightglassTheme.Box(Tokens.FanGlass, Tokens.FanGlass, 0, 9);
+            var fill = _data?.Ghosts == true ? Tokens.PhasingCaption : Tokens.FanGlass;
+            var pill = NightglassTheme.Box(fill, fill, 0, 9);
             pill.ContentMarginLeft = pill.ContentMarginRight = 8;
             label.AddThemeStyleboxOverride("normal", pill);
             label.AddThemeColorOverride("font_color", Tokens.Text);
@@ -379,7 +393,7 @@ public partial class FanView : Control
             var fresh = !s.Node.Visible;
             if (fresh)
             {
-                s.Now = FromPile(s.Id, _layout.Geometry.CardWidth);
+                s.Now = _data?.Ghosts == true ? to : FromPile(s.Id, _layout.Geometry.CardWidth);
                 s.Node.Visible = true;
             }
             // A card still on its way keeps the time it has left (the pointer moving during the
@@ -448,6 +462,11 @@ public partial class FanView : Control
 
     private void FlyOff(Slot s, Rect2? destination)
     {
+        if (_data?.Ghosts == true)
+        {
+            s.Node.QueueFree();
+            return;
+        }
         UpdateFace(s, ProjectFace(s.Id));
         var to = destination ?? Origin(s.Id);
         var at = to.GetCenter() - GetGlobalRect().Position;
@@ -658,7 +677,8 @@ public partial class FanView : Control
             _preview.Visible = false;
             return;
         }
-        Preview(_slots[i].Face, !_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer);
+        var face = _slots[i].Face;
+        Preview(_data?.Ghosts == true ? face.Peek ?? face : face, !_pick.Choosable(i) ? CardGlow.None : _pick.IsChosen(i) ? CardGlow.Playable : _data!.Offer);
     }
 
     private void Preview(CardFace face, CardGlow glow)

@@ -21,6 +21,7 @@ public partial class GameOver : Control
 
     private readonly ColorRect _dim = new() { Color = Tokens.EndDim, MouseFilter = MouseFilterEnum.Ignore };
     private Button _play = null!;
+    public Action? ReviewPhasedOut { get; init; }
 
     public override void _Ready()
     {
@@ -113,13 +114,20 @@ public partial class GameOver : Control
         foreach (var b in buttons.GetChildren().OfType<Button>().Skip(1)) { b.SizeFlagsVertical = SizeFlags.ShrinkCenter; b.CustomMinimumSize = new Vector2(Tokens.EndButtonMinWidth, 52); }
         buttons.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         column.AddChild(Margin(buttons, 0, 12, 0, 0));
+        var ring = buttons.GetChildren().OfType<Button>().ToList();
+        if (ReviewPhasedOut is { } review && view.Players.Any(p => p.PhasedOut.Count > 0))
+        {
+            var phased = Button("Review phased-out permanents", V.Secondary, review);
+            phased.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            column.AddChild(phased);
+            ring.Add(phased);
+        }
         column.AddChild(status);
         var centre = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore }.Full();
         centre.AddChild(Panel(V.Glass, column));
         AddChild(centre);
         _play = play;
         // Tab stays among the result's own buttons, not the board behind.
-        var ring = buttons.GetChildren().OfType<Button>().ToList();
         Callable.From(() =>
         {
             for (var i = 0; i < ring.Count; i++)

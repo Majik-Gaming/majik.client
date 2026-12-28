@@ -23,6 +23,7 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
     public override bool Asks => !_passed;
 
     private AbilityMenuPanel? _menu;
+    private Guid? _menuPermanent;
 
     public override void Enter()
     {
@@ -50,7 +51,11 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
         return true;
     }
 
-    public override void Refresh() => Show();
+    public override void Refresh()
+    {
+        if (_menuPermanent is Guid id && View.PhasedOut(id) != null) CloseMenu();
+        Show();
+    }
 
     private void Show()
     {
@@ -70,6 +75,7 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
     {
         _menu?.Close();
         _menu = null;
+        _menuPermanent = null;
     }
 
     public override void CardClicked(CardNode node)
@@ -169,9 +175,11 @@ public sealed class PriorityController(MatchScreen screen, PriorityPrompt prompt
         // (turned when tapped), in the modal layer's coordinates.
         CloseMenu();
         var layer = Screen.ModalLayer;
+        _menuPermanent = node.Card?.InstanceId;
         var menu = _menu = new AbilityMenuPanel(rows, () => Drawn(node, layer), r =>
         {
             _menu = null;
+            _menuPermanent = null;
             if (r.Command is { } command) Submit(command);
         });
         layer.AddChild(menu);
@@ -217,7 +225,12 @@ public sealed class TargetsController(MatchScreen screen, TargetsPrompt prompt) 
         Show();
     }
 
-    public override void Refresh() => Show();
+    public override void Refresh()
+    {
+        if (_hover is Guid id && View.PhasedOut(id) != null) _hover = null;
+        foreach (var gone in _pick.Selected.Where(id => View.PhasedOut(id) != null).ToList()) _pick.Toggle(gone);
+        Show();
+    }
 
     public override void Exit() => _fan?.Release();
 

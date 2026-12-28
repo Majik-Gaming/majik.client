@@ -125,7 +125,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
         return viewers.Any(v => IsYou(v)) ? $"You look at {card}" : $"{PlayerName(viewers[0])} looks at {card}";
     }
 
-    public void Add(EventDto e)
+    public void Add(EventDto e, string? phasingLine = null)
     {
         var p = e.Payload;
         // Damage of every kind (combat, spell, ability) shares one payload shape (CR 120).
@@ -143,6 +143,7 @@ internal sealed class GameLog(Guid viewerId, Func<Guid, string?> nameOf, Func<Gu
                 ? $"{Subject(p, "playerId")} {Verb(p, "playerId", "draw")} a card"
                 : $"{Subject(p, "playerId")} {Verb(p, "playerId", "draw")} {Card(p, "cardId", "cardName")}",
             "CardMovedEvent" => Moved(p),
+            PhasingEvents.Out or PhasingEvents.In => phasingLine ?? "A permanent " + (type == PhasingEvents.Out ? "phases out" : "phases in"),
             // CR 116.2b, 708.7-8: the special action's result, public once done (both ids, never the price).
             // The payload names no player and no card; the name is the one the snapshot now gives this id.
             "PermanentTurnedFaceUp" => $"{Card(p, "cardId", null, "A permanent")} is turned face up",
