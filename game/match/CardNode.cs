@@ -1416,17 +1416,21 @@ public partial class CardNode : Control
         MarkFaceDirty();
     }
 
-    private (string? Tag, CardGlow Colour, string? Pile, bool Tapped)? _badges;
+    private (string? Tag, CardGlow Colour, string? Pile, bool Tapped, bool Trim)? _badges;
 
     /// <summary>The badges round the card: current P/T, counters, a tag and a pile count. <paramref name="pile"/>:
-    /// the count ("" for a card on its own); null draws no token or tapped mark (behind a pile, off the board).</summary>
-    public void SetBadges(string? tag, CardGlow tagColour, string? pile)
+    /// the count ("" for a card on its own); null draws no token or tapped mark (behind a pile, off the board).
+    /// <paramref name="trimTag"/>: a tag of any length (a chosen card name) is cut to the card's width.</summary>
+    public void SetBadges(string? tag, CardGlow tagColour, string? pile, bool trimTag = false)
     {
-        var key = (tag, tagColour, pile, CompactTile && Card?.Tapped == true);
+        var key = (tag, tagColour, pile, CompactTile && Card?.Tapped == true, trimTag);
         if (_badges == key) return;
         _badges = key;
         _tag.Text = tag ?? "";
         _tagPill.Visible = tag != null;
+        _tag.ClipText = trimTag;
+        _tag.TextOverrunBehavior = trimTag ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming;
+        _tag.CustomMinimumSize = Vector2.Zero;
         var colour = tagColour switch
         {
             CardGlow.Blocking => Tokens.Green,
@@ -1439,6 +1443,19 @@ public partial class CardNode : Control
         _count.Text = pile ?? "";
         _countPill.Visible = !string.IsNullOrEmpty(pile);
         UpdateBadges();
+    }
+
+    // A clipped label asks for no width of its own: give it its text's, up to the card's width on
+    // screen, so two neighbours' names never run into each other.
+    private void FitTag(float cardWidth, float k)
+    {
+        var text = _tag.GetThemeFont("font").GetStringSize(_tag.Text, fontSize: _tag.GetThemeFontSize("font_size")).X;
+        var padding = _tagPill.GetThemeStylebox("panel").GetMinimumSize().X;
+        var room = (cardWidth * _scale + Tokens.ChosenNameOverhang) / (k * _scale);
+        var width = new Vector2(Mathf.Min(Mathf.Ceil(text) + 1, room - padding), 0);
+        if (_tag.CustomMinimumSize == width) return;
+        _tag.CustomMinimumSize = width;
+        _tagPill.ResetSize();
     }
 
     /// <summary>The count drawn on a pile ("×4", "3 of 7"), or "" (audit, scenarios).</summary>
@@ -1508,7 +1525,10 @@ public partial class CardNode : Control
             Place(_loyaltyBadge, new Vector2(half.X + 6 - plaqueWidth - Tokens.LoyaltyGap * k, half.Y + 8), new Vector2(1, 1), k);
         }
         Place(_counterBadge, new Vector2(0, -half.Y - 6), new Vector2(0.5f, 1), k);
-        Place(_tagPill, new Vector2(0, half.Y + 14), new Vector2(0.5f, 0), k);
+        if (_tag.ClipText) FitTag(half.X * 2, k);
+        // A compact tile's row sits right on the row below it: its chosen name stays inside the tile.
+        if (_tag.ClipText && CompactTile) Place(_tagPill, new Vector2(0, half.Y - 2), new Vector2(0.5f, 1), k);
+        else Place(_tagPill, new Vector2(0, half.Y + 14), new Vector2(0.5f, 0), k);
         // #52: a refused hand card's mark hangs over its top-left corner, on the strip that shows
         // when the next card covers it (its foot, where a tag goes, is under the window's edge).
         _refusedMark.Visible = _refused && _zone == BoardZone.Hand;

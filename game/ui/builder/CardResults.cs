@@ -226,8 +226,9 @@ public partial class CardResults : Control
             case Key.Space when _selectOnClick: break;
             default:
                 var typed = key.Unicode == 0 ? "" : char.ConvertFromUtf32((int)key.Unicode);
-                if (typed == "+" || key.Keycode == Key.KpAdd) { if (Selected is { } more) Chosen?.Invoke(more); }
-                else if (typed == "-" || key.Keycode == Key.KpSubtract) { if (Selected is { } less) Removed?.Invoke(less); }
+                // In the name picker these are letters of a name: "+" must never choose one.
+                if (!_selectOnClick && (typed == "+" || key.Keycode == Key.KpAdd)) { if (Selected is { } more) Chosen?.Invoke(more); }
+                else if (!_selectOnClick && (typed == "-" || key.Keycode == Key.KpSubtract)) { if (Selected is { } less) Removed?.Invoke(less); }
                 else if (typed.Length > 0 && !key.CtrlPressed && !key.AltPressed) BackToSearch?.Invoke(typed);
                 else return;
                 break;

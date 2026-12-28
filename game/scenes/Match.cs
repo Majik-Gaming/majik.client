@@ -276,7 +276,7 @@ public partial class Match : Control
             Origin = _ => YourPlate.LibraryButton.GetGlobalRect(),
             Destination = WhereIs,
             ProjectFace = id => Vm.View.FindCard(id) is { } card ? CardFace.From(card, Vm.Cards) : CardFace.Hidden,
-            Covered = () => Reveal.Open != null || ModalShells().Any(),
+            Covered = () => Reveal.Open != null || CoveringModals().Any(),
         };
         // A closing fan remains visible during its flight, including across a second snapshot.
         fan.TreeEntered += () => Vm.Changed += fan.RefreshDepartures;
@@ -651,7 +651,12 @@ public partial class Match : Control
     public void DebugHover(Guid key) => OnBoardHover(Board.NodeOf(key));
 
     // Something over the board takes the pointer: a modal, a menu, or a fan with the screen.
-    private bool Covered => ModalLayer.GetChildren().Any(c => c is not FanView fan || fan.TakesScreen);
+    private bool Covered => ModalLayer.GetChildren().Any(c => c switch
+    {
+        FanView fan => fan.TakesScreen,
+        ModalShell shell => !shell.Compact,
+        _ => true,
+    });
 
     private void OnBoardHover(CardNode? node)
     {
@@ -1342,6 +1347,8 @@ public partial class Match : Control
 
     public IEnumerable<ModalShell> ModalShells() => ModalLayer.GetChildren().OfType<ModalShell>().Where(m => !m.HasMeta(ModalShell.ClosingMeta));
 
+    private IEnumerable<ModalShell> CoveringModals() => ModalShells().Where(m => !m.Compact);
+
     // A rebuilt modal frees its old tiles at the end of the frame: they are still in the tree until then.
     private static bool Freed(Node n)
     {
@@ -1525,7 +1532,7 @@ public partial class Match : Control
         }
         else if (key.Keycode == Key.Escape)
         {
-            if (IsBrowsing && !ModalShells().Any()) CloseBrowse();
+            if (IsBrowsing && !CoveringModals().Any()) CloseBrowse();
             else _controller.Cancel();
             GetViewport().SetInputAsHandled();
         }

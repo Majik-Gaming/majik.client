@@ -853,7 +853,7 @@ public partial class BoardView : Control
         node.SetRefused(l.Refused);
         node.SetLook(l.Glow, l.Dim, l.Slight);
         var (tag, colour) = TagOf(card, w.Zone);
-        node.SetBadges(tag, colour, w.Pile);
+        node.SetBadges(tag, colour, w.Pile, trimTag: tag != null && tag == card.ChosenCardName);
     }
 
     private void OnHovered(CardNode node, bool inside)

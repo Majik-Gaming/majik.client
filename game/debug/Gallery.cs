@@ -961,6 +961,14 @@ public static class DemoBoards
                 ["Eidolon of the Great Revel", "Goblin Guide", "Lightning Bolt"], true, "Meddling Mage"),
         };
         yield return ("40-name-1-seen", board, chooseName);
+        // The names on the permanents afterwards, long ones side by side: the audit keeps them apart.
+        CardSnapshotDto Choosing(CardSnapshotDto card, string chosen) => card with { ChosenCardName = chosen };
+        yield return ("40-name-5-chosen", State(myField:
+        [
+            Choosing(swiftspear, "Asmoranomardicadaistinaculdacar"), Choosing(drc, "Eidolon of the Great Revel"),
+            Choosing(slickshot, "Sorcerous Spyglass"), Choosing(C("Pithing Needle", "{1}", ["Artifact"]), "Lightning Bolt"),
+            Choosing(C("Sorcerous Spyglass", "{2}", ["Artifact"]), "Expressive Iteration"), .. myLands,
+        ]), P(me, "PassPriorityCommand"));
         if (forScenario)
             yield return ("card-name-unseen", board, chooseName with
             {

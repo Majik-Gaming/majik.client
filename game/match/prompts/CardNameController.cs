@@ -47,6 +47,8 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
     {
         base.Enter();
         _search.CallDeferred(Control.MethodName.GrabFocus);
+        // The engine builds its name index on the first search (seconds): start it while the player reads.
+        _ = Task.Run(CardNameSearch.Prepare);
         _tree = Screen.GetTree();
         _tree.ProcessFrame += ReceiveResults;
     }
@@ -123,7 +125,6 @@ public sealed class CardNameController(MatchScreen screen, CardNamePrompt prompt
     {
         _compact = !_compact;
         if (Shell is not { } shell) return;
-        shell.PanelWidth = _compact ? 0 : Tokens.CardNameModalWidth;
         shell.SetCompact(_compact, Tokens.CardNameCompactBand);
         _choose.Visible = !_compact;
         _fold.Text = _compact ? "Return to choice" : "Show table";

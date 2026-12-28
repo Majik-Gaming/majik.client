@@ -81,6 +81,37 @@ public sealed class PromptDriverScenarios(ClientProcess client, ITestOutputHelpe
     }
 
     [UiScenarioFact]
+    public void CardName_SignsTypedOnTheResultListChooseNothing()
+    {
+        using var app = Launch(new() { Board = "40-name-1-seen" });
+        app.Act("click", new Selector { Button = "Card Goblin Guide" });
+        app.Keyboard.Press("Plus").Press("Minus");
+        app.WaitUntilIdle();
+        app.Commands.Should().BeEmpty();
+    }
+
+    [UiScenarioFact]
+    public void CardName_ShowTable_LeavesTheTableToLookAt()
+    {
+        using var app = Launch(new() { Board = "40-name-1-seen", Size = "1280x720" });
+        app.Button("Show table").Click();
+        app.WaitUntilIdle();
+        app.Board.Top.Hover();
+        app.WaitUntilIdle();
+        app.State.Preview.Should().NotBeNull();
+        app.Commands.Should().BeEmpty();
+    }
+
+    [UiScenarioTheory]
+    [InlineData("1280x720")]
+    [InlineData("1920x1080")]
+    public void ChosenNames_SideBySide_DoNotRunIntoEachOther(string size)
+    {
+        using var app = Launch(new() { Board = "40-name-5-chosen", Size = size });
+        app.Layout.ShouldBeClean();
+    }
+
+    [UiScenarioFact]
     public void CardName_KeepsTypingLocalAndPreservesThePromptAfterARefusal()
     {
         using var app = Launch(new() { Board = "40-name-1-seen" });
