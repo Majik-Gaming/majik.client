@@ -32,16 +32,20 @@ public sealed class PromptDriverScenarios(ClientProcess client, ITestOutputHelpe
         var models = typeof(PromptModel).Assembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(PromptModel)) && !t.IsAbstract && t != typeof(UnknownPrompt))
             .Select(t => t.Name);
-        cases.Select(c => (string)c["model"]!).Distinct().Should().BeEquivalentTo(models);
+        const string missing = "each needs a scripted board the client can answer (DemoBoards.Scenes, forScenario) " +
+            "and a way to answer it through the screen (UiDriver.Plan)";
+        cases.Select(c => (string)c["model"]!).Distinct().Should().BeEquivalentTo(models, missing);
         cases.Select(c => (string)c["surface"]!).Distinct().Should().BeEquivalentTo(
-            Enum.GetValues<PromptSurface>().Where(s => s != PromptSurface.Unknown).Select(s => s.ToString()));
-        cases.Select(c => (string?)c["kind"]).OfType<string>().Distinct().Should().BeEquivalentTo(Enum.GetNames<ChoiceKind>());
+            Enum.GetValues<PromptSurface>().Where(s => s != PromptSurface.Unknown).Select(s => s.ToString()), missing);
+        cases.Select(c => (string?)c["kind"]).OfType<string>().Distinct().Should().BeEquivalentTo(Enum.GetNames<ChoiceKind>(), missing);
 
         foreach (var fixture in cases)
         {
             Output.WriteLine(fixture.ToJsonString());
             app.Call("board", new JsonObject { ["name"] = (string)fixture["board"]! });
-            app.Call("drive-shown-prompt");
+            var drive = () => app.Call("drive-shown-prompt");
+            drive.Should().NotThrow("UiDriver.Plan has to answer {0} (board {1}) through the screen",
+                (string)fixture["model"]!, (string)fixture["board"]!);
         }
     }
 

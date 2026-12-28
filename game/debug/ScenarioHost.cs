@@ -671,7 +671,7 @@ public partial class ScenarioHost : Node
     {
         if (driver.Busy) return null;
         driver.QueueFree();
-        if (driver.Failures.FirstOrDefault() is { } failure) return Fail(failure.Reason);
+        if (driver.Failures.FirstOrDefault() is { } failure) return Fail($"{failure.PromptKind}: {failure.Target}: {failure.Reason}");
         return requireInput && driver.Exercised.Count == 0 ? Fail("the driver submitted no input") : Ok();
     }
 
