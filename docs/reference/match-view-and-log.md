@@ -36,8 +36,10 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   Commander games through the session layer).
   Not built yet: the opponent strip (#191), play at a table (#192).
 - CR 702.26: each player’s snapshot supplies the count and identities for the phased-out chip.
-  Its browse fan groups attachments by root across seats and shows the root’s return seat.
-  It pages crowded groups and is available to review from the result screen. The dedicated
+  Its browse fan shows one run for each return line, each host followed by its attachments
+  (found by root across seats). It pages more than three runs and can be reviewed from the result screen.
+  A chip is one more row on its plate: where the left column has no room for it (five seats), the
+  count hangs on the life sphere as "2 out" instead, with the same tooltip and click. The dedicated
   events fade visible cards in place and produce one log line per group. When an untap both
   phases cards out and in, the log uses both snapshots to name the groups. The live battlefield
   and its action surfaces exclude the phased-out projection. The gallery’s `--only=phased-out`

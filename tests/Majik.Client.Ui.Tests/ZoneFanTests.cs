@@ -72,6 +72,33 @@ public class ZoneFanTests
     }
 
     [Fact]
+    public void PhasedOutBrowse_IsOneRunForEachReturnLine_EachHostBeforeItsAttachments()
+    {
+        PhasedPermanentView Direct(Guid seat) => new(Guid.NewGuid(), "Hill Giant", false, seat, false, null, false);
+        var first = Direct(Me);
+        var second = Direct(Me);
+        var theirs = Direct(Bot);
+        var aura = new PhasedPermanentView(Guid.NewGuid(), "Rancor", false, Me, true, second.Id, false);
+        var view = new Table().View().WithPlayer(Me, p => p with { PhasedOut = [aura, first, theirs, second] });
+
+        var fan = ZoneFan.Browse(view, new(Me, ZoneFan.PhasedOutZone), null)!;
+
+        fan.Groups.Select(g => g.Label).Should().Equal("Returns when you untap", "Returns when Bot untaps");
+        fan.Groups[0].Cards.Select(c => c.Key).Should().Equal(second.Id, aura.Id, first.Id);
+        fan.Groups[1].Cards.Select(c => c.Key).Should().Equal(theirs.Id);
+    }
+
+    [Fact]
+    public void PhasedOutTooltip_OfADepartedViewer_SaysYourTurn()
+    {
+        var card = new PhasedPermanentView(Guid.NewGuid(), "Hill Giant", false, Me, false, null, false);
+        var view = new Table().View().WithPlayer(Me, p => p with { HasLost = true, PhasedOut = [card] });
+
+        ZoneFan.PhasingTooltip(view, view.You).Should()
+            .EndWith("Returns in the next untap step after your turn would have begun");
+    }
+
+    [Fact]
     public void PhasedOutTooltip_UsesMaskedNames_DepartedTiming_AndCountLimit()
     {
         var away = new PhasedPermanentView(Guid.NewGuid(), PhasedPermanentView.FaceDownName, true, Bot, true, null, false);

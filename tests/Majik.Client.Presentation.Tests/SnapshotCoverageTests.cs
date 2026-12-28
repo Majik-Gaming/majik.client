@@ -9,7 +9,7 @@ public class SnapshotCoverageTests
     {
         [nameof(GameStateDto.Format)] = "The game setup supplies the format for the deck and result screens.",
         [nameof(GameStateDto.Standing)] = "The session supplies final standings through its completion message.",
-        [nameof(GameStateDto.MonarchPlayerId)] = "The table has no monarch marker yet.",
+        [nameof(GameStateDto.MonarchPlayerId)] = "The table has no monarch marker yet (majik.client#326).",
         [nameof(GameStateDto.Attackers)] = "The table currently uses declaration events and combat prompts for combat arrows.",
     };
 

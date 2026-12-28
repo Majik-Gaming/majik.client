@@ -20,12 +20,14 @@ public static class PhasingEvents
         var verb = going ? "out" : "in";
         if (ids.Count == 0) return $"A permanent phases {verb}";
 
-        var subjects = ids.Take(3).Select(id => Subject(id, before, after, going)).ToList();
+        // Every id counts for the common owner: "Your A, B, C and 5 more" must not take in another seat's.
+        var subjects = ids.Select(id => Subject(id, before, after, going)).ToList();
         var commonSeat = subjects[0].Seat;
         var sameSeat = commonSeat != null && subjects.All(s => s.Seat == commonSeat);
         string Word((Guid? Seat, string Name) subject) => sameSeat || subject.Seat is not Guid seat ? subject.Name
             : $"{Possessive(after, seat)} {subject.Name}";
-        var words = subjects.Select(Word).ToList();
+        var words = subjects.Take(3).Select(Word)
+            .Select((word, i) => i > 0 && word.StartsWith("Your ", StringComparison.Ordinal) ? "y" + word[1..] : word).ToList();
         if (ids.Count > words.Count) words.Add($"{ids.Count - words.Count} more");
         var text = words.Count == 1 ? words[0] : $"{string.Join(", ", words.Take(words.Count - 1))} and {words[^1]}";
         if (sameSeat) text = $"{Possessive(after, commonSeat!.Value)} {text}";

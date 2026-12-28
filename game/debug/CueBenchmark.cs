@@ -300,8 +300,12 @@ public partial class CueBenchmark(bool effects) : Node
 
         async Task Verify(string update, GameStateDto next, PromptDto prompt, Action firstFrame,
             (int Nodes, int Layouts, int Bakes) limit, params EventDto[] events)
+            => await VerifyFrom(state, update, next, prompt, firstFrame, limit, events);
+
+        async Task VerifyFrom(GameStateDto from, string update, GameStateDto next, PromptDto prompt, Action firstFrame,
+            (int Nodes, int Layouts, int Bakes) limit, params EventDto[] events)
         {
-            session.Show(state, priority);
+            session.Show(from, priority);
             await Frames(32);
             var before = (CardNode.Created, Layouts: BoardView.Layouts + ZonePile.Layouts, CardNode.Bakes);
             session.Show(next, prompt, events);
@@ -342,6 +346,33 @@ public partial class CueBenchmark(bool effects) : Node
                 && node.Face.Name == played.Name && node.IsVisibleInTree(), "A played card had no face or hit area on the first frame.");
             Tapped(0);
         }, (1, 3, 1));
+
+        // CR 702.26: every permanent at the table goes in one group, fading where it stands, and comes back.
+        var away = state with
+        {
+            Players = state.Players.Select(seat => seat with
+            {
+                Battlefield = new([]),
+                PhasedOut = seat.Battlefield.Cards.Select(card =>
+                    new PhasedPermanentDto(card.InstanceId, card.Name, false, seat.Id, false)).ToArray(),
+            }).ToArray(),
+        };
+        var everyone = new { permanentIds = state.Players.SelectMany(seat => seat.Battlefield.Cards).Select(card => card.InstanceId).ToArray() };
+        Require(everyone.permanentIds.Length >= 30, "The phasing fixture has fewer than thirty permanents.");
+        await Verify("phase-out", away, priority, () =>
+        {
+            Require(originals.Values.All(node => !IsInstanceValid(node) || (node.Leaving
+                    && node.MouseFilter == Control.MouseFilterEnum.Ignore && node.FocusMode == Control.FocusModeEnum.None))
+                && match.Board.LiveNodes.All(node => node.Zone != BoardZone.Battlefield),
+                "A phased-out permanent stayed on the live board.");
+        }, (0, 4, 0), Event(PhasingEvents.Out, everyone));
+        await VerifyFrom(away, "phase-in", state, priority, () =>
+        {
+            Require(originals.Keys.All(id => match.Board.NodeOf(id) is { Target: not null }), "A permanent did not return in place.");
+        }, (50, 4, 50), Event(PhasingEvents.In, everyone));
+        session.Show(state, priority);
+        await Frames(16);
+        originals = player.Battlefield.Cards.ToDictionary(card => card.InstanceId, card => match.Board.NodeOf(card.InstanceId)!);
 
         var masked = first with { Name = "(face down)", IsFaceDown = true };
         await Verify("conceal", Change([masked, .. player.Battlefield.Cards.Skip(1)]), priority, () =>

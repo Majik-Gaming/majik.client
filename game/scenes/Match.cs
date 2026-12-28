@@ -1126,6 +1126,17 @@ public partial class Match : Control
         return id == v.You.Id ? "you" : v.OtherName(id);
     }
 
+    // A chip is one more row on its plate. Where the column has no room for the rows (five seats),
+    // the counts hang on the life spheres instead, so nothing is pushed off the screen.
+    private void FitPhasedOut(MatchView v)
+    {
+        var away = Seats(v).Where(seat => seat.Player.PhasedOut.Count > 0).Select(seat => seat.Plate).ToList();
+        if (away.Count == 0) return;
+        var rows = _leftColumn.GetCombinedMinimumSize().Y + away.Count(p => p.PhasedOutTagged) * away[0].PhasedRowHeight;
+        var tagged = rows > Size.Y - MarginTop - MarginBottom;
+        foreach (var plate in away) plate.ShowPhasedOut(tagged);
+    }
+
     private void RenderPlates(MatchView v)
     {
         SyncPlates(v);
@@ -1161,6 +1172,7 @@ public partial class Match : Control
             var table = TableFocus.HasChoice(v);
             plate.ShowTurn(table && v.TurnNumber > 0 && v.ActivePlayerId == player.Id);
         }
+        FitPhasedOut(v);
         RenderPin(TableFocus.HasChoice(v), _focus.Pinned == shown);
     }
 

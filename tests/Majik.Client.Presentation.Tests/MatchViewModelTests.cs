@@ -100,6 +100,24 @@ public class MatchViewModelTests
         _vm.View.FindCard(concealed.InstanceId).Should().BeNull();
     }
 
+    [Fact]
+    public void PhasingLog_ClaimsNoOwner_WhenTheOnesBeyondTheNamedAreAnothersSeat()
+    {
+        var mine = new[] { Creature("Ox", 1, 1), Creature("Elk", 1, 1), Creature("Ram", 1, 1) };
+        var theirs = Creature("Boar", 1, 1);
+        _session.State = State(Me, Player(Me, "Me", battlefield: Zone(mine)), Player(Bot, "Bot", battlefield: Zone(theirs)));
+        _vm.Pump();
+
+        _session.State = State(Me, Player(Me, "Me") with
+        {
+            PhasedOut = [.. mine.Select(c => new PhasedPermanentDto(c.InstanceId, c.Name, false, Me, false))],
+        }, Player(Bot, "Bot") with { PhasedOut = [new(theirs.InstanceId, "Boar", false, Bot, false)] });
+        _session.Event(PhasingEvents.Out, new { permanentIds = mine.Append(theirs).Select(c => c.InstanceId).ToArray() });
+        _vm.Pump();
+
+        _vm.Log.Select(line => line.Text).Should().Equal("Your Ox, your Elk, your Ram and 1 more phase out");
+    }
+
     /// <summary>#219: a line of the client's own (a joined game's format) is one the reader sees.</summary>
     [Fact]
     public void ANote_IsALineOfTheLog()

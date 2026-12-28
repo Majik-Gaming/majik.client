@@ -75,7 +75,8 @@ public static class ZoneFan
         // CR 702.26n: the next actual untap after the departed seat's turn would begin.
         return view.Player(card.ReturnSeatId) switch
         {
-            { HasLost: true } seat => $"Returns in the next untap step after {seat.ShortName}'s turn would have begun",
+            { HasLost: true } seat => "Returns in the next untap step after "
+                + $"{(seat.Id == view.ViewerId ? "your" : $"{seat.ShortName}'s")} turn would have begun",
             { Id: var id } when id == view.ViewerId => "Returns when you untap",
             { } seat => $"Returns when {seat.ShortName} untaps",
             null => "Returns in a later untap step",
@@ -92,13 +93,14 @@ public static class ZoneFan
         static Guid GroupKey(PhasedPermanentView card) => card.IsIndirect ? card.RootId ?? card.Id : card.Id;
 
         // The chip counts this seat's permanents. The fan also shows companions held by other seats.
+        // Everything that returns at the same time is one run under one line, each host followed by its
+        // attachments: a whole board is one run of thirty, not thirty runs with the same line.
         var groups = entries.Where(card => orderedKeys.Contains(GroupKey(card)))
-            .GroupBy(GroupKey).Select(group =>
-            {
-                var ordered = group.OrderBy(card => card.IsIndirect).ToList();
-                return new ZoneFanGroup(pile, ReturnLine(view, ordered[0]),
-                    ordered.Select(card => new ZoneFanCard(card.Id, null, null, card)).ToList());
-            }).ToList();
+            .GroupBy(GroupKey).Select(hosted => hosted.OrderBy(card => card.IsIndirect).ToList())
+            .GroupBy(hosted => ReturnLine(view, hosted[0]))
+            .Select(run => new ZoneFanGroup(pile, run.Key,
+                run.SelectMany(hosted => hosted).Select(card => new ZoneFanCard(card.Id, null, null, card)).ToList()))
+            .ToList();
         var title = player == null ? "Phased-out permanents"
             : player.Id == view.ViewerId ? "Your phased-out permanents" : $"{player.ShortName}'s phased-out permanents";
         return new ZoneFanModel(groups, new HashSet<Guid>(), title);

@@ -48,7 +48,6 @@ public partial class Gallery : Node
             .OrderBy(s => s.Item3.PlayerId == _session.BotId ? 0 : 1).ToList();
         // --only=a,b: the scenes whose name contains any of the parts.
         if (host.Args.Get("only") is { } only) _scenes = _scenes.Where(s => Matches(s.Name, only)).ToList();
-        else _scenes.RemoveAll(s => s.Name.StartsWith("phased-out-", StringComparison.Ordinal));
         GD.Print($"[gallery] {_scenes.Count} scenes -> {dir}");
     }
 
@@ -75,7 +74,7 @@ public partial class Gallery : Node
                 if (DemoBoards.Hovers.TryGetValue(_scenes[_index].Name, out var hover)) match.DebugHover(hover);
                 if (DemoBoards.Clicks.TryGetValue(_scenes[_index].Name, out var click)) match.DebugClick(click);
                 if (DemoBoards.Shows.TryGetValue(_scenes[_index].Name, out var show)) match.ShowPlayer(show);
-                if (_scenes[_index].Name == "phased-out-fan") match.YourPlate.PhasedOutButton.EmitSignal(BaseButton.SignalName.Pressed);
+                if (_scenes[_index].Name is "phased-out-fan" or "phased-out-whole-board-fan") match.YourPlate.PhasedOutButton.EmitSignal(BaseButton.SignalName.Pressed);
                 if (DemoBoards.ModalHovers.TryGetValue(_scenes[_index].Name, out var tile)) match.DebugModalHover(tile);
                 if (DemoBoards.Cues.TryGetValue(_scenes[_index].Name, out var cue))
                 {
@@ -1972,6 +1971,11 @@ public static class DemoBoards
         var full = Enumerable.Range(0, 30).Select(_ =>
             new PhasedPermanentDto(Guid.NewGuid(), "Mountain", false, me, false)).ToList();
         yield return ("phased-out-whole-board", board with { Players = [theirs, mine with { Battlefield = Z([]), PhasedOut = full }] }, priority);
+        // Thirty with one return line are one run of the fan, the attachments beside their host.
+        yield return ("phased-out-whole-board-fan", board with
+        {
+            Players = [theirs, mine with { Battlefield = Z([]), PhasedOut = [.. full.Take(27), root, aura, gear] }],
+        }, priority);
     }
 
     // Commander on the match screen (#187): the command zones on the plates, the tax, the mark on a
@@ -2018,7 +2022,8 @@ public static class DemoBoards
             },
         };
         foreach (var name in new[] { "100-commander-cast", "100b-commander-preview", "101-commander-marks", "102-commander-damage",
-                     "103-commander-return-graveyard", "103b-commander-return-hand", "104-commander-five-seats" })
+                     "103-commander-return-graveyard", "103b-commander-return-hand", "104-commander-five-seats",
+                     "phased-out-five-commander" })
             Formats[name] = "commander";
         yield return ("100-commander-cast", Table(mine, theirs), cast);
         Hovers["100b-commander-preview"] = isamaru.InstanceId;
@@ -2089,6 +2094,17 @@ public static class DemoBoards
             Table(Hurt(mine), Hurt(theirs), null,
                 Far(TableAnn, "Ann", ezuri, 1, 5),
                 Far(TableCy, "Cy", talrand, 0, 7),
+                Far(TableDee, "Dee", odric, 2, 11)),
+            cast);
+        // The same table with permanents phased out: no room for chips, so the counts hang on the spheres.
+        PlayerDto Away(PlayerDto p) => p with
+        {
+            PhasedOut = [new PhasedPermanentDto(Guid.NewGuid(), "Hill Giant", false, p.Id, false)],
+        };
+        yield return ("phased-out-five-commander",
+            Table(Away(Hurt(mine)), Away(Hurt(theirs)), null,
+                Away(Far(TableAnn, "Ann", ezuri, 1, 5)),
+                Away(Far(TableCy, "Cy", talrand, 0, 7)),
                 Far(TableDee, "Dee", odric, 2, 11)),
             cast);
     }
