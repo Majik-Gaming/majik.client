@@ -17,9 +17,9 @@ public static class CardNamePosition
     private static void Place(GameFacade facade)
     {
         var player = facade.SeatsAsSetUp[0];
-        var opponent = facade.SeatsAsSetUp[1];
+        var secondSeat = facade.SeatsAsSetUp[1];
         facade.Place(player, player.Zones.Sideboard.GetCards().First(card => card.Name == "Pithing Needle"), ZoneType.Hand);
         facade.Place(player, player.Zones.Library.GetCards().First(card => card.Name == "Wastes"), ZoneType.Battlefield);
-        facade.Place(opponent, opponent.Zones.Library.GetCards().First(card => card.Name == "Expedition Map"), ZoneType.Battlefield);
+        facade.Place(secondSeat, secondSeat.Zones.Library.GetCards().First(card => card.Name == "Expedition Map"), ZoneType.Battlefield);
     }
 }
