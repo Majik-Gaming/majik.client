@@ -1147,6 +1147,24 @@ public static class DemoBoards
             Candidates = pickTwo,
         });
 
+        if (forScenario)
+        {
+            var islands = new[] { Land("Island", "U"), Land("Island", "U") };
+            foreach (var kind in new[] { "Order", "OrderedPickN", "ScryPartition", "SurveilPartition" })
+                yield return ($"driver-choice-{kind}", board, P(me, "ChoiceCommand") with
+                {
+                    ChoiceView = new ChoiceViewDto(kind, islands.Length, islands.Length),
+                    ChoiceOptions = islands.Select(c => new ChoiceOptionDto(c.InstanceId, "Card", c.Name)).ToArray(),
+                    Candidates = islands,
+                });
+            yield return ("driver-choice-number", board, P(me, "ChoiceCommand") with
+            {
+                Label = "Choose a number",
+                ChoiceView = new ChoiceViewDto("PickOne", 1, 1),
+                ChoiceOptions = new[] { "1", "2" }.Select(n => new ChoiceOptionDto(Guid.NewGuid(), "Value", n)).ToArray(),
+            });
+        }
+
         // Face-down permanents (CR 708): the bot's is a masked 2/2; yours carries the real card (CR 708.6).
         var theirFaceDown = C("Face-down permanent", "", ["Creature"], 2, 2) with { IsFaceDown = true };
         var yourFaceDown = C("Face-down permanent", "", ["Creature"], 2, 2) with

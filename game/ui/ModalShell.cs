@@ -161,12 +161,11 @@ public partial class ModalShell : Control
         };
         scroll.AddChild(contents);
         var holder = Margin(scroll, 0, 0, 0, footerGap);
-        Body.AddChild(holder);
         var column = _panel.GetChild<VBoxContainer>(0);
 
         void Fit()
         {
-            if (!IsInstanceValid(this) || !IsInstanceValid(holder) || !IsInsideTree() || holder.IsQueuedForDeletion()) return;
+            if (!IsInstanceValid(this) || !IsInstanceValid(holder) || !scroll.IsInsideTree() || holder.IsQueuedForDeletion()) return;
             var fixedRows = column.GetChildren().OfType<Control>().Where(c => c != Body && c.Visible).ToArray();
             var outsideScroll = Body.GetChildren().OfType<Control>()
                 .Where(c => c != holder && c.Visible && !c.IsQueuedForDeletion()).ToArray();
@@ -180,15 +179,20 @@ public partial class ModalShell : Control
             if (_panel.CustomMinimumSize != panelSize) _panel.CustomMinimumSize = panelSize;
         }
         void ScheduleFit() => Callable.From(Fit).CallDeferred();
-        Resized += ScheduleFit;
-        contents.MinimumSizeChanged += ScheduleFit;
-        _panel.MinimumSizeChanged += ScheduleFit;
+        scroll.TreeEntered += () =>
+        {
+            Resized += ScheduleFit;
+            contents.MinimumSizeChanged += ScheduleFit;
+            _panel.MinimumSizeChanged += ScheduleFit;
+            ScheduleFit();
+        };
         scroll.TreeExiting += () =>
         {
             Resized -= ScheduleFit;
+            contents.MinimumSizeChanged -= ScheduleFit;
             _panel.MinimumSizeChanged -= ScheduleFit;
         };
-        ScheduleFit();
+        Body.AddChild(holder);
         return scroll;
     }
 

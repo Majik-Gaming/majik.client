@@ -372,6 +372,7 @@ public sealed class PilesController : ModalController
 /// <summary>Modal pattern 3: a list (modes, trigger order, ordered picks, other choices).</summary>
 public sealed class ListController : ModalController
 {
+    internal const string OrderItemMeta = "order_item";
     private readonly OrderList? _order;
     private readonly PickSet? _picks;
     private readonly List<Guid> _ordered = new();
@@ -429,7 +430,9 @@ public sealed class ListController : ModalController
                         Button("Down", V.ChipSmall, () => { _order.MoveDown(index); Rebuild(); }));
                     ((Button)row.GetChild(2)).Disabled = i == 0;
                     ((Button)row.GetChild(3)).Disabled = i == _order.Items.Count - 1;
-                    list.AddChild(Panel(V.Info, row));
+                    var item = Panel(V.Info, row);
+                    item.SetMeta(OrderItemMeta, _order.Items[i].ToString());
+                    list.AddChild(item);
                 }
                 shell.AddButton("Confirm order", V.Primary, () => Submit(Prompt is OrderTriggersPrompt
                     ? Intents.OrderTriggers(_order.Items)
