@@ -35,7 +35,7 @@ public sealed class ClientSettings
 
     private static string AudioKey(CueBus bus) => bus.ToString().ToLowerInvariant();
 
-    /// <summary>Answer every pay-mana prompt with the engine's auto-payment.</summary>
+    /// <summary>Use the engine's automatic payment when the payment prompt can be skipped.</summary>
     public bool AutoPayMana { get; set; } = true;
 
     /// <summary>Fetch card images from Scryfall into the local cache.</summary>

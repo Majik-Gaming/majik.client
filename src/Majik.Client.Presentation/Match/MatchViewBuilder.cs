@@ -147,7 +147,7 @@ public static class MatchViewBuilder
             // CR 103.4 — the bottom prompt asks for cards from the viewer's own hand.
             BottomCardsPrompt => None with { HandSelectable = true },
             // With a choice of floating mana no permanent can be chosen: nothing is lit.
-            PayManaPrompt m => None with { ManaSources = m.FloatingChoice is null },
+            PayManaPrompt m => None with { ManaSources = m.FloatingChoice is null && !m.FloatingPaysAll },
             _ => None,
         };
     }

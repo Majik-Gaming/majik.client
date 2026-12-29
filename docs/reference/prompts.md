@@ -111,12 +111,23 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   cost {1}{G}"; no client judgement of what pays; gallery 43e). Identical picks are counted
   ("5× Treasure {W}/{U}/{B}/{R}/{G}"). Picking several identical permanents: see the pile rules in
   [table-layout](table-layout.md).
+- When a payment has an automatic proposal and `ManaPayment.Preference` (CR 601.2h), the payment
+  panel names what the spell counts and shows what "Pay automatically" (Space) gives. With the
+  setting on, the client still asks unless the proposal meets a printed minimum or maximum,
+  or the engine's best count shows it is unreachable. A missing best count leaves the choice to the player. Ordinary
+  spells continue to pay immediately. The chosen-source line lists the available mana from each
+  source. The engine supplies a count for its proposal and determines the actual payment on submit.
+  When the floating mana covers the whole cost the engine names no source
+  (`PayManaPrompt.FloatingPaysAll`, CR 601.2g): the hint says the floating mana pays, no permanent
+  is lit or can be picked, and there is no "Pay with N chosen".
+  Gallery 43i. Real-game UI scenarios: `PaymentCountsScenarios`.
 - Which floating mana pays (CR 601.2h, engine #6868): a prompt with `ManaPayment.FloatingChoice`
   always stops, also with "Pay mana automatically" on, and is answered in its own window
   (`Ui.Interaction.FloatingManaPick`, surface `ManaUnits`): "Which mana do you spend?", the cost,
   one stepper for each kind of floating mana that can pay (kinds are equal in type, Treasure, snow,
   restriction, rider and how long they last; words say which, not colour alone), what is left in the
-  pool, "Pay" (Space) and "Cancel cast" (Esc). The engine's proposal is filled in, so Pay without a
+  pool, "Pay" (Space) and "Cancel cast" (Esc). For a spell that counts its payment, the proposal's
+  count is shown above the rows. The engine's proposal is filled in, so Pay without a
   change sends the empty command; a change sends `Intents.PayFloating`, the units matched to the
   symbols of one entry of `FloatingChoice.Costs`. Plus spends one more of a kind in place of
   another; minus does the reverse; a button that can change nothing is disabled. No permanent is lit
