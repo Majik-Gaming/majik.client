@@ -1,3 +1,6 @@
+using Majik.Client.Presentation.Prompts;
+using Majik.Core.Api.Dtos;
+
 namespace Majik.Client.Ui.Interaction;
 
 /// <summary>
@@ -9,6 +12,59 @@ namespace Majik.Client.Ui.Interaction;
 /// </summary>
 public static class ManaPick
 {
+    /// <summary>Whether to send the engine's proposal without asking. An unknown best leaves the
+    /// decision with the player, as does a count without a printed threshold.</summary>
+    public static bool PaysImmediately(PayManaPrompt prompt, bool enabled, bool scripted)
+    {
+        if (!enabled || scripted || !prompt.CanAutoPay || prompt.PhyrexianPips.Count > 0) return false;
+        if (prompt.Preference is not { } preference) return true;
+        if (preference.Best is not int best || preference is { AtLeast: null, AtMost: null }) return false;
+
+        var (min, max) = (preference.AtLeast ?? int.MinValue, preference.AtMost ?? int.MaxValue);
+        return best < min || best > max
+            || preference.Proposed is int proposed && proposed >= min && proposed <= max;
+    }
+
+    /// <summary>What the spell counts and what the automatic proposal gives (CR 601.2h).
+    /// The proposal's count stays the same when the player picks sources.</summary>
+    public static string? PreferenceLine(PaymentPreferenceDto? preference)
+    {
+        if (preference is not { } p) return null;
+        var color = p.Color switch
+        {
+            "White" => "{W}", "Blue" => "{U}", "Black" => "{B}", "Red" => "{R}",
+            "Green" => "{G}", "Colorless" => "{C}", _ => "mana of the named color",
+        };
+        string Amount(int n) => p.Measure switch
+        {
+            "Colors" => n == 1 ? "one color" : $"{n} colors",
+            "OfColor" => $"{n} {color}",
+            "MostOfAColor" => $"{n} mana of one color",
+            "Treasure" => $"{n} mana from Treasures",
+            "Amounts" => n == 1 ? "one mana amount" : $"{n} mana amounts",
+            _ => $"{n}",
+        };
+        var rule = p switch
+        {
+            { AtMost: int maximum } => $"At most {Amount(maximum)}.",
+            { AtLeast: int minimum } => $"Needs {Amount(minimum)}.",
+            { Measure: "Colors" } => "Counts the colors of mana you spend.",
+            { Measure: "OfColor" } => $"Counts the {color} you spend.",
+            { Measure: "MostOfAColor" } => "Counts the most mana you spend of any one color.",
+            { Measure: "Treasure" } => "Counts the mana you spend from Treasures.",
+            { Measure: "Amounts", Amounts.Count: > 0 } => $"Counts mana amounts you meet ({string.Join(", ", p.Amounts)}).",
+            { Measure: "Amounts" } => "Counts the mana amounts you meet.",
+            _ => null,
+        };
+        if (rule is null || p.Proposed is not int count) return rule;
+        return p switch
+        {
+            { AtMost: not null } => $"{rule} Automatic payment spends {count}.",
+            { AtLeast: int minimum } => $"{rule} Automatic payment gives {count} of {minimum}.",
+            _ => $"{rule} Automatic payment gives {count}.",
+        };
+    }
+
     /// <summary>"{R}" for a source that makes one colour; "{W}/{U}/{B}/{R}/{G}" for one that
     /// makes any of several (one of them per activation).</summary>
     public static string Symbols(string producedColors) =>

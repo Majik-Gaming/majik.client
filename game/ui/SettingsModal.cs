@@ -38,7 +38,8 @@ public partial class SettingsModal : ModalShell
 
         var play = VBox(4, Label("Display and play", V.Eyebrow),
             Toggle("Reduce motion", s.ReduceMotion, v => s.ReduceMotion = v),
-            Toggle("Pay mana automatically", s.AutoPayMana, v => s.AutoPayMana = v));
+            Toggle("Pay mana automatically", s.AutoPayMana, v => s.AutoPayMana = v),
+            Label("The game can still ask when a spell counts how you pay.", V.Muted, wrap: true));
         play.AddChild(Toggle("Download card images from Scryfall", s.DownloadImages, v =>
         {
             s.DownloadImages = v;

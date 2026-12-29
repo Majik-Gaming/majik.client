@@ -413,7 +413,7 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the {position} position, seed {seed}");
             return Ok();
         }
-        if (position is "attackers" or "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose")
+        if (position is "attackers" or "declaration-review" or "block-review" or "multi-block" or "floating-mana" or "attack-table" or "treasure-pile" or "always-choose" or PaymentCountsPosition.Name)
         {
             var (session, options) = position switch
             {
@@ -422,6 +422,7 @@ public partial class ScenarioHost : Node
                 "attack-table" => Majik.Client.Session.Scripting.AttackTablePosition.Start(seed),
                 "treasure-pile" => Majik.Client.Session.Scripting.TreasurePilePosition.Start(seed),
                 "always-choose" => Majik.Client.Session.Scripting.AlwaysChoosePosition.Start(seed),
+                PaymentCountsPosition.Name => PaymentCountsPosition.Start(seed),
                 "block-review" => DeclarationReviewPosition.StartBlocks(seed),
                 "multi-block" => DeclarationReviewPosition.StartMultiBlocks(seed),
                 _ => DeclarationReviewPosition.Start(seed),

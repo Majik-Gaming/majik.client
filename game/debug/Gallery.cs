@@ -1608,6 +1608,35 @@ public static class DemoBoards
             Floating(me, bearCub, "{5}", many, [["{1}", "{1}", "{1}", "{1}", "{1}"]],
                 [("o0", "{1}"), ("o1", "{1}"), ("o2", "{1}"), ("o3", "{1}"), ("o4", "{1}")]));
 
+        // Counts from the engine's proposal (CR 601.2h), including a threshold and mana symbols.
+        var truths = C("Painful Truths", "{2}{B}", ["Sorcery"]);
+        var paladin = C("Embereth Paladin", "{3}{R}", ["Creature"], 4, 1);
+        var exemplar = C("Steel Exemplar", "{5}", ["Artifact", "Creature"], 4, 4);
+        var paymentCounts = new (string Scene, CardSnapshotDto Spell, PaymentPreferenceDto Preference)[]
+        {
+            ("colors", truths, new("Colors", null, null, null, 3, 3)),
+            ("minimum", paladin, new("OfColor", "Red", 3, null, 2, null)),
+            ("maximum", exemplar, new("Colors", null, null, 1, 2, 2)),
+        };
+        foreach (var (scene, spell, preference) in paymentCounts)
+            yield return ($"43i-payment-counts-{scene}", State(myField: [swiftspear, .. myLands]) with { PriorityPlayerId = null },
+                P(me, "ChooseManaCommand") with
+                {
+                    ExpectedKinds = ["ChooseManaCommand", "CancelCastCommand"],
+                    ManaPayment = new ManaPaymentViewDto(null, spell.InstanceId, spell.Name, spell.ManaCost, spell.ManaCost, AutoPayAvailable: true)
+                    {
+                        Preference = preference,
+                    },
+                });
+        var floatingCounts = Floating(me, truths, "{2}{B}",
+            [Unit("b", "{B}", 1), Unit("g", "{G}", 1, treasure: true), Unit("r", "{R}", 2)],
+            [["{B}", "{1}", "{1}"]], [("b", "{B}"), ("g", "{1}"), ("r", "{1}")]);
+        yield return ("43i-payment-counts-floating", State(myField: [swiftspear, .. myLands]) with { PriorityPlayerId = null },
+            floatingCounts with
+            {
+                ManaPayment = floatingCounts.ManaPayment! with { Preference = new("Colors", null, null, null, 3, null) },
+            });
+
         // #92, #153: an ability's only legal target is a card in the bot's graveyard (Agatha's Soul
         // Cauldron, "exile target card from a graveyard"). The pile is lit cyan with the count and
         // opens in the zone fan by itself; the legal card rises. No cancel: the engine offers none at

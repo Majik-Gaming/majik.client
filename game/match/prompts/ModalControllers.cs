@@ -611,6 +611,9 @@ public sealed class FloatingManaController(MatchScreen screen, PayManaPrompt pro
         shell.PanelWidth = Tokens.ManaPickModalWidth;
         shell.Set(_pick.Eyebrow, _pick.Title);
         shell.Body.AddChild(PipLine(_pick.CostLine));
+        if (prompt.CanAutoPay && ManaPick.PreferenceLine(prompt.Preference) is { } preference)
+            shell.Body.AddChild(PipLine(preference));
+        var rowsIndex = shell.Body.GetChildCount();
         var rows = VBox(Tokens.DamageRowGap).Expand();
         var editors = new List<(Label Value, Button Minus, Button Plus)>();
         var left = PipLine(_pick.LeftLine);
@@ -633,8 +636,8 @@ public sealed class FloatingManaController(MatchScreen screen, PayManaPrompt pro
         shell.Body.AddChild(left);
         UpdateRows();
         _scroll = shell.SetScrollableBody(rows, footerGap: 0, maxHeight: Tokens.DamageRowsScrollHeight);
-        // The rows sit between the cost and what is left.
-        shell.Body.MoveChild(_scroll.GetParent(), 1);
+        // The rows sit between the payment summary and what is left.
+        shell.Body.MoveChild(_scroll.GetParent(), rowsIndex);
         _scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, previousScroll);
         shell.AddButton("Pay  ·  Space", V.Primary, () => Submit(_pick.Command()));
 

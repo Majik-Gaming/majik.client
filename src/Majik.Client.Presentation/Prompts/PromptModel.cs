@@ -199,6 +199,9 @@ public sealed record PayManaPrompt(PromptDto Raw, bool CanCancel) : PromptModel(
     /// <summary>Whether "Pay automatically" pays the cost (the engine says; true without a view).</summary>
     public bool CanAutoPay => Payment?.AutoPayAvailable ?? true;
 
+    /// <summary>What the spell counts in the mana actually spent (CR 601.2h), when payment leaves a choice.</summary>
+    public PaymentPreferenceDto? Preference => Payment?.Preference;
+
     /// <summary>CR 107.4f: the cost's Phyrexian pips ("{B/P}"), each paid with mana or 2 life (engine #4042).</summary>
     public IReadOnlyList<string> PhyrexianPips => Payment?.PhyrexianPips ?? [];
 
