@@ -743,7 +743,8 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
         if (preference != null)
             info = info == null ? preference : $"{preference}\n{info}";
         Cluster.Set(heading,
-            prompt.CanAutoPay
+            prompt.FloatingPaysAll ? ManaPick.FloatingPaysHint(prompt.CanCancel)
+            : prompt.CanAutoPay
                 ? preference == null ? "Pay automatically, or click your lands and other mana sources to choose them."
                     : "Click your lands or other mana sources to choose your own payment."
                 // The prompt carries no reason today (ManaPaymentViewDto has none).
@@ -753,7 +754,8 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
         if (prompt.CanAutoPay)
         {
             Cluster.SetPrimary("Pay automatically  ·  Space", () => Submit(Intents.AutoPayMana()));
-            actions.Add(new($"Pay with {_sources.Count} chosen", () => Submit(Intents.PayMana(_sources)), _sources.Count > 0));
+            if (!prompt.FloatingPaysAll)
+                actions.Add(new($"Pay with {_sources.Count} chosen", () => Submit(Intents.PayMana(_sources)), _sources.Count > 0));
         }
         else Cluster.SetPrimary($"Pay with {_sources.Count} chosen  ·  Space", _sources.Count > 0 ? () => Submit(Intents.PayMana(_sources)) : null);
         if (prompt.CanCancel) actions.Add(new SecondaryAction("Cancel  ·  Esc", () => Submit(Intents.CancelCast())));
@@ -803,7 +805,7 @@ public sealed class ManaController(MatchScreen screen, PayManaPrompt prompt) : P
 
     public override void CardClicked(CardNode node)
     {
-        if (node.Card is not { } c || node.Zone != BoardZone.Battlefield || !View.You.Battlefield.Contains(c)) return;
+        if (prompt.FloatingPaysAll || node.Card is not { } c || node.Zone != BoardZone.Battlefield || !View.You.Battlefield.Contains(c)) return;
         if (!_sources.Remove(c.InstanceId)) _sources.Add(c.InstanceId);
         Show();
         Restyle();

@@ -44,7 +44,8 @@ public sealed class PaymentCountsTests
     [InlineData("OfColor", "Red", 3, null, 2, "Needs 3 {R}. Automatic payment gives 2 of 3.")]
     [InlineData("MostOfAColor", null, 3, null, 2, "Needs 3 mana of one color. Automatic payment gives 2 of 3.")]
     [InlineData("Colors", null, null, 1, 2, "At most one color. Automatic payment spends 2.")]
-    [InlineData("Treasure", null, 1, null, 1, "Needs 1 mana from Treasures. Automatic payment gives 1 of 1.")]
+    [InlineData("Treasure", null, 1, null, 1, "Needs 1 mana from Treasures. Automatic payment gives 1.")]
+    [InlineData("OfColor", "Red", 3, null, 4, "Needs 3 {R}. Automatic payment gives 4.")]
     [InlineData("Amounts", null, null, null, 1, "Counts mana amounts you meet ({R}{R}, {G}{G}). Automatic payment gives 1.")]
     [InlineData("Amounts", null, null, null, null, "Counts mana amounts you meet ({R}{R}, {G}{G}).")]
     public void Wording_UsesTheEnginesMeasureThresholdAndProposal(
@@ -55,6 +56,22 @@ public sealed class PaymentCountsTests
             Amounts = measure == "Amounts" ? ["{R}{R}", "{G}{G}"] : null,
         };
         ManaPick.PreferenceLine(preference).Should().Be(copy);
+    }
+
+    // CR 601.2g: only when the engine names no source and nothing remains.
+    [Theory]
+    [InlineData(true, "{0}", 0, true)]
+    [InlineData(true, "{1}", 0, false)]
+    [InlineData(true, "{0}", 1, false)]
+    [InlineData(false, "{0}", 0, false)]
+    public void FloatingPaysAll_IsTheEnginesEmptyListWithNothingRemaining(bool autoPay, string remaining, int sources, bool expected)
+    {
+        var prompt = new PayManaPrompt(Make.Dto(nameof(ChooseManaCommand)) with
+        {
+            ManaPayment = new(null, Guid.Empty, "", "{3}", remaining, autoPay,
+                PayableSources: [.. Enumerable.Repeat(new ManaSourceOptionDto(Guid.Empty, "Swamp", ["{B}"], false, null), sources)]),
+        }, CanCancel: true);
+        prompt.FloatingPaysAll.Should().Be(expected);
     }
 
     private static bool Pays(PaymentPreferenceDto preference) =>

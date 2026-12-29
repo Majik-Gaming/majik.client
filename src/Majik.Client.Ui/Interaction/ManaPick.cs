@@ -25,6 +25,10 @@ public static class ManaPick
             || preference.Proposed is int proposed && proposed >= min && proposed <= max;
     }
 
+    /// <summary>The hint when the floating mana covers the cost and no source is offered.</summary>
+    public static string FloatingPaysHint(bool canCancel) =>
+        canCancel ? "Your floating mana pays this. To tap other sources first, cancel the cast." : "Your floating mana pays this.";
+
     /// <summary>What the spell counts and what the automatic proposal gives (CR 601.2h).
     /// The proposal's count stays the same when the player picks sources.</summary>
     public static string? PreferenceLine(PaymentPreferenceDto? preference)
@@ -60,7 +64,7 @@ public static class ManaPick
         return p switch
         {
             { AtMost: not null } => $"{rule} Automatic payment spends {count}.",
-            { AtLeast: int minimum } => $"{rule} Automatic payment gives {count} of {minimum}.",
+            { AtLeast: int minimum } when count < minimum => $"{rule} Automatic payment gives {count} of {minimum}.",
             _ => $"{rule} Automatic payment gives {count}.",
         };
     }

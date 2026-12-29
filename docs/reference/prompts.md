@@ -117,6 +117,9 @@ Moved from the client `CLAUDE.md`. A feature pull request edits this file, not `
   or the engine's best count shows it is unreachable. A missing best count leaves the choice to the player. Ordinary
   spells continue to pay immediately. The chosen-source line lists the available mana from each
   source. The engine supplies a count for its proposal and determines the actual payment on submit.
+  When the floating mana covers the whole cost the engine names no source
+  (`PayManaPrompt.FloatingPaysAll`, CR 601.2g): the hint says the floating mana pays, no permanent
+  is lit or can be picked, and there is no "Pay with N chosen".
   Gallery 43i. Real-game UI scenarios: `PaymentCountsScenarios`.
 - Which floating mana pays (CR 601.2h, engine #6868): a prompt with `ManaPayment.FloatingChoice`
   always stops, also with "Pay mana automatically" on, and is answered in its own window

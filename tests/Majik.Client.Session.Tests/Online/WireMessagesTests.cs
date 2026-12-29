@@ -69,6 +69,22 @@ public sealed class WireMessagesTests
         ((Submit)WireJson.Deserialize(WireJson.Serialize(sent))).Command.Should().BeEquivalentTo(command);
     }
 
+    // CR 601.2h: an online seat decides whether to ask, and says what is counted, from these fields.
+    [Fact]
+    public void APaymentPrompt_RoundTripsWhatTheSpellCounts()
+    {
+        var prompt = new PromptDto(Guid.NewGuid(), Alice, [nameof(ChooseManaCommand)],
+            ManaPayment: new ManaPaymentViewDto(null, Guid.NewGuid(), "Spell", "{3}", "{0}", AutoPayAvailable: true, PayableSources: [])
+            {
+                Preference = new PaymentPreferenceDto("Amounts", "Red", 1, 2, 1, null) { Amounts = ["{R}{R}", "{G}{G}"] },
+            });
+        var batch = new Batch(1, [new WirePrompt(prompt)], null);
+
+        var restored = ((WirePrompt)((Batch)WireJson.Deserialize(WireJson.Serialize(batch))).Messages.Single()).Prompt;
+
+        restored.Should().BeEquivalentTo(prompt);
+    }
+
     [Theory]
     [InlineData("""{"$type":"evil"}""")]
     [InlineData("""{"Protocol":1}""")]

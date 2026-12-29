@@ -74,6 +74,33 @@ public sealed class PaymentCountsScenarios(ClientProcess client, ITestOutputHelp
         Output.WriteLine($"The chosen sources paid with {colors} colors.");
     }
 
+    // CR 601.2g: four mana floats for a cost of three, so the engine names no source.
+    [UiScenarioFact]
+    public void FloatingManaThatPaysEverything_OffersNoSourceToClick()
+    {
+        using var app = Launch(Position);
+        var before = Start(app);
+        foreach (var land in before.You.Battlefield.Where(c => c.Name == "Swamp").Append(before.You.Battlefield.First(c => c.Name == "Mountain")))
+        {
+            app.Board.Card(land.Id).Click();
+            app.WaitForPrompt("Priority");
+        }
+        app.Hand.Card(PaymentCountsPosition.Converge).Click();
+
+        app.WaitForPrompt("PayMana");
+        app.State.Hint.Should().StartWith("Your floating mana pays this.");
+        app.State.You.Battlefield.Should().OnlyContain(c => c.Highlight == "None");
+        app.Board.Card("Forest").Click();
+        app.Texts.Should().NotContain(t => t.Contains("chosen", StringComparison.OrdinalIgnoreCase)
+            || t.Contains("click your lands", StringComparison.OrdinalIgnoreCase));
+        app.Layout.ShouldBeClean();
+
+        app.Keyboard.Space();
+        app.WaitForPrompt("Priority");
+        app.State.Stack.Should().ContainSingle();
+        app.State.RejectionShown.Should().BeNullOrEmpty();
+    }
+
     [UiScenarioFact]
     public void Sunburst_AsksWhatToSpendForX()
     {
