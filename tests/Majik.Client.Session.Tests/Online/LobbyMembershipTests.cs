@@ -162,7 +162,7 @@ public sealed class LobbyMembershipTests
     public async Task ALinkThatBeatsItsMembershipNoticeIsLetThrough()
     {
         var network = new FakeLobbyNetwork();
-        var time = new FakeTimeProvider();
+        var time = new ObservedTimerClock(LobbyHostTransport.MembershipPoll);
         await using var transport = await HostTransportAsync(network.NewUser(), time);
         var peers = Accepted(transport);
         var (hostUser, socket) = Address(network, transport);
@@ -173,11 +173,9 @@ public sealed class LobbyMembershipTests
 
         network.AddMember(transport.Invite.LobbyId, early.LocalUserId);
 
-        await Eventually.True(() =>
-        {
-            time.Advance(LobbyHostTransport.MembershipPoll);
-            return peers.Count == 1;
-        }, "let through once the user shows up as a member");
+        await time.Armed.WaitAsync(TimeSpan.FromSeconds(5));
+        time.Advance(LobbyHostTransport.MembershipPoll);
+        await Eventually.True(() => peers.Count == 1, "let through once the user shows up as a member");
         transport.HeldLinksForTest.Should().Be(0);
     }
 

@@ -110,7 +110,9 @@ public sealed class Connection : IAsyncDisposable
         if (flush && !IsClosed)
         {
             _out.Writer.TryComplete();
-            await Task.WhenAny(_writer, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+            using var deadline = new CancellationTokenSource();
+            await Task.WhenAny(_writer, Task.Delay(TimeSpan.FromSeconds(2), _time, deadline.Token)).ConfigureAwait(false);
+            deadline.Cancel();
         }
         Close(reason);
     }
