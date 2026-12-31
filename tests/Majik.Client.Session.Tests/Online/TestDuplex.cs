@@ -17,13 +17,13 @@ internal sealed class TestDuplex
     public Stream A { get; }
     public Stream B { get; }
 
-    private TestDuplex()
+    private TestDuplex(Task? allowAWrites)
     {
-        A = new End(this, _ba.Reader.AsStream(), _ab.Writer.AsStream());
+        A = new End(this, _ba.Reader.AsStream(), _ab.Writer.AsStream(), allowAWrites);
         B = new End(this, _ab.Reader.AsStream(), _ba.Writer.AsStream());
     }
 
-    public static TestDuplex Create() => new();
+    public static TestDuplex Create(Task? allowAWrites = null) => new(allowAWrites);
 
     public void CutNow()
     {
@@ -41,7 +41,7 @@ internal sealed class TestDuplex
     /// <summary>The next frame written by either end arrives with its JSON garbled.</summary>
     public void CorruptNextFrame() => Interlocked.Exchange(ref _corrupt, 1);
 
-    private sealed class End(TestDuplex link, Stream reader, Stream writer) : Stream
+    private sealed class End(TestDuplex link, Stream reader, Stream writer, Task? allowWrites = null) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -59,6 +59,7 @@ internal sealed class TestDuplex
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
         {
+            if (allowWrites != null) await allowWrites.WaitAsync(ct);
             if (link._cut) throw new IOException("The link was cut.");
             if (link._frozen) return;
             if (buffer.Length > 4 && Interlocked.Exchange(ref link._corrupt, 0) == 1)
@@ -97,6 +98,28 @@ internal sealed class SlowToArmClock : FakeTimeProvider
     {
         Thread.Sleep(200);
         return base.CreateTimer(callback, state, dueTime, period);
+    }
+}
+
+/// <summary>Signals once a one-shot timer with the expected delay has been registered.</summary>
+internal sealed class ObservedTimerClock(TimeSpan delay) : FakeTimeProvider
+{
+    private readonly TaskCompletionSource _armed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Armed => _armed.Task;
+    public int Firings { get; private set; }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        if (dueTime != delay || period != Timeout.InfiniteTimeSpan)
+            return base.CreateTimer(callback, state, dueTime, period);
+
+        var timer = base.CreateTimer(s =>
+        {
+            Firings++;
+            callback(s);
+        }, state, dueTime, period);
+        _armed.TrySetResult();
+        return timer;
     }
 }
 

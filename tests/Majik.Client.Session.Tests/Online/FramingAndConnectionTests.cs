@@ -206,9 +206,47 @@ public sealed class ConnectionTests
     [Fact]
     public async Task CloseWithFlush_DeliversTheLastMessage()
     {
-        await using var p = new Pair();
-        p.Host.TrySend(new Bye(ByeReason.HostQuit));
-        await p.Host.CloseAsync();
-        await Eventually.True(() => p.AtGuest.OfType<Bye>().Any());
+        var time = new ObservedTimerClock(TimeSpan.FromSeconds(2));
+        var allowWrites = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var link = TestDuplex.Create(allowWrites.Task);
+        using var peer = link.B;
+        await using var connection = new Connection(link.A, time, guardFloods: true);
+        connection.StartInbox();
+        connection.TrySend(new Bye(ByeReason.HostQuit)).Should().BeTrue();
+
+        var closing = connection.CloseAsync().AsTask();
+        time.Armed.IsCompletedSuccessfully.Should().BeTrue("a blocked writer must be bounded by the injected clock");
+        closing.IsCompleted.Should().BeFalse();
+
+        allowWrites.SetResult();
+        await closing.WaitAsync(TimeSpan.FromSeconds(5));
+        var frame = await Framing.ReadAsync(peer, WireConstants.MaxFrameBytes, default)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        frame.Should().NotBeNull();
+        WireJson.Deserialize(frame!).Should().Be(new Bye(ByeReason.HostQuit));
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        time.Firings.Should().Be(0, "the completed close cancels its deadline");
+    }
+
+    [Fact]
+    public async Task CloseWithFlush_ClosesAtTheDeadlineWhenPeerDoesNotRead()
+    {
+        var time = new ObservedTimerClock(TimeSpan.FromSeconds(2));
+        var allowWrites = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var link = TestDuplex.Create(allowWrites.Task);
+        using var peer = link.B;
+        await using var connection = new Connection(link.A, time, guardFloods: true);
+        connection.StartInbox();
+        connection.TrySend(new Bye(ByeReason.HostQuit)).Should().BeTrue();
+
+        var closing = connection.CloseAsync(CloseReason.ProtocolError).AsTask();
+        time.Armed.IsCompletedSuccessfully.Should().BeTrue();
+        time.Advance(TimeSpan.FromMilliseconds(1999));
+        closing.IsCompleted.Should().BeFalse();
+
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        await closing.WaitAsync(TimeSpan.FromSeconds(5));
+        (await connection.Closed).Should().Be(CloseReason.ProtocolError);
     }
 }

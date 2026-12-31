@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using Majik.Client.Session.Online;
 using Majik.Client.Session.Online.Transport;
 using Majik.Client.Session.Scripting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Majik.Client.Session.Tests.Online;
 
@@ -88,7 +89,7 @@ public sealed class OnlineHostTests
     [Fact]
     public async Task HostLeavesTheMomentItSeesTheEnd_AwayGuestStillGetsIt()
     {
-        await using var host = TestHost.Listen(new HostSettings("Brett", "Burn", Seed: 1));
+        await using var host = TestHost.Listen(new HostSettings("Alice", "Burn", Seed: 1), time: new FakeTimeProvider());
         var (c1, in1) = await RawConnect(host);
         var welcome = (Welcome)await Handshake.OpenAsync(c1, in1,
             new Hello(WireConstants.ProtocolVersion, BuildIdentity.BuildId, BuildIdentity.CardPool, host.Code, "Sam", "Yawg"), TimeProvider.System, default);
@@ -97,11 +98,16 @@ public sealed class OnlineHostTests
         await Eventually.True(() => game.Status.State == ConnectionState.Reconnecting);
 
         // The forwarder is slower than the host's own seat to pick up the end (the race).
-        host.ForwarderForTest!.BeforeEndQueued = () => Task.Delay(1000);
-        await game.HostSession.ConcedeAsync();
-        // Leave as soon as the host's own seat shows the end, without waiting for the forwarder.
-        await Eventually.True(() => { while (game.HostSession.TryDequeue(out var m)) if (m is EndedMessage) return true; return false; });
-        var leaving = game.HostSession.DisposeAsync().AsTask();
+        var allowEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.ForwarderForTest!.BeforeEndQueued = () => allowEnd.Task;
+        Task leaving;
+        try
+        {
+            await game.HostSession.ConcedeAsync();
+            await Eventually.True(() => { while (game.HostSession.TryDequeue(out var m)) if (m is EndedMessage) return true; return false; });
+            leaving = game.HostSession.DisposeAsync().AsTask();
+        }
+        finally { allowEnd.TrySetResult(); }
 
         var (c2, in2) = await RawConnect(host);
         (await Handshake.OpenAsync(c2, in2, new Resume(welcome.ResumeToken, 0), TimeProvider.System, default)).Should().BeOfType<Resumed>();
