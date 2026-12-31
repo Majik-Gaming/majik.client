@@ -88,9 +88,11 @@ public class PoolAnswersTests
     {
         var names = await Confirmed(PoolAnswers.Shared, 4);
 
-        names.Should().Contain("Forest").And.Contain("Lightning Bolt").And.NotContain("Black Lotus");
+        names.Should().Contain("Forest").And.Contain("Lightning Bolt");
         names.Count.Should().BeGreaterThan(4000);
         DeckSupport.Unsupported(names.Take(50), 4).Should().BeEmpty();
+        // Which cards a game refuses changes with the engine, down to none, so the engine is asked.
+        DeckSupport.Unsupported(Pool().Where((_, i) => i % 50 == 0), 4).Should().NotContain(c => names.Contains(c.Name));
     }
 
     // #4817: a card can be proved for two players and not for more. Which cards are changes with
