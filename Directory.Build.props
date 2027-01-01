@@ -11,6 +11,9 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <!-- Mirrors majik.core: .NET 10 package-pruning metadata gaps. -->
     <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+    <!-- No package writes instructions for AI agents into the repository: ours
+         come from our own documents. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
   </PropertyGroup>
 
   <!-- Match the engine: daily local builds reuse binaries across commits. -->
