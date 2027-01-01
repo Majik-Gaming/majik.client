@@ -4,6 +4,8 @@ using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session.Scripting;
 using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Decks;
+using Majik.Core.Api;
+using Majik.Core.CardData;
 using Majik.Core.Zones;
 
 namespace Majik.Client.Session.Tests;
@@ -13,32 +15,42 @@ namespace Majik.Client.Session.Tests;
 [Collection(EngineSessionCollection.Name)]
 public sealed class RefusedCardsTests
 {
-    // Which cards a game refuses changes with the engine, down to none, so the engine is asked: the first red creature
-    // by name, of one or two mana, that a game refuses. Two Mountains pay for it.
-    private static readonly Lazy<UnsupportedCard> RefusedCreature = new(() =>
+    // Which cards a game refuses changes with the engine, down to none, so the engine is asked: the first card of a
+    // kind, by name, that a game refuses. Two Mountains pay for the creature.
+    private static readonly Lazy<UnsupportedCard> RefusedCreature = FirstRefused("red creature of one or two mana",
+        c => c.ManaCost is "{R}" or "{1}{R}" && c.TypeLine.Contains("Creature", StringComparison.Ordinal));
+
+    private static readonly Lazy<UnsupportedCard> RefusedAura = FirstRefused("Aura",
+        c => c.TypeLine.Contains("Aura", StringComparison.Ordinal));
+
+    private static Lazy<UnsupportedCard> FirstRefused(string kind, Func<CardEntity, bool> isOfKind) => new(() =>
         CardPool.Value.Search(null, implementedOnly: false, int.MaxValue)
-            .Where(c => c.ManaCost is "{R}" or "{1}{R}" && c.TypeLine.Contains("Creature", StringComparison.Ordinal)
-                && !c.Name.Contains("//", StringComparison.Ordinal))
+            .Where(c => isOfKind(c) && !c.Name.Contains("//", StringComparison.Ordinal))
             .Select(c => c.Name)
             .Order(StringComparer.Ordinal)
             .Chunk(40)
             .Select(names => DeckSupport.Unsupported(names).FirstOrDefault())
             .FirstOrDefault(refused => refused is not null)
         ?? throw new InvalidOperationException(
-            "No red creature of one or two mana is refused any more: these two tests need another refused card, or can go."));
+            $"No {kind} is refused any more: the tests that use one need another refused card, or can go."));
 
     [Fact]
     public void TheDeckCheck_NamesWhatEachRefusedCardIsMissing_InPlainWords()
     {
         var creature = RefusedCreature.Value;
-        creature.Why.Should().EndWith(".").And.NotContain("#").And.NotContain(creature.Name);
+        var aura = RefusedAura.Value;
+        foreach (var card in new[] { creature, aura })
+        {
+            card.Why.Should().Be(CardPlayability.RefusedIn([card.Name], CardPool.Value).Single().Summary, "the engine's words");
+            card.Why.Should().EndWith(".").And.NotContain("#").And.NotContain(card.Name);
+        }
 
-        var refused = DeckSupport.Unsupported([creature.Name, "Lightning Bolt", "Mountain", "Fertile Ground",
+        var refused = DeckSupport.Unsupported([creature.Name, "Lightning Bolt", "Mountain", aura.Name,
             creature.Name, "No Such Card"]);
 
         refused.Should().Equal(new UnsupportedCard[]
         {
-            new("Fertile Ground", "This Aura is not supported yet."),
+            aura,
             new("No Such Card", "This card is not in the card data."),
             creature,
         }.OrderBy(c => c.Name, StringComparer.Ordinal));
